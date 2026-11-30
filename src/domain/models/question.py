@@ -25,6 +25,8 @@ class Question(BaseModel):
     sender_id: str = Field(..., min_length=1)
     conversation_id: str = Field(..., min_length=1)
     category: QuestionCategory | None = None
+    # 截图识别出的文字描述（用户随消息发图时填充），供检索与作答使用
+    image_context: str = ""
     created_at: datetime = Field(default_factory=datetime.now)
 
     def set_category(self, category: QuestionCategory) -> "Question":

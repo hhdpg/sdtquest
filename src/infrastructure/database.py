@@ -116,6 +116,20 @@ class DatabaseManager:
             )
         """)
 
+        # 值班排班表
+        # 全局只保留一行（CHECK id = 1）：members 为 JSON 名单，start_date 为
+        # 轮转起点。轮转按 (today - start_date).days % len(members) 计算，
+        # 不需要每天写库，重启也不会漂移。
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS duty_roster (
+                id          INTEGER PRIMARY KEY CHECK (id = 1),
+                members     TEXT NOT NULL,
+                start_date  TEXT NOT NULL,
+                updated_by  TEXT,
+                updated_at  DATETIME DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
+
         # 创建索引
         conn.execute("""
             CREATE INDEX IF NOT EXISTS idx_questions_created_at
@@ -134,8 +148,33 @@ class DatabaseManager:
             ON question_records(sender_id)
         """)
 
+        # ── 自我进化相关列（老库平滑升级）──
+        # no_match_reason: 未命中分型（refusal=检索命中却拒答 / gap=检索无结果）。
+        # feedback: 用户对回答的反馈（resolved=已解决 / useless=没用）。
+        # 用 ALTER 逐列补齐，已存在则跳过，保证旧数据库无需手动迁移。
+        self._ensure_column(conn, "question_records", "no_match_reason", "TEXT")
+        self._ensure_column(conn, "question_records", "feedback", "TEXT")
+
         conn.commit()
         logger.info("数据库表初始化完成")
+
+    @staticmethod
+    def _ensure_column(
+        conn: sqlite3.Connection, table: str, column: str, ddl_type: str
+    ) -> None:
+        """
+        表缺少某列时补上（SQLite 不支持 ADD COLUMN IF NOT EXISTS）。
+
+        Args:
+            conn: 数据库连接
+            table: 表名
+            column: 列名
+            ddl_type: 列类型
+        """
+        cols = {row[1] for row in conn.execute(f"PRAGMA table_info({table})")}
+        if column not in cols:
+            conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {ddl_type}")
+            logger.info("数据库表已补列 | table={} | column={}", table, column)
 
     def execute(self, query: str, params: tuple = ()) -> sqlite3.Cursor:
         """

@@ -333,3 +333,59 @@ class TestBotRouter:
         question = handler._extract_question("@机器人  怎么下单")
 
         assert question == "怎么下单"
+
+
+class TestExtractImageCodes:
+    """图片 downloadCode 提取"""
+
+    def test_picture_message(self) -> None:
+        from src.bot.router import BotRouter
+
+        class Img:
+            download_code = "code-1"
+
+        class Chat:
+            image_content = Img()
+            rich_text_content = None
+
+        assert BotRouter._extract_image_codes(Chat()) == ["code-1"]
+
+    def test_rich_text_message(self) -> None:
+        from src.bot.router import BotRouter
+
+        class Rich:
+            rich_text_list = [
+                {"text": "看这个"},
+                {"downloadCode": "code-a"},
+                {"downloadCode": "code-b"},
+            ]
+
+        class Chat:
+            image_content = None
+            rich_text_content = Rich()
+
+        assert BotRouter._extract_image_codes(Chat()) == ["code-a", "code-b"]
+
+    def test_combine_and_dedup(self) -> None:
+        from src.bot.router import BotRouter
+
+        class Img:
+            download_code = "code-a"
+
+        class Rich:
+            rich_text_list = [{"downloadCode": "code-a"}, {"downloadCode": "code-c"}]
+
+        class Chat:
+            image_content = Img()
+            rich_text_content = Rich()
+
+        assert BotRouter._extract_image_codes(Chat()) == ["code-a", "code-c"]
+
+    def test_no_image(self) -> None:
+        from src.bot.router import BotRouter
+
+        class Chat:
+            image_content = None
+            rich_text_content = None
+
+        assert BotRouter._extract_image_codes(Chat()) == []

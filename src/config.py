@@ -52,6 +52,17 @@ class Settings(BaseSettings):
     GLM_TIMEOUT: int = 120
     GLM_MAX_CONCURRENT: int = 4
 
+    # ── 视觉（截图识别）──
+    # 截图先用视觉模型转成文字描述，再合并进同一 RAG 链路作答。
+    # 视觉模型独立于 LLM_PROVIDER：即使切到本地文本模型，看图仍走 GLM。
+    VISION_ENABLED: bool = True
+    GLM_VISION_MODEL: str = "glm-4v-flash"
+    VISION_TIMEOUT: int = 60
+    # 单张图片超过该大小先压缩，避免 base64 过大撑爆请求
+    VISION_MAX_IMAGE_MB: float = 5.0
+    # 一次最多处理几张图（多图只取前几张，控制 token）
+    VISION_MAX_IMAGES: int = 2
+
     # ── RAG ──
     CHROMA_PERSIST_DIR: str = "./data/chroma_db"
     CHROMA_COLLECTION: str = "knowledge_base"
@@ -103,6 +114,17 @@ class Settings(BaseSettings):
     # 同一用户两次提问的最小间隔。仅用于防止误触/刷屏，取值应远小于
     # 一次问答的耗时（9B 模型通常 2-10 秒），否则会误伤正常的连续追问。
     RATE_LIMIT_PER_USER: int = 3            # 同一用户提问最小间隔 (秒)
+
+    # ── 值班排班 ──
+    DUTY_ENABLED: bool = True
+    # 逗号分隔的群 openConversationId，每天定时通知逐个群发送
+    DUTY_NOTIFY_GROUPS: str = ""
+    DUTY_NOTIFY_HOUR: int = 8
+    DUTY_NOTIFY_MINUTE: int = 0
+    # 容器内可能是 UTC，cron 必须显式指定时区，否则 8 点会变成 16 点
+    DUTY_TIMEZONE: str = "Asia/Shanghai"
+    # 可选：只允许这些 staffId 登记排班；留空 = 群内任何人可登记
+    DUTY_ADMIN_STAFF_IDS: str = ""
 
     model_config = {
         "env_file": ".env",

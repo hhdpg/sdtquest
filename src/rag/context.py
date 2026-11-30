@@ -41,6 +41,7 @@ class ContextAssembler:
         docs: list[KnowledgeItem],
         history: list[Message] | None = None,
         category: QuestionCategory | None = None,
+        image_context: str = "",
     ) -> str:
         """
         组装完整的 Prompt
@@ -50,6 +51,7 @@ class ContextAssembler:
             docs: 检索到的知识文档
             history: 对话历史
             category: 问题分类
+            image_context: 截图识别出的文字描述（无截图时为空）
 
         Returns:
             完整的 Prompt 字符串
@@ -63,12 +65,20 @@ class ContextAssembler:
         # 确定是否为标准操作类
         is_standard = self._is_standard_category(category)
 
+        # 有截图描述时并入问题，让文本模型结合截图内容作答
+        effective_question = question
+        if image_context.strip():
+            effective_question = (
+                f"{question}\n\n【用户随消息发送的截图内容（供参考）】\n{image_context.strip()}"
+            )
+
         # 使用 Prompt 模板构建
         prompt = build_qa_prompt(
-            question=question,
+            question=effective_question,
             knowledge_context=knowledge_context,
             conversation_history=conversation_history,
             is_standard=is_standard,
+            has_image=bool(image_context.strip()),
         )
 
         logger.debug(

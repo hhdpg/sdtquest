@@ -46,8 +46,8 @@ class SQLiteQuestionRepository:
                 """
                 INSERT OR REPLACE INTO question_records
                 (id, question, answer, category, sender_id, conversation_id,
-                 confidence, status, sources, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                 confidence, status, sources, no_match_reason, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     answer.id,
@@ -59,6 +59,7 @@ class SQLiteQuestionRepository:
                     answer.confidence,
                     answer.status.value,
                     sources_json,
+                    answer.no_match_reason or None,
                     answer.created_at.isoformat(),
                 ),
             )
@@ -285,6 +286,126 @@ class SQLiteQuestionRepository:
         except Exception as e:
             logger.error("统计问题总数失败 | error={}", str(e))
             return 0
+
+    def set_feedback(self, answer_id: str, feedback: str) -> bool:
+        """
+        更新某条问答记录的反馈。
+
+        Args:
+            answer_id: 回答 ID（question_records 主键）
+            feedback: resolved / useless
+
+        Returns:
+            True 表示更新到记录，False 表示未找到
+        """
+        try:
+            cursor = self.db.execute(
+                "UPDATE question_records SET feedback = ? WHERE id = ?",
+                (feedback, answer_id),
+            )
+            self.db.commit()
+            return cursor.rowcount > 0
+        except Exception as e:
+            logger.error("更新反馈失败 | answer_id={} | error={}", answer_id, str(e))
+            return False
+
+    def find_latest_unresolved(
+        self, sender_id: str, days: int = 1,
+    ) -> str | None:
+        """
+        查某用户最近的未命中且尚无反馈的记录 ID（供「已解决」反馈定位）。
+
+        Args:
+            sender_id: 提问人 ID
+            days: 回溯天数
+
+        Returns:
+            记录 ID；没有则返回 None
+        """
+        try:
+            cutoff = datetime.now() - timedelta(days=days)
+            cursor = self.db.execute(
+                """
+                SELECT id FROM question_records
+                WHERE sender_id = ? AND created_at >= ?
+                  AND status = ? AND feedback IS NULL
+                ORDER BY created_at DESC LIMIT 1
+                """,
+                (sender_id, cutoff.isoformat(), AnswerStatus.NO_MATCH.value),
+            )
+            row = cursor.fetchone()
+            return row["id"] if row else None
+        except Exception as e:
+            logger.error("查询最近未解决记录失败 | error={}", str(e))
+            return None
+
+    def no_match_breakdown(self, days: int = 7) -> dict[str, int]:
+        """
+        未命中分型统计（自我进化 L0）。
+
+        Args:
+            days: 统计最近 N 天
+
+        Returns:
+            {"refusal": 检索命中却拒答, "gap": 检索无结果, "unknown": 旧记录无分型}
+        """
+        try:
+            cutoff = datetime.now() - timedelta(days=days)
+            rows = self.db.execute(
+                """
+                SELECT COALESCE(no_match_reason, 'unknown') AS reason, COUNT(*) AS n
+                FROM question_records
+                WHERE created_at >= ? AND status = ?
+                GROUP BY reason
+                """,
+                (cutoff.isoformat(), AnswerStatus.NO_MATCH.value),
+            ).fetchall()
+            return {row["reason"]: row["n"] for row in rows}
+        except Exception as e:
+            logger.error("未命中分型统计失败 | error={}", str(e))
+            return {}
+
+    def list_no_match(
+        self, days: int = 7, limit: int = 200, reason: str | None = None,
+    ) -> list[dict]:
+        """
+        列出未命中记录（供夜间洞察报告聚合）。
+
+        Args:
+            days: 最近 N 天
+            limit: 最大条数
+            reason: 只取指定分型（refusal/gap），None 表示全部
+
+        Returns:
+            [{question, answer, no_match_reason, feedback, created_at}] 列表
+        """
+        try:
+            cutoff = datetime.now() - timedelta(days=days)
+            sql = (
+                "SELECT question, answer, no_match_reason, feedback, created_at "
+                "FROM question_records WHERE created_at >= ? AND status = ?"
+            )
+            params: list = [cutoff.isoformat(), AnswerStatus.NO_MATCH.value]
+            if reason:
+                sql += " AND no_match_reason = ?"
+                params.append(reason)
+            sql += " ORDER BY created_at DESC LIMIT ?"
+            params.append(limit)
+
+            rows = self.db.execute(sql, tuple(params)).fetchall()
+            return [
+                {
+                    "question": row["question"],
+                    "answer": row["answer"],
+                    "no_match_reason": row["no_match_reason"],
+                    "feedback": row["feedback"],
+                    "created_at": row["created_at"],
+                }
+                for row in rows
+            ]
+        except Exception as e:
+            logger.error("列出未命中记录失败 | error={}", str(e))
+            return []
 
     def save_daily_summary(
         self,

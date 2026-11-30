@@ -35,6 +35,7 @@ from src.domain.models import Answer, Message, Question
 from src.domain.ports import LLMClient, GenerateOptions
 from src.rag.pipeline import RAGPipeline, RAGResult
 from src.rag.query_rewrite import QueryRewriter
+from src.shared.constants import REFUSAL_MARKERS
 from src.shared.utils import strip_think_tags
 
 
@@ -192,6 +193,7 @@ class QAService:
         category: QuestionCategory | None = None,
         temperature: float | None = None,
         session_key: str | None = None,
+        image_context: str = "",
     ) -> Answer:
         """
         处理用户问题并生成答案。
@@ -215,6 +217,7 @@ class QAService:
             temperature: LLM 生成温度，如果为 None 则根据分类自动选择
             session_key: 会话键，用于取对话历史。群聊中应按「群+发送人」
                 隔离，由调用方构造；为 None 时退回 conversation_id
+            image_context: 截图识别出的文字描述（用户随消息发图时提供）
 
         Returns:
             Answer: 生成的答案对象，包含答案文本、引用来源、置信度等
@@ -237,6 +240,7 @@ class QAService:
             text=question_text,
             sender_id=sender_id or "unknown",
             conversation_id=conversation_id,
+            image_context=image_context or "",
         )
 
         # ── 3. 获取对话历史 ──
@@ -278,15 +282,38 @@ class QAService:
             # 后处理
             answer_text = self._post_process(answer_text, rag_result)
 
+            # 拒答识别：LLM 说「没有资料」时虽命中检索，但实质未答。
+            # 统一按 NO_MATCH 处理，才能触发 @ 值班人接手，避免问题沉底。
+            # 例外：本轮有截图且检索为空时，答案来自截图本身，
+            # 「没资料」是模型误判，保持 SUCCESS 避免冤 @ 值班人。
+            has_image_only = (
+                bool(getattr(question, "image_context", "").strip())
+                and not rag_result.documents
+            )
+            status = (
+                AnswerStatus.NO_MATCH
+                if (self._is_refusal(answer_text) and not has_image_only)
+                else AnswerStatus.SUCCESS
+            )
+            confidence = (
+                0.0 if status == AnswerStatus.NO_MATCH
+                else self._calculate_confidence(rag_result, category)
+            )
+
             # 构建 Answer
             answer = Answer(
                 id=str(uuid4()),
                 question_id=question.id,
                 text=answer_text,
                 sources=rag_result.sources,
-                confidence=self._calculate_confidence(rag_result, category),
+                confidence=confidence,
                 category=category or QuestionCategory.GENERAL,
-                status=AnswerStatus.SUCCESS,
+                status=status,
+                # 检索有结果却拒答 → 疑似提示词误伤（可救回）；否则是真缺知识
+                no_match_reason=(
+                    ("refusal" if rag_result.documents else "gap")
+                    if status == AnswerStatus.NO_MATCH else ""
+                ),
             )
 
         except asyncio.TimeoutError as e:
@@ -389,6 +416,16 @@ class QAService:
         """
         search_query = await self.query_rewriter.rewrite(question.text, history)
 
+        # 有截图描述时并入检索词：用户原文常常是「这个报错怎么办」这类
+        # 无检索价值的话，截图内容（报错文案、字段名）才是关键线索。
+        if getattr(question, "image_context", "").strip():
+            merged = f"{question.text} {question.image_context}".strip()
+            search_query = merged[:800]
+            logger.info(
+                "合并截图内容到检索词 | text={} | image_ctx={}",
+                question.text[:50], question.image_context[:120],
+            )
+
         rag_result = await self.rag_pipeline.query(
             question=question,
             history=history,
@@ -397,7 +434,18 @@ class QAService:
         )
 
         if not rag_result.documents:
-            logger.warning("RAG 检索未命中 | question={}", question.text[:50])
+            # 有截图时允许空知识继续：用户可能只是问「图里报的什么问题」，
+            # 不依赖知识库，按截图内容作答即可。
+            if getattr(question, "image_context", "").strip():
+                logger.info(
+                    "RAG 未命中但有截图内容，按截图作答 | question={}",
+                    question.text[:50],
+                )
+                return rag_result
+            logger.warning(
+                "RAG 检索未命中 | question={} | has_image=False",
+                question.text[:50],
+            )
             raise KnowledgeNotFoundError(
                 f"未找到与问题相关的知识: {question.text[:50]}"
             )
@@ -448,6 +496,28 @@ class QAService:
         )
 
         return answer_text
+
+    def _is_refusal(self, text: str) -> bool:
+        """
+        判断 LLM 输出是否为「没有资料」式拒答。
+
+        提示词要求知识库无答案时说「这个问题我暂时没有资料」，但这类回答
+        状态仍是 SUCCESS，若不识别会漏掉 @ 值班人的接手。这里按标记词判定。
+
+        Args:
+            text: 已后处理的回答文本
+
+        Returns:
+            True 表示属于拒答
+        """
+        if not text:
+            return False
+        normalized = text.strip()
+        # 拒答很短（通常十几字）。加长度上限，避免长答案里恰好引用了
+        # 「没有资料」这类字样被误判成未命中。
+        if len(normalized) > 60:
+            return False
+        return any(marker in normalized for marker in REFUSAL_MARKERS)
 
     def _post_process(self, answer_text: str, rag_result: RAGResult) -> str:
         """
@@ -550,6 +620,8 @@ class QAService:
             confidence=0.0,
             category=category or QuestionCategory.GENERAL,
             status=AnswerStatus.NO_MATCH,
+            # 检索完全没命中 → 真知识空缺
+            no_match_reason="gap",
         )
 
     def _create_error_answer(

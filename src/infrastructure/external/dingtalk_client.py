@@ -409,6 +409,59 @@ class DingTalkClient:
         }
         return msg_key_map.get(msg_type, "sampleText")
 
+    async def download_robot_image(self, download_code: str) -> bytes:
+        """
+        下载用户发给机器人的图片内容。
+
+        两步流程（与官方 SDK 一致）：
+        1. POST /v1.0/robot/messageFiles/download 用 downloadCode 换取临时下载 URL
+        2. GET 该 URL 拿到图片字节
+
+        Args:
+            download_code: 消息 image 内容里的 downloadCode
+
+        Returns:
+            图片二进制内容
+
+        Raises:
+            DingTalkAPIError: 缺少参数、换取 URL 失败或下载失败
+        """
+        if not download_code:
+            raise DingTalkAPIError("downloadCode 不能为空")
+
+        token = await self.get_access_token()
+        timeout = float(getattr(settings, "VISION_TIMEOUT", 60))
+
+        try:
+            async with create_direct_client(timeout=timeout) as client:
+                # ── 1. 换取下载地址 ──
+                resp = await client.post(
+                    f"{self.NEW_API_BASE_URL}/v1.0/robot/messageFiles/download",
+                    headers={
+                        "x-acs-dingtalk-access-token": token,
+                        "Content-Type": "application/json",
+                    },
+                    json={"robotCode": self.robot_code, "downloadCode": download_code},
+                )
+                resp.raise_for_status()
+                download_url = (resp.json() or {}).get("downloadUrl")
+                if not download_url:
+                    raise DingTalkAPIError(f"未获取到图片下载地址: {resp.text[:200]}")
+
+                # ── 2. 下载图片字节 ──
+                file_resp = await client.get(download_url)
+                file_resp.raise_for_status()
+                content = file_resp.content
+        except DingTalkAPIError:
+            raise
+        except Exception as e:
+            logger.error("下载机器人图片失败 | error={}", str(e))
+            raise DingTalkAPIError(f"下载机器人图片失败: {e}") from e
+
+        if not content:
+            raise DingTalkAPIError("下载到的图片为空")
+        return content
+
     async def health_check(self) -> bool:
         """
         检查钉钉 API 是否可用

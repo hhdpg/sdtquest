@@ -250,6 +250,102 @@ class GLMClient:
             # 理论上不可达（最后一个 429 已在循环内抛出），兜底
             self._raise_429(last_429, chain)
 
+    async def generate_with_image(
+        self,
+        prompt: str,
+        images_b64: list[str],
+        model: str | None = None,
+        options: GenerateOptions | None = None,
+    ) -> str:
+        """
+        使用视觉模型对图片 + 文本生成回答（原生 base64 image_url）。
+
+        该方法固定走视觉模型（默认 glm-4v-flash），与文本 provider 切换无关：
+        即使文本走本地 Ollama，看图仍由 GLM 视觉模型完成。
+
+        Args:
+            prompt: 文本提示词
+            images_b64: 图片 base64 字符串列表（不含 data: 前缀，由本方法拼接）
+            model: 视觉模型名，默认取 GLM_VISION_MODEL
+            options: 生成选项
+
+        Returns:
+            生成的文本
+
+        Raises:
+            LLMServiceError: 调用失败
+        """
+        opts = options or GenerateOptions(temperature=0.2)
+        target_model = model or getattr(settings, "GLM_VISION_MODEL", "glm-4v-flash")
+        timeout = float(getattr(settings, "VISION_TIMEOUT", self.timeout))
+
+        content: list[dict] = []
+        for b64 in images_b64:
+            content.append({
+                "type": "image_url",
+                "image_url": {"url": f"data:image/png;base64,{b64}"},
+            })
+        content.append({"type": "text", "text": prompt})
+
+        payload = {
+            "model": target_model,
+            "messages": [{"role": "user", "content": content}],
+            "temperature": opts.temperature,
+            "max_tokens": min(opts.max_tokens, settings.LLM_MAX_TOKENS),
+            "stream": False,
+            # 视觉模型也可能默认带推理，关闭以节省输出配额
+            "thinking": {"type": "disabled"},
+        }
+
+        try:
+            async with create_direct_client(timeout=timeout) as client:
+                response = await client.post(
+                    f"{self.base_url}/chat/completions",
+                    headers=self._headers(),
+                    json=payload,
+                )
+                response.raise_for_status()
+                result = response.json()
+        except httpx.HTTPStatusError as e:
+            hint = {401: "API Key 无效或已过期", 429: "视觉模型限流"}.get(
+                e.response.status_code, ""
+            )
+            logger.error(
+                "GLM 视觉 HTTP 错误 | status={} | body={}",
+                e.response.status_code, e.response.text[:200],
+            )
+            raise LLMServiceError(
+                f"GLM 视觉 HTTP 错误: {e.response.status_code}"
+                f"{(' - ' + hint) if hint else ''}"
+            ) from e
+        except httpx.TimeoutException as e:
+            logger.error("GLM 视觉生成超时 | model={} | timeout={}s", target_model, timeout)
+            raise LLMServiceError(f"GLM 视觉生成超时 ({timeout}s)") from e
+        except httpx.ConnectError as e:
+            logger.error("GLM 视觉连接失败 | url={}", self.base_url)
+            raise LLMServiceError(f"无法连接 GLM 服务: {self.base_url}") from e
+        except LLMServiceError:
+            raise
+        except Exception as e:
+            logger.error("GLM 视觉生成失败 | error={}", str(e))
+            raise LLMServiceError(f"GLM 视觉生成失败: {e}") from e
+
+        choices = result.get("choices") or []
+        if not choices:
+            raise LLMServiceError(f"GLM 视觉返回无 choices: {result}")
+        message = choices[0].get("message") or {}
+        text = message.get("content") or ""
+
+        # 部分视觉模型把结果放在 reasoning_content（思考模式），兜底取用
+        if not text.strip() and message.get("reasoning_content"):
+            text = message["reasoning_content"]
+
+        logger.debug(
+            "GLM 视觉生成完成 | model={} | images={} | text_len={}",
+            target_model, len(images_b64), len(text),
+        )
+        return text
+
     def _raise_429(self, exc: httpx.HTTPStatusError | None, chain: list[str]) -> None:
         """构造限流错误（含降级链路说明），供多处复用"""
         logger.error(

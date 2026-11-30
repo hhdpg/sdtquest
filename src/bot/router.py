@@ -338,6 +338,19 @@ class BotRouter:
             # is_in_at_list 用于判断消息是否 @ 了机器人；
             # 部分钉钉版本可能缺失该字段，此时为 None，由 handler 决定不拦截。
             "is_in_at_list": getattr(chat, "is_in_at_list", None),
+            # at_users：消息中 @ 的所有人，每项含真实 staffId，供值班登记使用。
+            "at_users": [
+                {
+                    "staff_id": getattr(u, "staff_id", "") or "",
+                    "nick": getattr(u, "extensions", {}).get("nick", "") or "",
+                    "dingtalk_id": getattr(u, "dingtalk_id", "") or "",
+                }
+                for u in (getattr(chat, "at_users", None) or [])
+            ],
+            "is_admin": getattr(chat, "is_admin", None),
+            # image_codes：用户随消息发送的图片 downloadCode，供截图识别。
+            # 纯图片消息、或富文本里夹带的图片都会收集到这里。
+            "image_codes": self._extract_image_codes(chat),
         }
 
         logger.debug(
@@ -349,6 +362,44 @@ class BotRouter:
         )
 
         return message_data
+
+    @staticmethod
+    def _extract_image_codes(chat: Any) -> list[str]:
+        """
+        从消息中提取图片 downloadCode 列表。
+
+        支持两种形态:
+        - picture: image_content.download_code
+        - richText: rich_text_content.rich_text_list 中带 downloadCode 的项
+
+        Args:
+            chat: ChatbotMessage 实例
+
+        Returns:
+            downloadCode 列表（去空、去重，保持出现顺序）
+        """
+        codes: list[str] = []
+
+        image_content = getattr(chat, "image_content", None)
+        if image_content is not None:
+            code = getattr(image_content, "download_code", None)
+            if code:
+                codes.append(code)
+
+        rich = getattr(chat, "rich_text_content", None)
+        if rich is not None:
+            for item in getattr(rich, "rich_text_list", None) or []:
+                if isinstance(item, dict) and item.get("downloadCode"):
+                    codes.append(item["downloadCode"])
+
+        # 去重并保序
+        seen: set[str] = set()
+        result: list[str] = []
+        for code in codes:
+            if code and code not in seen:
+                seen.add(code)
+                result.append(code)
+        return result
 
     @staticmethod
     def _to_chatbot_message(callback: Any) -> Any:
@@ -397,4 +448,7 @@ class BotRouter:
             "session_webhook": "",
             "session_webhook_expired_time": 0,
             "is_in_at_list": None,
+            "at_users": [],
+            "is_admin": None,
+            "image_codes": [],
         }

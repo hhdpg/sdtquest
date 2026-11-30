@@ -497,3 +497,386 @@ class TestBotHandler:
         await handler.on_message(message_data)
 
         mock_qa_service.ask.assert_called_once()
+
+
+class TestDutyIntegration:
+    """值班登记与未命中 @值班人"""
+
+    @pytest.fixture
+    def mock_duty(self) -> MagicMock:
+        from src.services.duty_service import RegisterResult
+
+        duty = MagicMock()
+        duty.get_duty_for = MagicMock(return_value={"staff_id": "duty_1", "nick": "值班人"})
+        duty.describe_rotation = MagicMock(
+            return_value=[(__import__("datetime").date(2026, 11, 30), {"staff_id": "s1", "nick": "张三"})]
+        )
+        duty.register_from_message = MagicMock(
+            return_value=RegisterResult(ok=True, members=[{"staff_id": "s1", "nick": "张三"}])
+        )
+        return duty
+
+    def _make_sender(self) -> MagicMock:
+        sender = MagicMock(spec=DingTalkMessageSender)
+        sender.send_text = AsyncMock(return_value="id")
+        sender.send_markdown = AsyncMock(return_value="id")
+        sender.send_thinking_hint = AsyncMock(return_value="id")
+        sender.send_error_message = AsyncMock(return_value="id")
+        sender.reply_markdown_via_webhook = AsyncMock(return_value="id")
+        sender.send_thinking_hint_via_webhook = AsyncMock(return_value="id")
+        return sender
+
+    def _make_handler(self, qa_service, sender, duty, admin_ids=None) -> BotHandler:
+        return BotHandler(
+            qa_service=qa_service,
+            sender=sender,
+            session_manager=SessionManager(max_history=5, ttl_seconds=300),
+            rate_limit_seconds=0,
+            duty_service=duty,
+            duty_admin_ids=admin_ids,
+        )
+
+    def _msg(self, text: str, at_users=None) -> dict:
+        return {
+            "conversation_id": "conv_1",
+            "sender_id": "user_1",
+            "sender_staff_id": "staff_1",
+            "sender_nick": "发起人",
+            "text": text,
+            "message_id": "msg_1",
+            "conversation_type": "2",
+            "at_users": at_users or [],
+        }
+
+    @pytest.mark.asyncio
+    async def test_no_match_ats_duty(self, mock_duty: MagicMock) -> None:
+        """未命中知识时应追加 @ 今日值班人"""
+        qa = MagicMock(spec=QAService)
+        qa.ask = AsyncMock(return_value=Answer(
+            id="a1", question_id="q1", text="未找到相关内容",
+            status=AnswerStatus.NO_MATCH, confidence=0.0,
+        ))
+        sender = self._make_sender()
+        handler = self._make_handler(qa, sender, mock_duty)
+
+        await handler.on_message(self._msg("一个没有知识的问题"))
+
+        kwargs = sender.send_markdown.call_args.kwargs
+        assert "staff_1" in kwargs["at_user_ids"]
+        assert "duty_1" in kwargs["at_user_ids"]
+        assert "今日值班" in kwargs["text"]
+
+    @pytest.mark.asyncio
+    async def test_success_does_not_at_duty(self, mock_duty: MagicMock) -> None:
+        """命中知识时不应 @ 值班人"""
+        qa = MagicMock(spec=QAService)
+        qa.ask = AsyncMock(return_value=Answer(
+            id="a1", question_id="q1", text="答案",
+            status=AnswerStatus.SUCCESS, confidence=0.9,
+        ))
+        sender = self._make_sender()
+        handler = self._make_handler(qa, sender, mock_duty)
+
+        await handler.on_message(self._msg("正常问题"))
+
+        kwargs = sender.send_markdown.call_args.kwargs
+        assert kwargs["at_user_ids"] == ["staff_1"]
+        mock_duty.get_duty_for.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_registration_intercepted(self, mock_duty: MagicMock) -> None:
+        """值班登记消息应拦截，不进入问答"""
+        qa = MagicMock(spec=QAService)
+        qa.ask = AsyncMock()
+        sender = self._make_sender()
+        handler = self._make_handler(qa, sender, mock_duty)
+
+        await handler.on_message(self._msg(
+            "本周值班 @张三",
+            at_users=[{"staff_id": "s1", "nick": "张三", "dingtalk_id": "d1"}],
+        ))
+
+        mock_duty.register_from_message.assert_called_once()
+        qa.ask.assert_not_called()
+        assert "已登记" in sender.send_markdown.call_args.kwargs["text"]
+
+    @pytest.mark.asyncio
+    async def test_registration_denied_for_non_admin(self, mock_duty: MagicMock) -> None:
+        """配置了管理员白名单时，非管理员登记被拒绝"""
+        qa = MagicMock(spec=QAService)
+        qa.ask = AsyncMock()
+        sender = self._make_sender()
+        handler = self._make_handler(qa, sender, mock_duty, admin_ids=["someone_else"])
+
+        await handler.on_message(self._msg(
+            "值班 @张三",
+            at_users=[{"staff_id": "s1", "nick": "张三", "dingtalk_id": "d1"}],
+        ))
+
+        mock_duty.register_from_message.assert_not_called()
+        assert "仅管理员" in sender.send_markdown.call_args.kwargs["text"]
+
+    @pytest.mark.asyncio
+    async def test_normal_question_not_treated_as_registration(
+        self, mock_duty: MagicMock
+    ) -> None:
+        """含「值班」二字但未 @ 人时，照常走问答"""
+        qa = MagicMock(spec=QAService)
+        qa.ask = AsyncMock(return_value=Answer(
+            id="a1", question_id="q1", text="答案",
+            status=AnswerStatus.SUCCESS, confidence=0.9,
+        ))
+        sender = self._make_sender()
+        handler = self._make_handler(qa, sender, mock_duty)
+
+        await handler.on_message(self._msg("值班室在哪"))
+
+        qa.ask.assert_called_once()
+        mock_duty.register_from_message.assert_not_called()
+
+
+class TestImageMessage:
+    """截图消息处理"""
+
+    def _sender(self) -> MagicMock:
+        s = MagicMock(spec=DingTalkMessageSender)
+        s.send_text = AsyncMock(return_value="id")
+        s.send_markdown = AsyncMock(return_value="id")
+        s.send_thinking_hint = AsyncMock(return_value="id")
+        s.send_error_message = AsyncMock(return_value="id")
+        s.reply_markdown_via_webhook = AsyncMock(return_value="id")
+        s.send_thinking_hint_via_webhook = AsyncMock(return_value="id")
+        return s
+
+    def _handler(self, qa, sender, vision) -> BotHandler:
+        return BotHandler(
+            qa_service=qa, sender=sender,
+            session_manager=SessionManager(max_history=5, ttl_seconds=300),
+            rate_limit_seconds=0, vision_service=vision,
+        )
+
+    def _msg(self, text="", image_codes=None) -> dict:
+        return {
+            "conversation_id": "conv_1", "sender_id": "u1", "sender_staff_id": "s1",
+            "sender_nick": "用户", "text": text, "message_id": "m1",
+            "conversation_type": "2", "image_codes": image_codes or [],
+        }
+
+    def _vision_ok(self, text="【内容】报错页"):
+        from src.services.vision_service import VisionResult
+        v = MagicMock()
+        v.enabled = True
+        v.describe_images = AsyncMock(return_value=VisionResult(text=text, ok=True))
+        return v
+
+    @pytest.mark.asyncio
+    async def test_pure_image_passes_context(self) -> None:
+        """纯图片消息：识别出文字后以占位问题继续问答"""
+        qa = MagicMock(spec=QAService)
+        qa.ask = AsyncMock(return_value=Answer(
+            id="a", question_id="q", text="答案",
+            status=AnswerStatus.SUCCESS, confidence=0.9,
+        ))
+        handler = self._handler(qa, self._sender(), self._vision_ok())
+
+        await handler.on_message(self._msg(text="", image_codes=["c1"]))
+
+        qa.ask.assert_called_once()
+        kwargs = qa.ask.call_args.kwargs
+        assert kwargs["image_context"] == "【内容】报错页"
+        assert kwargs["question_text"]  # 占位问题非空
+
+    @pytest.mark.asyncio
+    async def test_text_and_image(self) -> None:
+        qa = MagicMock(spec=QAService)
+        qa.ask = AsyncMock(return_value=Answer(
+            id="a", question_id="q", text="答案",
+            status=AnswerStatus.SUCCESS, confidence=0.9,
+        ))
+        handler = self._handler(qa, self._sender(), self._vision_ok())
+
+        await handler.on_message(self._msg(text="这个报错怎么办", image_codes=["c1"]))
+
+        kwargs = qa.ask.call_args.kwargs
+        assert kwargs["question_text"] == "这个报错怎么办"
+        assert kwargs["image_context"] == "【内容】报错页"
+
+    @pytest.mark.asyncio
+    async def test_vision_fail_no_qa(self) -> None:
+        """识别失败：提示用户，不进问答"""
+        from src.services.vision_service import VisionResult
+        qa = MagicMock(spec=QAService)
+        qa.ask = AsyncMock()
+        sender = self._sender()
+        vision = MagicMock()
+        vision.enabled = True
+        vision.describe_images = AsyncMock(
+            return_value=VisionResult(text="", ok=False, error="下载失败")
+        )
+        handler = self._handler(qa, sender, vision)
+
+        await handler.on_message(self._msg(text="", image_codes=["c1"]))
+
+        qa.ask.assert_not_called()
+        sender.send_markdown.assert_called_once()
+        assert "没" in sender.send_markdown.call_args.kwargs["text"]
+
+    @pytest.mark.asyncio
+    async def test_no_vision_service_still_replies(self) -> None:
+        """未装配视觉服务但收到图片：给出提示而非静默"""
+        qa = MagicMock(spec=QAService)
+        qa.ask = AsyncMock()
+        sender = self._sender()
+        handler = self._handler(qa, sender, None)
+
+        await handler.on_message(self._msg(text="", image_codes=["c1"]))
+
+        qa.ask.assert_not_called()
+        sender.send_markdown.assert_called_once()
+
+    @pytest.mark.asyncio
+    async def test_empty_text_no_image_skips(self) -> None:
+        """文本为空且无图片：直接跳过，不回复"""
+        qa = MagicMock(spec=QAService)
+        qa.ask = AsyncMock()
+        sender = self._sender()
+        handler = self._handler(qa, sender, self._vision_ok())
+
+        await handler.on_message(self._msg(text="", image_codes=[]))
+
+        qa.ask.assert_not_called()
+        sender.send_markdown.assert_not_called()
+
+
+class TestImageRecall:
+    """先发图、再单独追问图片内容"""
+
+    def _sender(self) -> MagicMock:
+        s = MagicMock(spec=DingTalkMessageSender)
+        for m in ["send_text", "send_markdown", "send_thinking_hint",
+                  "send_error_message", "reply_markdown_via_webhook",
+                  "send_thinking_hint_via_webhook"]:
+            setattr(s, m, AsyncMock(return_value="id"))
+        return s
+
+    def _handler(self, qa, sender, vision) -> BotHandler:
+        return BotHandler(
+            qa_service=qa, sender=sender,
+            session_manager=SessionManager(max_history=5, ttl_seconds=300),
+            rate_limit_seconds=0, vision_service=vision,
+        )
+
+    def _msg(self, text, image_codes=None, mid="m1") -> dict:
+        return {
+            "conversation_id": "conv_1", "sender_id": "u1", "sender_staff_id": "s1",
+            "sender_nick": "用户", "text": text, "message_id": mid,
+            "conversation_type": "2", "image_codes": image_codes or [],
+        }
+
+    def _vision(self, text="【关键信息】错误 E100"):
+        from src.services.vision_service import VisionResult
+        v = MagicMock()
+        v.enabled = True
+        v.describe_images = AsyncMock(return_value=VisionResult(text=text, ok=True))
+        return v
+
+    @pytest.mark.asyncio
+    async def test_followup_uses_cached_image(self) -> None:
+        """先发图，再只发『图片里报什么』，应复用上次截图内容"""
+        qa = MagicMock(spec=QAService)
+        qa.ask = AsyncMock(return_value=Answer(
+            id="a", question_id="q", text="答案是 E100",
+            status=AnswerStatus.SUCCESS, confidence=0.9,
+        ))
+        vision = self._vision()
+        handler = self._handler(qa, self._sender(), vision)
+
+        # 第一条：发图
+        await handler.on_message(self._msg("", image_codes=["c1"], mid="m1"))
+        # 第二条：只发文字问图
+        await handler.on_message(self._msg("图片里报的什么问题", mid="m2"))
+
+        vision.describe_images.assert_awaited_once()  # 只识别一次
+        last_kwargs = qa.ask.call_args.kwargs
+        assert last_kwargs["image_context"] == "【关键信息】错误 E100"
+
+    @pytest.mark.asyncio
+    async def test_followup_no_cache_passes_empty(self) -> None:
+        """没有历史截图时，追问图片不应拿到空上下文报错"""
+        qa = MagicMock(spec=QAService)
+        qa.ask = AsyncMock(return_value=Answer(
+            id="a", question_id="q", text="ok",
+            status=AnswerStatus.SUCCESS, confidence=0.9,
+        ))
+        handler = self._handler(qa, self._sender(), self._vision())
+
+        await handler.on_message(self._msg("图片里报的什么问题", mid="m2"))
+
+        assert qa.ask.call_args.kwargs["image_context"] == ""
+
+
+class TestFeedback:
+    """用户反馈闭环"""
+
+    def _sender(self) -> MagicMock:
+        s = MagicMock(spec=DingTalkMessageSender)
+        for m in ["send_text", "send_markdown", "send_thinking_hint",
+                  "send_error_message", "reply_markdown_via_webhook",
+                  "send_thinking_hint_via_webhook"]:
+            setattr(s, m, AsyncMock(return_value="id"))
+        return s
+
+    def _msg(self, text) -> dict:
+        return {
+            "conversation_id": "c", "sender_id": "u1", "sender_staff_id": "s1",
+            "sender_nick": "用户", "text": text, "message_id": f"m-{text}",
+            "conversation_type": "2",
+        }
+
+    def test_looks_like_feedback(self) -> None:
+        handler = BotHandler(
+            qa_service=MagicMock(spec=QAService), sender=self._sender(),
+            session_manager=SessionManager(), rate_limit_seconds=0,
+        )
+        assert handler._looks_like_feedback("已解决")
+        assert handler._looks_like_feedback("没用")
+        assert not handler._looks_like_feedback("这个问题解决了吗")
+        assert not handler._looks_like_feedback("怎么下单")
+
+    @pytest.mark.asyncio
+    async def test_feedback_marks_resolved(self) -> None:
+        qa = MagicMock(spec=QAService)
+        qa.ask = AsyncMock()
+        repo = MagicMock()
+        repo.find_latest_unresolved = MagicMock(return_value="rec-1")
+        repo.set_feedback = MagicMock(return_value=True)
+        qa.question_repo = repo
+        sender = self._sender()
+        handler = BotHandler(
+            qa_service=qa, sender=sender, session_manager=SessionManager(),
+            rate_limit_seconds=0,
+        )
+
+        await handler.on_message(self._msg("已解决"))
+
+        repo.set_feedback.assert_called_once_with("rec-1", "resolved")
+        qa.ask.assert_not_called()
+        assert "已解决" in sender.send_markdown.call_args.kwargs["text"]
+
+    @pytest.mark.asyncio
+    async def test_feedback_marks_useless(self) -> None:
+        qa = MagicMock(spec=QAService)
+        qa.ask = AsyncMock()
+        repo = MagicMock()
+        repo.find_latest_unresolved = MagicMock(return_value="rec-2")
+        repo.set_feedback = MagicMock(return_value=True)
+        qa.question_repo = repo
+        sender = self._sender()
+        handler = BotHandler(
+            qa_service=qa, sender=sender, session_manager=SessionManager(),
+            rate_limit_seconds=0,
+        )
+
+        await handler.on_message(self._msg("没用"))
+
+        repo.set_feedback.assert_called_once_with("rec-2", "useless")

@@ -85,6 +85,14 @@ NO_MATCH_MESSAGE: str = (
 # 免责声明
 DISCLAIMER_MESSAGE: str = "\n\n> 💡 如有疑问请以实际系统操作为准。"
 
+# LLM 拒答话术标记。提示词要求「知识库没有答案时」说这句，但状态仍是 success，
+# 需要识别出来当作未命中处理（转 @ 值班人），避免问题沉底。
+REFUSAL_MARKERS: tuple[str, ...] = (
+    "这个问题我暂时没有资料",
+    "暂时没有资料",
+    "没有相关资料",
+)
+
 # 钉钉凭证未配置提示
 DINGTALK_CREDENTIALS_MISSING_MESSAGE: str = (
     "钉钉应用凭证未配置，请设置 DINGTALK_APP_KEY 和 DINGTALK_APP_SECRET"

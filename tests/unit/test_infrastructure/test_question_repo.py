@@ -226,3 +226,35 @@ class TestSQLiteQuestionRepoConversion:
         assert result is not None
         _, a = result
         assert a.category == QuestionCategory.GENERAL
+
+
+class TestEvolutionColumns:
+    """未命中分型与反馈字段"""
+
+    def test_save_persists_no_match_reason(self, db_and_repo):
+        _, repo = db_and_repo
+        q = make_question(qid="qe1", text="IP被拉黑")
+        ans = make_answer(aid="ae1", qid="qe1", status=AnswerStatus.NO_MATCH)
+        ans = ans.model_copy(update={"no_match_reason": "refusal"})
+        repo.save(q, ans)
+        assert repo.no_match_breakdown(days=7).get("refusal", 0) >= 1
+
+    def test_set_feedback_and_list(self, db_and_repo):
+        _, repo = db_and_repo
+        q = make_question(qid="qe2", text="小程序登不上")
+        ans = make_answer(aid="ae2", qid="qe2", status=AnswerStatus.NO_MATCH)
+        ans = ans.model_copy(update={"no_match_reason": "gap"})
+        repo.save(q, ans)
+        assert repo.set_feedback("ae2", "resolved") is True
+        items = repo.list_no_match(days=7)
+        assert any(i.get("feedback") == "resolved" for i in items)
+
+    def test_find_latest_unresolved(self, db_and_repo):
+        _, repo = db_and_repo
+        q = make_question(qid="qe3", text="奇怪的报错")
+        ans = make_answer(aid="ae3", qid="qe3", status=AnswerStatus.NO_MATCH)
+        ans = ans.model_copy(update={"no_match_reason": "gap"})
+        repo.save(q, ans)
+        assert repo.find_latest_unresolved(q.sender_id) == "ae3"
+        repo.set_feedback("ae3", "resolved")
+        assert repo.find_latest_unresolved(q.sender_id) is None

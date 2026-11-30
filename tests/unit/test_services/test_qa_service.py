@@ -422,3 +422,61 @@ class TestQAServiceTemperature:
         """测试 None 分类使用灵活温度"""
         temp = service._get_temperature(None)
         assert temp == 0.7
+
+
+class TestRefusalDetection:
+    """拒答识别：LLM 说「没有资料」应判为未命中"""
+
+    @pytest.fixture
+    def service(self, mock_llm, mock_question_repo):
+        pipeline = MagicMock(spec=RAGPipeline)
+        return QAService(
+            llm=mock_llm,
+            rag_pipeline=pipeline,
+            question_repo=mock_question_repo,
+        )
+
+    def test_detect_canonical_refusal(self, service):
+        assert service._is_refusal("这个问题我暂时没有资料") is True
+
+    def test_detect_with_punctuation(self, service):
+        assert service._is_refusal("这个问题我暂时没有资料。") is True
+
+    def test_normal_answer_not_refusal(self, service):
+        assert service._is_refusal("在「订单管理 → 订单管理」可查看下单人字段。") is False
+
+    def test_empty_not_refusal(self, service):
+        assert service._is_refusal("") is False
+
+    def test_long_answer_with_marker_not_refusal(self, service):
+        """长答案里偶尔出现「没有资料」字样不应误判"""
+        long_text = (
+            "结论：订单管理里可下单。" * 10
+            + "没有资料的情况下请联系管理员处理具体配置项"
+        )
+        assert service._is_refusal(long_text) is False
+
+
+class TestImageOnlyFlow:
+    """有截图但检索为空时的处理"""
+
+    @pytest.fixture
+    def service(self, mock_llm, mock_question_repo):
+        pipeline = MagicMock(spec=RAGPipeline)
+        return QAService(llm=mock_llm, rag_pipeline=pipeline, question_repo=mock_question_repo)
+
+    @pytest.mark.asyncio
+    async def test_empty_docs_with_image_no_raise(self, service):
+        """有截图时检索为空不抛 KnowledgeNotFoundError，按截图作答"""
+        from src.rag.pipeline import RAGResult
+        from src.domain.models import Question
+
+        q = Question(text="图片里报什么", sender_id="u", conversation_id="c",
+                     image_context="错误 E100")
+        rag = RAGResult(question=q, prompt="P", documents=[], sources=[], category=None)
+        service.rag_pipeline.query = AsyncMock(return_value=rag)
+        service.query_rewriter = MagicMock()
+        service.query_rewriter.rewrite = AsyncMock(return_value="图片里报什么 错误 E100")
+
+        result = await service._retrieve(q, None, None)
+        assert result is rag

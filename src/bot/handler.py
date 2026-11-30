@@ -19,17 +19,22 @@
 import asyncio
 import re
 import time
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from loguru import logger
 
 from src.bot.sender import DingTalkMessageSender
 from src.bot.session import SessionManager
 from src.config import settings
+from src.domain.enums import AnswerStatus
 from src.domain.exceptions import LLMServiceError, QuestionProcessingError
 from src.domain.models import Answer, Message
 from src.services.qa_service import QAService
 from src.shared.constants import DISCLAIMER_MESSAGE
+
+if TYPE_CHECKING:
+    from src.services.duty_service import DutyService
+    from src.services.vision_service import VisionService
 
 
 class BotHandler:
@@ -70,6 +75,9 @@ class BotHandler:
         session_manager: SessionManager,
         rate_limit_seconds: int | None = None,
         max_question_length: int = 2000,
+        duty_service: "DutyService | None" = None,
+        duty_admin_ids: list[str] | None = None,
+        vision_service: "VisionService | None" = None,
     ):
         """
         初始化消息处理器。
@@ -80,6 +88,9 @@ class BotHandler:
             session_manager: SessionManager 实例
             rate_limit_seconds: 同一用户限流间隔（秒），默认从配置读取
             max_question_length: 最大问题长度
+            duty_service: 值班排班服务（可选，缺失则关闭值班相关功能）
+            duty_admin_ids: 允许登记值班的 staffId 列表；为空表示不限制
+            vision_service: 截图识别服务（可选，缺失则不处理图片消息）
         """
         self.qa_service = qa_service
         self.sender = sender
@@ -89,6 +100,9 @@ class BotHandler:
             else settings.RATE_LIMIT_PER_USER
         )
         self.max_question_length = max_question_length
+        self.duty_service = duty_service
+        self.duty_admin_ids: set[str] = set(duty_admin_ids or [])
+        self.vision_service = vision_service
 
         # 去重: 记录已处理的消息 ID（防止重复处理）
         self._processed_message_ids: set[str] = set()
@@ -97,6 +111,9 @@ class BotHandler:
         # 限流: 记录每个用户最后一次提问的时间
         self._user_last_ask_time: dict[str, float] = {}
         self._rate_limit_lock = asyncio.Lock()
+
+        # 每个会话最近一次的截图识别内容，支持「先发图、再追问图里写了什么」
+        self._recent_image: dict[str, tuple[str, float]] = {}
 
         logger.info(
             "BotHandler 初始化 | rate_limit={}s | max_length={}",
@@ -178,9 +195,58 @@ class BotHandler:
 
         # ── 3. 提取问题文本 ──
         question_text = self._extract_question(raw_text)
-        if not question_text:
-            logger.debug("问题文本为空，跳过 | raw_text={}", raw_text[:50])
+        image_codes = message_data.get("image_codes") or []
+        # 纯文本无图 → 跳过；纯图或图文混合 → 继续走截图识别
+        if not question_text and not image_codes:
+            logger.debug("问题文本为空且无图片，跳过 | raw_text={}", raw_text[:50])
             return
+
+        # ── 3.4 反馈拦截 ──
+        # 用户 @机器人 回复「已解决 / 没用」，用于标注上一轮问答的效果。
+        if self._looks_like_feedback(question_text):
+            await self._handle_feedback(
+                conversation_id, session_webhook, sender_id, question_text
+            )
+            return
+
+        # ── 3.5 值班登记拦截 ──
+        # 登记消息不能进 RAG / 会话，必须在问题处理之前分流。
+        if self.duty_service and self._looks_like_registration(
+            question_text, message_data.get("at_users") or []
+        ):
+            await self._handle_duty_registration(
+                conversation_id=conversation_id,
+                session_webhook=session_webhook,
+                sender_nick=sender_nick,
+                sender_staff_id=sender_staff_id,
+                question_text=question_text,
+                message_data=message_data,
+            )
+            return
+
+        # ── 3.6 截图识别 ──
+        # 视觉模型只把图转成文字，真正作答仍走同一 RAG 链路。
+        image_context = ""
+        if image_codes:
+            vision = await self._recognize_images(
+                image_codes, question_text, conversation_id, session_webhook
+            )
+            if vision is None:
+                return  # 已向用户提示失败
+            image_context = vision
+            # 记住本轮截图内容：用户常常先发图、再单独发一句「图片里报的什么问题」
+            session_key = self._session_key(conversation_id, sender_id)
+            self._remember_image(session_key, vision)
+            # 纯图消息没有文字，补一个占位问题（Question.text 要求非空）
+            if not question_text:
+                question_text = "请根据我发送的截图，告诉我这是什么情况、该怎么处理。"
+        elif self._refers_to_image(question_text):
+            # 本条只发了文字但提到「图片/截图」：复用该会话最近一次截图内容
+            session_key = self._session_key(conversation_id, sender_id)
+            cached = self._recall_image(session_key)
+            if cached:
+                image_context = cached
+                logger.info("复用最近截图上下文 | text={}", question_text[:50])
 
         # 长度校验
         if len(question_text) > self.max_question_length:
@@ -213,15 +279,24 @@ class BotHandler:
                 conversation_id=conversation_id,
                 sender_id=sender_id,
                 session_key=session_key,
+                image_context=image_context,
             )
+            if image_context:
+                logger.info(
+                    "已带截图内容进入问答 | image_ctx_len={} | text={}",
+                    len(image_context), question_text[:50],
+                )
 
-            # ── 7. 发送回答（@提问人）──
+            # ── 7. 发送回答（@提问人，未命中时追加 @ 今日值班人）──
             # 仅当拿到真实 userId(staffId) 时才 @；正文展示昵称，atUserIds 用工号触发提醒
+            at_ids = [sender_staff_id] if sender_staff_id else []
+            at_names = [sender_nick] if (sender_staff_id and sender_nick) else []
+            answer = self._attach_duty_on_no_match(answer, at_ids, at_names)
             await self._send_answer(
                 conversation_id=conversation_id,
                 session_webhook=session_webhook,
-                at_user_ids=[sender_staff_id] if sender_staff_id else None,
-                at_names=[sender_nick] if (sender_staff_id and sender_nick) else None,
+                at_user_ids=at_ids or None,
+                at_names=at_names or None,
                 answer=answer,
             )
 
@@ -376,6 +451,303 @@ class BotHandler:
         text = re.sub(r"\s+", " ", text).strip()
 
         return text
+
+    async def _recognize_images(
+        self,
+        image_codes: list[str],
+        question_text: str,
+        conversation_id: str,
+        session_webhook: str,
+    ) -> str | None:
+        """
+        识别截图并返回文字描述；失败时向用户提示并返回 None。
+
+        Args:
+            image_codes: 图片 downloadCode 列表
+            question_text: 用户随图发送的文字（可为空）
+            conversation_id: 会话 ID
+            session_webhook: 回调 webhook（可为空）
+
+        Returns:
+            识别出的文字描述；不可用或失败时返回 None（调用方应中止处理）
+        """
+        if self.vision_service is None or not self.vision_service.enabled:
+            await self._reply_plain(
+                conversation_id, session_webhook,
+                "暂时无法识别图片，请用文字描述一下您的问题。",
+            )
+            return None
+
+        try:
+            result = await self.vision_service.describe_images(
+                image_codes, question_text
+            )
+        except Exception as e:
+            logger.error("截图识别异常 | error={}", str(e))
+            await self._reply_plain(
+                conversation_id, session_webhook,
+                "图片识别失败，请稍后再试或用文字描述问题。",
+            )
+            return None
+
+        if not result.ok:
+            logger.warning("截图识别未成功 | reason={}", result.error)
+            await self._reply_plain(
+                conversation_id, session_webhook,
+                "没能看清这张图，请用文字描述一下问题，或发张更清晰的截图。",
+            )
+            return None
+
+        logger.info("截图识别内容 | text={}", result.text[:200])
+        return result.text
+
+    async def _reply_plain(
+        self,
+        conversation_id: str,
+        session_webhook: str,
+        text: str,
+    ) -> None:
+        """
+        发送一条简短提示（优先 webhook 回原群）。
+
+        Args:
+            conversation_id: 会话 ID
+            session_webhook: 回调 webhook（可为空）
+            text: 提示文本
+        """
+        if session_webhook:
+            try:
+                await self.sender.reply_markdown_via_webhook(
+                    webhook_url=session_webhook, title="提示", text=text,
+                )
+                return
+            except Exception as e:
+                logger.warning("提示 webhook 发送失败，回退群发 | error={}", str(e))
+        try:
+            await self.sender.send_markdown(
+                conversation_id=conversation_id, title="提示", text=text,
+            )
+        except Exception as e:
+            logger.error("发送提示失败 | error={}", str(e))
+
+    def _refers_to_image(self, text: str) -> bool:
+        """
+        判断一句文字提问是否在指代「刚才那张图」。
+
+        Args:
+            text: 用户文本
+
+        Returns:
+            True 表示文本提到图片/截图相关内容
+        """
+        if not text:
+            return False
+        markers = ("图片", "截图", "图里", "图中", "看图", "这张图", "上面那张")
+        return any(m in text for m in markers)
+
+    def _remember_image(self, session_key: str, context: str) -> None:
+        """缓存会话最近一次的截图识别内容（10 分钟有效）。"""
+        self._recent_image[session_key] = (context, time.time())
+        # 防止无限增长
+        if len(self._recent_image) > 500:
+            now = time.time()
+            for k in [k for k, (_, ts) in self._recent_image.items() if now - ts > 600]:
+                self._recent_image.pop(k, None)
+
+    def _recall_image(self, session_key: str) -> str:
+        """取会话最近一次截图内容；超过 10 分钟视为过期返回空串。"""
+        item = self._recent_image.get(session_key)
+        if not item:
+            return ""
+        context, ts = item
+        if time.time() - ts > 600:
+            self._recent_image.pop(session_key, None)
+            return ""
+        return context
+
+    def _looks_like_feedback(self, text: str) -> bool:
+        """
+        判断一条消息是否为反馈指令（很短且含明确反馈词）。
+
+        只认短句，避免把「这个问题已解决了吗」之类的正常提问误当反馈。
+
+        Args:
+            text: 已剥离 @ 的文本
+
+        Returns:
+            True 表示应按反馈处理
+        """
+        compact = (text or "").strip()
+        return compact in {
+            "已解决", "解决了", "问题已解决", "有用", "答案有用",
+            "没用", "未解决", "没解决", "还是不行", "答非所问",
+        }
+
+    async def _handle_feedback(
+        self,
+        conversation_id: str,
+        session_webhook: str,
+        sender_id: str,
+        text: str,
+    ) -> None:
+        """
+        记录用户对上一轮未命中问答的反馈。
+
+        Args:
+            conversation_id: 会话 ID
+            session_webhook: 回调 webhook（可为空）
+            sender_id: 反馈人 ID（用于定位其最近未命中记录）
+            text: 反馈文本
+        """
+        repo = getattr(self.qa_service, "question_repo", None)
+        if repo is None or not hasattr(repo, "find_latest_unresolved"):
+            await self._reply_plain(conversation_id, session_webhook, "收到你的反馈，谢谢。")
+            return
+
+        negative = text in {"没用", "未解决", "没解决", "还是不行", "答非所问"}
+        feedback = "useless" if negative else "resolved"
+
+        record_id = repo.find_latest_unresolved(sender_id)
+        if not record_id:
+            await self._reply_plain(
+                conversation_id, session_webhook,
+                "没有找到可标记的最近提问，不过你的反馈已记录，谢谢。",
+            )
+            return
+
+        repo.set_feedback(record_id, feedback)
+        logger.info(
+            "收到问答反馈 | sender={} | feedback={} | record={}",
+            sender_id[:10], feedback, record_id,
+        )
+        reply = (
+            "已标记为「未解决」，我们会持续跟进。" if negative
+            else "已标记为「已解决」，谢谢反馈！"
+        )
+        await self._reply_plain(conversation_id, session_webhook, reply)
+
+    def _looks_like_registration(self, text: str, at_users: list[dict]) -> bool:
+        """
+        判断一条消息是否为值班登记指令。
+
+        条件：文本含「值班/排班」关键词，且至少 @ 了一个带 staffId 的人。
+        这样普通提问里出现「值班」二字不会误触发。
+
+        Args:
+            text: 已剥离 @ 的消息文本
+            at_users: 消息中 @ 的用户列表
+
+        Returns:
+            True 表示应按登记处理
+        """
+        if not any(kw in text for kw in ("值班", "排班")):
+            return False
+        return any((u.get("staff_id") or "").strip() for u in at_users or [])
+
+    async def _handle_duty_registration(
+        self,
+        conversation_id: str,
+        session_webhook: str,
+        sender_nick: str,
+        sender_staff_id: str,
+        question_text: str,
+        message_data: dict[str, Any],
+    ) -> None:
+        """
+        处理值班登记指令，写入名单并回读确认。
+
+        Args:
+            conversation_id: 会话 ID
+            session_webhook: 回调 webhook（可为空）
+            sender_nick: 登记人昵称
+            sender_staff_id: 登记人 staffId
+            question_text: 已剥离 @ 的消息文本
+            message_data: 原始消息数据（含 at_users / chatbot_user_id）
+        """
+        if self.duty_admin_ids and sender_staff_id not in self.duty_admin_ids:
+            text = "抱歉，仅管理员可以登记值班名单。"
+        else:
+            from src.services.duty_service import build_registration_reply
+
+            result = self.duty_service.register_from_message(
+                text=question_text,
+                at_users=message_data.get("at_users") or [],
+                updated_by=sender_staff_id or sender_nick,
+                chatbot_user_id=message_data.get("chatbot_user_id") or "",
+            )
+            if result.ok:
+                text = build_registration_reply(result, self.duty_service.describe_rotation())
+                logger.info(
+                    "值班名单登记完成 | count={} | by={}",
+                    len(result.members),
+                    sender_nick,
+                )
+            else:
+                text = (
+                    "没有识别到可登记的值班人。请 @机器人，再分别 @ 每位值班人，"
+                    "并在各自 @ 后写上名字，例如：值班 @张三 张三 @李四 李四"
+                )
+                logger.info("值班登记未生效 | reason={} | by={}", result.reason, sender_nick)
+
+        # 发送确认（优先 webhook 回原群）
+        if session_webhook:
+            try:
+                await self.sender.reply_markdown_via_webhook(
+                    webhook_url=session_webhook,
+                    title="值班登记",
+                    text=text,
+                )
+                return
+            except Exception as e:
+                logger.warning("登记确认 webhook 发送失败，回退群发 | error={}", str(e))
+
+        await self.sender.send_markdown(
+            conversation_id=conversation_id,
+            title="值班登记",
+            text=text,
+        )
+
+    def _attach_duty_on_no_match(
+        self,
+        answer: Answer,
+        at_ids: list[str],
+        at_names: list[str],
+    ) -> Answer:
+        """
+        当回答未命中知识时，把今日值班人加入 @ 列表并追加提示文案。
+
+        Args:
+            answer: 原始回答
+            at_ids: 待 @ 的用户 ID 列表（原地追加）
+            at_names: 待 @ 的姓名列表（原地追加）
+
+        Returns:
+            追加了值班提示的 Answer（原对象无匹配时原样返回）
+        """
+        if answer.status != AnswerStatus.NO_MATCH:
+            return answer
+
+        extra = ""
+
+        # 值班人 @（服务缺失时跳过，但仍追加反馈提示）
+        if self.duty_service:
+            from src.services.duty_service import today_in_tz
+
+            duty = self.duty_service.get_duty_for(today_in_tz())
+            if duty and duty.get("staff_id"):
+                if duty["staff_id"] not in at_ids:
+                    at_ids.append(duty["staff_id"])
+                    at_names.append(duty.get("nick") or duty["staff_id"])
+                nick = duty.get("nick") or "值班人"
+                date_str = today_in_tz().strftime("%m-%d")
+                extra += f"\n\n已 @ {nick}（{date_str} 今日值班）协助处理。"
+
+        # 反馈提示：让用户主动标注是否解决，作为自我进化的正样本来源
+        extra += "\n\n值班人回复后，如果问题解决了，请 @我 回复「已解决」；没解决可以回复「没用」。"
+
+        if not extra:
+            return answer
+        return answer.model_copy(update={"text": answer.text + extra})
 
     async def _send_answer(
         self,

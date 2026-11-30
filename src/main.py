@@ -203,6 +203,24 @@ def create_services(infra: dict) -> dict:
     )
     logger.info("AnalyticsService 初始化完成")
 
+    # ── DutyService（值班排班，表在 init_infrastructure 中已建好）──
+    from src.services.duty_service import DutyService
+
+    duty_service = DutyService(db_manager=infra["db_manager"])
+    logger.info("DutyService 初始化完成")
+
+    # ── VisionService（截图识别；内部固定走 GLM 视觉模型）──
+    from src.services.vision_service import VisionService
+
+    vision_service = VisionService()
+    logger.info("VisionService 初始化完成 | enabled={}", vision_service.enabled)
+
+    # ── EvolutionService（自我进化洞察）──
+    from src.services.evolution_service import EvolutionService
+
+    evolution_service = EvolutionService(question_repo=infra["question_repo"])
+    logger.info("EvolutionService 初始化完成")
+
     return {
         "llm_client": llm_client,
         "provider_manager": provider_manager,
@@ -211,6 +229,9 @@ def create_services(infra: dict) -> dict:
         "qa_service": qa_service,
         "knowledge_service": knowledge_service,
         "analytics_service": analytics_service,
+        "duty_service": duty_service,
+        "vision_service": vision_service,
+        "evolution_service": evolution_service,
     }
 
 
@@ -252,11 +273,19 @@ async def start_dingtalk_bot(services: dict, infra: dict) -> tuple[object | None
         services["qa_service"].session_manager = session_manager
 
         # ── 创建 BotHandler ──
+        from src.services.duty_service import split_ids
+
         handler = BotHandler(
             qa_service=services["qa_service"],
             sender=sender,
             session_manager=session_manager,
+            duty_service=services.get("duty_service"),
+            duty_admin_ids=split_ids(settings.DUTY_ADMIN_STAFF_IDS),
+            vision_service=services.get("vision_service"),
         )
+
+        # 定时值班通知需要发送器，写回 services 供 setup_scheduler 使用
+        services["sender"] = sender
 
         # ── 创建 BotRouter ──
         bot_router = BotRouter(
@@ -337,6 +366,55 @@ def setup_scheduler(services: dict) -> object | None:
             replace_existing=True,
         )
 
+        # 每日定时推送值班通知（默认 8:00，含周末）
+        if settings.DUTY_ENABLED and services.get("sender") and services.get("duty_service"):
+            from src.services.duty_service import notify_duty_roster, split_ids
+
+            scheduler.add_job(
+                notify_duty_roster,
+                "cron",
+                hour=settings.DUTY_NOTIFY_HOUR,
+                minute=settings.DUTY_NOTIFY_MINUTE,
+                timezone=settings.DUTY_TIMEZONE,
+                kwargs={
+                    "duty_service": services["duty_service"],
+                    "sender": services["sender"],
+                    "group_ids": split_ids(settings.DUTY_NOTIFY_GROUPS),
+                },
+                id="duty_notify",
+                name="每日值班通知",
+                replace_existing=True,
+            )
+            logger.info(
+                "值班通知任务已注册 | time={:02d}:{:02d} | tz={}",
+                settings.DUTY_NOTIFY_HOUR,
+                settings.DUTY_NOTIFY_MINUTE,
+                settings.DUTY_TIMEZONE,
+            )
+        else:
+            logger.warning("值班通知未启用：DUTY_ENABLED 关闭或发送器/值班服务缺失")
+
+        # ── 每日凌晨 3:00 自我进化洞察（未命中分型 + 洞察报告）──
+        if services.get("evolution_service"):
+            from src.services.duty_service import split_ids
+
+            scheduler.add_job(
+                _run_evolution_insight,
+                "cron",
+                hour=3,
+                minute=0,
+                timezone=settings.DUTY_TIMEZONE,
+                kwargs={
+                    "evolution_service": services["evolution_service"],
+                    "sender": services.get("sender"),
+                    "group_ids": split_ids(settings.DUTY_NOTIFY_GROUPS),
+                },
+                id="evolution_insight",
+                name="每日自我进化洞察",
+                replace_existing=True,
+            )
+            logger.info("自我进化洞察任务已注册 | time=03:00")
+
         scheduler.start()
         logger.info("定时任务调度器启动完成")
 
@@ -348,6 +426,45 @@ def setup_scheduler(services: dict) -> object | None:
     except Exception as e:
         logger.error("定时任务设置失败: {}", e)
         return None
+
+
+async def _run_evolution_insight(
+    evolution_service,
+    sender,
+    group_ids: list[str],
+) -> None:
+    """
+    生成并推送夜间洞察报告（定时任务入口）。
+
+    只推送到配置了的值班通知群；未配置时仅写日志，不打扰。
+
+    Args:
+        evolution_service: 洞察服务
+        sender: DingTalkMessageSender（可为空）
+        group_ids: 目标群 ID 列表
+    """
+    try:
+        report = evolution_service.build_insight_report(days=1)
+    except Exception as e:
+        logger.error("洞察报告生成失败 | error={}", str(e))
+        return
+
+    logger.info("洞察报告已生成 | chars={}", len(report))
+
+    if not sender or not group_ids:
+        logger.info("洞察报告未推送：未配置群或发送器（报告已写入日志）")
+        logger.debug("洞察报告内容:\n{}", report)
+        return
+
+    for group_id in group_ids:
+        try:
+            await sender.send_markdown(
+                conversation_id=group_id,
+                title="知识库洞察",
+                text=report,
+            )
+        except Exception as e:
+            logger.error("洞察报告推送失败 | group={} | error={}", group_id[:20], str(e))
 
 
 # ============================================================================

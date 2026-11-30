@@ -29,6 +29,9 @@ class Answer(BaseModel):
     confidence: float = Field(default=0.0, ge=0.0, le=1.0)
     category: QuestionCategory = Field(default=QuestionCategory.GENERAL)
     status: AnswerStatus = Field(default=AnswerStatus.SUCCESS)
+    # 未命中分型：refusal=检索命中却被判没资料；gap=检索无结果。
+    # 仅 status=NO_MATCH 时有意义，供自我进化洞察区分「误伤」与「真缺知识」。
+    no_match_reason: str = ""
     created_at: datetime = Field(default_factory=datetime.now)
 
     def is_successful(self) -> bool:

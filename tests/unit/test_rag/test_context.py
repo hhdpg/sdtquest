@@ -382,3 +382,25 @@ class TestContextLengthControl:
 
         assert "订单创建流程：先校验再入库。" in context
         assert "已截断" not in context
+
+
+def test_assemble_includes_image_context():
+    """有截图描述时应并入 Prompt"""
+    from src.rag.context import ContextAssembler
+
+    assembler = ContextAssembler()
+    prompt = assembler.assemble(
+        question="这个报错怎么办",
+        docs=[],
+        image_context="【关键信息】错误码 E100 订单不存在",
+    )
+    assert "错误码 E100" in prompt
+    assert "截图" in prompt
+
+
+def test_assemble_without_image_unchanged():
+    from src.rag.context import ContextAssembler
+
+    assembler = ContextAssembler()
+    prompt = assembler.assemble(question="怎么下单", docs=[])
+    assert "截图" not in prompt

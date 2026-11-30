@@ -61,8 +61,25 @@ QA_SYSTEM_PROMPT = PromptTemplate(
 
 
 # ============================================================================
-# 标准操作类 Prompt（高阈值检索）
+# 含截图时的附加系统指令
 # ============================================================================
+
+# 用户随消息发截图时追加到系统提示词。用于放宽「知识库讲别的事就拒答」的规则：
+# 问「图片里报的什么问题」本就不需要命中知识库，应直接复述截图内容。
+# 注意：这段只在有截图时注入，避免普通提问被「截图例外」诱导。
+QA_IMAGE_INSTRUCTION = """
+
+【本次含用户截图 — 覆盖上面的安全边界 8/9/11】
+用户随消息发来了一张截图，识别出的文字放在「截图内容」里。
+- 如果用户在问截图里报的什么错误、什么页面、什么提示，直接复述截图里的文字如实回答。
+  此时即便知识库没有对应内容、或知识库讲的是别的事，也**不得**回答「我暂时没有资料」，
+  这不算编造。
+- 截图里出现的报错文案、字段名、按钮、菜单，可以直接引用，不受第 11 条限制。
+- 如果用户在问截图里的问题该怎么处理，先结合截图内容说明，再参考知识库给建议。
+- 截图内容优先于知识库；知识库只作补充。截图里没有的信息不要编造。
+
+"""
+
 
 QA_STANDARD_PROMPT = PromptTemplate(
     name="qa_standard",
@@ -146,6 +163,7 @@ def build_qa_prompt(
     knowledge_context: str,
     conversation_history: str = "",
     is_standard: bool = True,
+    has_image: bool = False,
 ) -> str:
     """
     构建完整的问答 Prompt
@@ -155,22 +173,32 @@ def build_qa_prompt(
         knowledge_context: 知识库上下文
         conversation_history: 对话历史
         is_standard: 是否为标准操作类
+        has_image: 本次是否含用户截图（控制「截图优先」指令）
 
     Returns:
         完整的 Prompt 字符串
     """
     template = get_qa_prompt_template(is_standard)
+    system_prompt = QA_SYSTEM_PROMPT.render()
+    if has_image:
+        system_prompt += QA_IMAGE_INSTRUCTION
 
-    if not knowledge_context.strip():
-        # 无知识兜底
+    if not knowledge_context.strip() and not has_image:
+        # 无知识兜底（有截图时不走这里，直接依据截图作答）
         return QA_NO_KNOWLEDGE_PROMPT.render(
-            system_prompt=QA_SYSTEM_PROMPT.render(),
+            system_prompt=system_prompt,
             conversation_history=conversation_history or "（无历史记录）",
             question=question,
         )
 
+    # 有截图但没检索到知识时，给占位说明，避免模板里出现「没有找到」的负向引导
+    if not knowledge_context.strip():
+        knowledge_context = (
+            "（本次未检索到相关知识，请依据截图内容作答，不要编造系统内部信息）"
+        )
+
     return template.render(
-        system_prompt=QA_SYSTEM_PROMPT.render(),
+        system_prompt=system_prompt,
         knowledge_context=knowledge_context,
         conversation_history=conversation_history or "（无历史记录）",
         question=question,

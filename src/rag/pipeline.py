@@ -120,6 +120,7 @@ class RAGPipeline:
                 docs=documents,
                 history=history,
                 category=category,
+                image_context=getattr(question, "image_context", ""),
             )
 
             # 构建引用来源
