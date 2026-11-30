@@ -1,0 +1,57 @@
+card_id: sdt-task-advertising
+type: task
+title: 广告管理怎么配置？登录页的广告图在哪换？
+one_liner: 运营管理 → 广告管理新建广告，选投放位置（如 PC 端登录页）、传图、设投放时间，序号越大越靠前。
+body: |
+  【它是干什么的】
+  配置登录页等位置展示的**广告/宣传图**。
+  比如 PC 端登录页右侧那张大图，就在这里换。
+
+  【入口】
+  运营管理 → 广告管理
+
+  【列表能看什么】
+  名称、序号、投放位置、展现次数、点击次数、状态；
+  操作有编辑、删除。
+  （展现次数和点击次数每十分钟更新一次，不是实时。）
+
+  【新建广告】
+  点「新增广告」，填：
+  · 名称（最多 16 字）
+  · 序号：整数，**越大越靠前**
+  · 投放位置：勾选要投放的位置（可多选，每处单独传图）
+  · 图片：每个位置单独上传，尺寸按该位置要求
+  · 投放时间：选了投放位置就必须设时间
+  · 链接方式：详情 / 链接（按需二选一）
+
+  【5 个投放位置及尺寸】
+  · PC 端登录页：584×506px
+  · PC 首页看板：300×90px
+  · 小程序下单成功：750×385px
+  · 小程序个人中心：750×385px
+  · 小程序登录页：750×385px
+
+  【图片要求】
+  只能上传 jpg/jpeg/png/gif，单图不超过 300KB。
+
+  【常见报错】
+  · 提示「选择投放位置，投放时间为必填项」→ 补上投放时间
+  · 提示「选择投放位置，请上传图片」→ 该位置没传图
+  · 投放位置可以不选，但一旦勾了位置，
+    图片和时间就都成了必填
+
+  【广告新增 / 广告编辑】
+  这是同一个表单的两个入口，从列表点「新增广告」或「编辑」进来。
+anchors: [广告管理, 登录页广告, 广告图, 投放位置, PC端登录页, 广告序号, 广告图片, 宣传图, 广告投放时间]
+module: 顺店通
+entry_path: 运营管理 → 广告管理 / 广告新增 / 广告编辑
+roles: [运营人员, 设计]
+permissions: []
+source_ref:
+  - eps-store-core-fenew/src/pages/business/advertising/index.vue#L1 列表与新增
+  - eps-store-core-fenew/src/pages/business/advertising/components/advertisForm.vue#L6 表单字段
+  - eps-store-core-fenew/src/pages/business/advertising/components/advertisForm.vue#L68 图片要求
+owner: "01415465"
+verified_at: 2026-11-27
+expires_at: 2027-05-27
+related: [sdt-task-custom-report, sdt-task-merchant-manage, sdt-task-order-execution-stats]

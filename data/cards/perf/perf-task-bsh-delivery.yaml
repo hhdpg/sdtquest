@@ -1,0 +1,50 @@
+card_id: perf-task-bsh-delivery
+type: task
+title: 博西发货单怎么批量下单？收件信息错了怎么改？
+one_liner: 履约中心 → 博西发货单管理，勾选发货单点「批量下单」出运单；下单前可「修改收件人信息」。
+body: |
+  【它是什么】
+  博西订单合单后生成的**发货单**，在这里真正下单出运单。
+  分「待发货列表」「全部发货单」两个页签。
+
+  【入口】
+  履约中心 → 博西发货单管理
+
+  【主流程】
+  1. 在「待发货列表」勾选要发的发货单
+  2. 需要的话先「修改收件人信息」
+  3. 点「批量下单」生成运单
+  4. 下单失败的会有失败明细提示
+
+  【两个关键操作】
+  · **批量下单**：一次给多张发货单下单出运单，
+    系统按发货单维度逐张处理，部分失败不影响其他
+  · **修改收件人信息**：下单前发现收件人/电话/地址错了，
+    在这里改，改完再下单
+
+  【列表能看什么】
+  发货单号、包裹数、收件组织、收件公司、收件人、
+  收件人电话、收件地址、寄件组织、寄件公司、寄件人、
+  寄件人电话、寄件地址。
+
+  【和「博西订单管理」的区别】
+  · **博西订单管理**：管 DN 号，做**合单**（把多个 DN 合成发货单）
+  · **博西发货单管理**：管发货单，做**下单出运单**
+  先合单，再下单，是前后两步。
+
+  【注意事项】
+  · 收件信息错了要在下单前改，下单后再改就要走改单流程
+  · 批量下单后看失败提示逐单处理，别以为点完就都成功了
+anchors: [博西发货单, BSH发货单, 批量下单, 修改收件人信息, 发货单号, 包裹数, 博西下单失败]
+module: 履约中心
+entry_path: 履约中心 → 博西发货单管理
+roles: [运营人员, 仓库人员]
+permissions: []
+source_ref:
+  - eps-store-core-fenew/src/pages/bshManager/bshDelivery/index.vue#L4 两个页签
+  - eps-store-core-fenew/src/pages/bshManager/bshDelivery/components/pending.vue#L48 修改收件人信息
+  - eps-store-core-fenew/src/pages/bshManager/bshDelivery/components/pending.vue#L54 发货单列表字段
+owner: "01415465"
+verified_at: 2026-11-27
+expires_at: 2027-05-27
+related: [perf-task-bsh-order, perf-task-deliver-order, perf-flow-order-fulfill]

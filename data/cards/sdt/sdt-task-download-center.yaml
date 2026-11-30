@@ -1,0 +1,50 @@
+card_id: sdt-task-download-center
+type: task
+title: 下载中心在哪下载导出的报表？为什么文件还没生成？
+one_liner: 数据中心 → 下载中心，查延时导出的大数据文件并下载；当日导出次日 6 点后可下，仅管理员和发起人能下，有效期 30 天。
+body: |
+  【它是什么】
+  当导出数据量太大、没法直接在页面导出时，系统转成**延时下载**：
+  你点导出后，文件不立刻给你，而是生成好放在这里，**晚点再来下载**。
+
+  【入口】数据中心 → 下载中心
+
+  【为什么文件还没好】
+  看「有效期」这一列的状态：
+  · **待生成文件**：系统正在准备，还没好，过会儿再来看
+  · **生成文件失败**：生成出了问题，需要重新发起导出
+  · 显示「XX 前有效」：已生成，可以点「下载」
+  · **已失效**：过了有效期，下不了，要重新导出
+
+  【什么时候能下】
+  当日 24:00 前发起的导出，**次日 06:00 后**才在这里可下载。
+  所以当天导的报表，当天在这儿找不到是正常的。
+
+  【谁能下、能下多久】
+  · **仅管理员和导出发起人**能下载对应文件
+  · 文件有效期 **30 天**，过期不再提供下载
+
+  【下载要验证手机号】
+  点「下载」会弹**短信验证码**：
+  系统预留手机号会打码显示，输入验证码确认后才开始下载。
+  没预留手机号的，要先在**账号基础资料**里补手机号。
+
+  【和「我的报表」的关系】
+  「我的报表」里点【取数】后，结果就进这张下载中心的列表。
+  取数和下载是两个动作：先取数，次日再来下载。
+
+  【能按什么查】
+  按**文件名称关键词**查询，可按 20/50/100 条分页。
+anchors: [下载中心, 延时下载, 导出文件下载, 待生成文件, 文件有效期, 短信验证下载, 数据下载验证, 次日六点下载]
+module: 顺店通
+entry_path: 数据中心 → 下载中心
+roles: [一级组织管理员, 财务, 运营]
+permissions: [数据中心]
+source_ref:
+  - eps-store-core-fenew/src/pages/dataCenter/download/downloadData.vue#L83 延时下载说明
+  - eps-store-core-fenew/src/pages/dataCenter/download/downloadData.vue#L45 文件状态
+  - eps-store-core-fenew/src/pages/dataCenter/download/modals/authModal.vue#L2 短信验证
+owner: "01415465"
+verified_at: 2026-11-30
+expires_at: 2027-05-30
+related: [sdt-task-custom-report, sdt-task-order-stats, sdt-task-order-execution-stats]

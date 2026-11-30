@@ -1,0 +1,53 @@
+card_id: perf-task-zara-ftp-order
+type: task
+title: Zara FTP 订单怎么处理？手动拉单和批量怎么用？
+one_liner: 履约中心 → Zara FTP订单：系统定时从 FTP 拉单，也可手动拉单，选中后批量下单；只能删除下单失败的单。
+body: |
+  【它是什么】
+  Zara 的订单通过 **FTP 文件**传过来，系统解析后待下单。
+  这个页面就是 Zara 订单的下单任务队列。
+
+  【入口】
+  履约中心 → Zara FTP订单
+
+  【订单从哪来】
+  · **定时任务**：系统按计划自动从 FTP 拉取新订单（状态「定时任务下单处理中」）
+  · **手动拉单**：点「手动拉单」立即触发一次拉取
+
+  【Zara 订单怎么下单】
+   · 选中待下单的 Zara 订单 → 点「批量下单」
+  · 排队处理的显示「队列批量下单处理中」
+  · Zara 下单成功 → 运单号回填，状态「下单成功」
+  · 失败 → 状态「下单失败」，顶栏「提示」列会显示原因
+
+  【状态一共 5 种】
+  队列批量下单处理中 / 定时任务下单处理中 /
+  待下单 / 下单成功 / 下单失败。
+
+  【能看什么】
+  提示、创建时间、状态、客户订单号、订单号、运单号、
+  寄件/收件组织编码、托寄物编码、重量、长宽高、体积、箱号、品牌、业务类型。
+
+  【删除的限制（重点）】
+  · **只能删除「下单失败」的订单**，其他状态点了会报错
+  · 只能删自己一级组织的订单，跨组织会提示「非本组织订单，无法删除」
+  · 下单成功、处理中的都不能删
+
+  【常见问题】
+  · 拉不到新单：先确认 FTP 上有没有新文件，再点手动拉单试；
+    还不行看同步任务中心有没有报错
+  · 下单失败：看「提示」列的原因，改好后重新下单
+anchors: [Zara FTP订单, Zara订单, Zara订单在哪看, FTP拉单, 手动拉单, 批量下单, 下单失败, Zara文件拉取, 定时任务下单]
+module: 履约中心
+entry_path: 履约中心 → Zara FTP订单
+roles: [运营人员, 实施人员]
+permissions: []
+source_ref:
+  - eps-store-core-fenew/src/pages/performance/ZaraFTPOrder/index.vue#L15 状态枚举
+  - eps-store-core-fenew/src/pages/performance/ZaraFTPOrder/index.vue#L38 列表与按钮
+  - eps-store-core-united-store-be/united-store-manager/src/main/java/com/sf/united/store/manager/service/impl/UsOrderZaraFtpServiceImpl.java#L112 手动拉单
+  - eps-store-core-united-store-be/united-store-manager/src/main/java/com/sf/united/store/manager/service/impl/UsOrderZaraFtpServiceImpl.java#L128 只能删失败单
+owner: "01415465"
+verified_at: 2026-11-27
+expires_at: 2027-05-27
+related: [perf-task-sync-task, perf-flow-order-fulfill, order-task-batch-import]

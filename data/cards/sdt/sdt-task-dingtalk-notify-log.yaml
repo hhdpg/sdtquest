@@ -1,0 +1,50 @@
+card_id: sdt-task-dingtalk-notify-log
+type: task
+title: 钉钉通知日志在哪看？异常通知没发出去怎么重发？
+one_liner: 通知管理 → 钉钉通知日志，按异常场景/发送状态查通知记录；失败或最终失败的可以点重发。
+body: |
+  【它是什么】
+  系统在出现异常时会给钉钉群发**预警通知**（如下单失败、接口推送失败），
+  这里记录每条通知发给了哪个群、成功还是失败。
+
+  【入口】通知管理 → 钉钉通知日志
+
+  【五种异常场景】
+  下单失败、下单成功恢复、接口推送失败、
+  重推任务持续失败、接口恢复成功。
+
+  【五种发送状态】
+  待发送 / 成功 / 失败 / 重试中 / 最终失败。
+  「恢复成功」类通知是问题恢复后的提示。
+
+  【能按什么查】
+  关联单号、异常场景、发送状态、触发时间、目标群组。
+
+  【重发规则】
+  · 只有**「失败」或「最终失败」**状态的记录才有【重发】按钮
+  · 重发是**手动的，不增加重试次数**
+  · 群里根本没收到、日志里又找不到记录 → 多半是通知没触发，
+    不是发送失败，要去查对应的规则/配置有没有开
+
+  【每条能看什么】
+  关联单号、异常场景、发送状态、目标群组、消息内容、
+  触发时间、发送时间、重试次数、失败原因。点【查看】看完整详情。
+
+  【和「智能监控」的关系】
+  · **智能监控**：盯运单时效（即将超时/已超时）
+  · **钉钉通知日志**：盯**通知有没有发出去**
+  监控发现异常后触发的群通知，在这里查发送结果。
+anchors: [钉钉通知日志, 通知日志, 异常通知, 通知重发, 下单失败通知, 接口推送失败通知, 发送状态, 最终失败]
+module: 顺店通
+entry_path: 通知管理 → 钉钉通知日志
+roles: [一级组织管理员, 实施, 运营]
+permissions: [通知管理]
+source_ref:
+  - eps-store-core-fenew/src/pages/notifyManage/dingTalkLog/index.vue#L9 筛选条件
+  - eps-store-core-united-store-be/DingTalkNotifySceneEnum.java#L8 五种异常场景
+  - eps-store-core-united-store-be/DingTalkSendStatusEnum.java#L8 五种发送状态
+  - eps-store-core-united-store-be/DingTalkNotifyLogManagerServiceImpl.java#L112 仅失败可重发
+owner: "01415465"
+verified_at: 2026-11-30
+expires_at: 2027-05-30
+related: [sdt-task-monitor-list, sdt-task-wecom-auth, sdt-task-email-log]

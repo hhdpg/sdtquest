@@ -1,0 +1,47 @@
+card_id: sdt-task-replenishment-advice
+type: task
+title: 补货建议管理在哪？补货建议批次怎么查？
+one_liner: 收单中心 → 补货建议管理，按批次查每次智能补货策略的执行记录（策略编号/名称、执行时间、执行人），可点开看详情。
+body: |
+  【它是什么】
+  **补货建议的执行历史**：每跑一次智能补货策略，就留一条批次记录。
+  想知道"上次补货建议是谁、什么时候、按哪条策略算的"，看这里。
+
+  【入口】
+  收单中心 → 补货建议管理
+
+  【列表能看什么】
+  补货建议批次、策略编号、策略名称、执行时间、执行人。
+
+  【能做什么】
+  只有「**查看**」——点进某个批次看这一轮算了些什么。
+  这里**不产生建议、也不改建议**，是纯查看的地方。
+
+  【和「补货需求管理」的区别（关键）】
+  · **补货建议管理**（这里）：看**建议是怎么算出来的历史**，
+    按批次追溯，只读
+  · **补货需求管理**：真正去**生成、审核、修改、取消**补货的页面，
+    可以操作
+  一句话：先在这里查"哪次跑出问题"，再去补货需求管理里改。
+
+  【典型用法】
+  · 补货结果不对 → 先查最近批次的**策略编号/名称**，
+    看是不是策略配错了
+  · 想知道某天是谁执行的 → 按执行时间筛，看执行人
+  · 复盘补货量变化 → 对比不同批次的执行结果
+
+  【依赖的策略从哪来】
+  补货策略在「业务配置 → 收单中心配置 → 智能补货策略」里配。
+anchors: [补货建议管理, 补货建议批次, 补货策略, 策略编号, 补货执行记录, 补货建议历史, 执行人]
+module: 顺店通-供应链
+entry_path: 收单中心 → 补货建议管理
+roles: [供应链运营, 店长, 采购]
+permissions: [收单中心]
+source_ref:
+  - eps-store-core-fenew/src/pages/receiptOrder/replenishmentAdvice/index.vue#L33 列表字段
+  - eps-store-core-fenew/src/pages/receiptOrder/replenishmentAdvice/index.vue#L38 查看操作
+  - eps-store-core-fenew/src/pages/service/receiptOrderSet/index.vue#L138 智能补货策略配置
+owner: "01415465"
+verified_at: 2026-11-27
+expires_at: 2027-05-27
+related: [sdt-task-replenishment-demand, sdt-task-receipt-center-config, sdt-task-sale-report-import]

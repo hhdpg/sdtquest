@@ -1,0 +1,53 @@
+card_id: settle-task-account-recharge
+type: task
+title: 结算账户怎么充值？充值没到账、充值记录在哪看？
+one_liner: 结算管理 → 账户充值管理，点「立即充值」选金额在线支付，付完在充值历史看状态（待支付/支付成功/已取消）。
+body: |
+  【它解决什么问题】
+  结算账户没钱了，非顺丰订单的运费就扣不了、下不了单。
+  这个页面负责给账户**在线充值**并查充值记录。
+
+  【入口】
+  结算管理 → 账户充值管理
+
+  【怎么充值】
+  1. 页面顶部显示该组织**当前账户金额**
+  2. 点「**立即充值**」进入充值页
+  3. 选金额（或自定义，最低 1000 元、按 100 整数倍），勾选协议
+  4. 点「立即充值」跳**支付界面**完成付款
+  5. 付完在「充值历史」看记录
+
+  【充值状态 4 种】
+  待支付 / 支付成功 / 已取消 / 二维码失效关闭。
+
+  【充值没到账怎么查】
+  1. 充值历史按组织+时间查到这笔
+  2. 看状态：**待支付** → 没付完，重新充值；
+     **二维码失效/已取消** → 已作废，重新发起；
+     **支付成功**但金额没变 → 多半是回调延迟，稍等再看，
+     仍不到账联系技术排查
+  3. 「导出充值明细」取完整流水核对
+
+  【⚠️ 和「预充值账户」完全是两回事】
+  · **本页（结算账户）**：充的是**非顺丰订单运费**的钱，
+    走在线支付、有二维码、有支付状态
+  · **预充值账户**：在「业务配置 → 服务开通」里，充的是
+    **付费接口**（全渠道路由查询）的预付款
+
+  判断口诀：**运费不够来这儿充值；接口报余额不足去服务开通充值**。
+
+  【注意】
+  充值金额有下限和整数倍要求，不是想充多少充多少。
+anchors: [账户充值管理, 结算账户充值, 立即充值, 充值历史, 充值流水号, 待支付, 支付成功, 充值没到账, 账户充值明细]
+module: 顺店通
+entry_path: 结算管理 → 账户充值管理
+roles: [一级组织管理员, 财务]
+permissions: []
+source_ref:
+  - eps-store-core-fenew/src/pages/settlementManage/account/recharge/list.vue#L27 立即充值按钮
+  - eps-store-core-fenew/src/pages/settlementManage/account/recharge/list.vue#L43 充值状态
+  - eps-store-core-fenew/src/pages/settlementManage/account/recharge/index.vue#L43 充值金额下限与整数倍
+owner: "01415465"
+verified_at: 2026-11-27
+expires_at: 2027-05-27
+related: [settle-task-account-manage, sdt-task-prepay-account, sdt-task-order-reconcile]

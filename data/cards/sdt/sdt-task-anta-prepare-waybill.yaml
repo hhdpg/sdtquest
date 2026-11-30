@@ -1,0 +1,50 @@
+card_id: sdt-task-anta-prepare-waybill
+type: task
+title: 安踏预埋运单是干什么的？为什么要先导入母运单号？
+one_liner: 业务配置 → 安踏预埋运单导入母单号，安踏订单按该号聚齐后自动合单，生成一母多子的运单。
+body: |
+  【它解决什么问题】
+  安踏的订单是**先有母运单号、再按订单合并**的。
+  先把这个母运单号预埋进来，等安踏的订单按这个号聚齐，
+  系统再一次性合并下单，生成「一个母单 + 多个子单」。
+
+  【入口】
+  业务配置 → 安踏预埋运单
+
+  【怎么用】
+  1. 点「下载模板」拿标准模板
+  2. 按模板填母运单号等信息
+  3. 点「导入」上传
+  4. 系统按运单号把对应的安踏订单聚起来，执行合单
+
+  【列表能看什么】
+  创建时间、运单号（母单号）、子母运单号、子母单数量、
+  是否使用（已使用/未使用）、是否下单（已下单/未下单）、
+  下单时间、更新时间。
+
+  【关键点】
+  · 合单的前提是「母运单号已预埋」且「该号下的安踏订单还没下过单」
+  · 它的本质是**定时批处理**：每次取「前一天 17:00 至当天 17:00」这段
+    时间内的未下单预埋单做合并，导入后要等下一轮才会生成运单
+  · 已下单的预埋记录不会再被合并
+
+  【什么时候会用到】
+  · 安踏走接口批量下单，需要按母单号合并
+  · 补录/重新导入遗漏的母单号
+
+  【说明】
+  具体某笔安踏订单为什么没合上，要看该母单号下的订单是否都已到齐、
+  是否已被下过单，这些以实际数据为准，不能替你查。
+anchors: [安踏预埋运单, 预埋运单, 母运单号, 安踏合单, 子母件, 安踏接口下单, 预埋单没合单]
+module: 顺店通
+entry_path: 业务配置 → 安踏预埋运单
+roles: [一级组织管理员, 安踏对接实施]
+permissions: []
+source_ref:
+  - eps-store-core-fenew/src/pages/service/anta/prepareWaybill/index.vue#L1 列表与导入
+  - eps-store-core-united-store-be/united-store-manager/src/main/java/com/sf/united/store/manager/controller/AntaPrepareWaybillController.java#L59 importData
+  - eps-store-core-united-store-be/united-store-common/src/main/java/com/sf/united/store/common/service/anta/impl/AntaMergeOrderServiceImpl.java#L66 submitMergeOrder
+owner: "01415465"
+verified_at: 2026-11-27
+expires_at: 2027-05-27
+related: [sdt-task-anta-monthly-added-service, sdt-task-allot-order-no, order-rule-merge-limits]

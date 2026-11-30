@@ -1,0 +1,55 @@
+card_id: order-task-transfer-order
+type: task
+title: 调拨下单怎么操作？门店之间调货的运单怎么批量下？
+one_liner: 订单管理 → 调拨下单，下载调拨模板导入 Excel，核对提示列后点「下单」，发的是门店到门店的调拨单。
+body: |
+  【它解决什么问题】
+  门店之间调货（A 店 → B 店），需要批量建调拨运单，
+  就用这个专门页面，而不是普通下单。
+
+  【入口】
+  订单管理 → 调拨下单
+
+  【操作流程】
+  1. **标准模板下载**：拿调拨专用模板
+  2. **导入**：填好上传（只认 .xlsx）
+  3. **核对**：看「提示」列，有问题会在这里写明
+  4. 勾选后点「**下单**」
+
+  【和普通下单的区别（关键）】
+  调拨涉及**三方**：
+  · 申请方（下单方，通常是缺货/调拨发起方）
+  · 寄件方（发货门店）
+  · 收件方（收货门店）
+  所以调拨单的寄件、收件都是**门店编码**，
+  不是普通收件人的姓名电话地址。
+
+  【一个容易踩的点】
+  调拨单的运费由哪一方承担（申请方/寄件方/收件方）可以指定，
+  这直接影响挂哪边的月结——涉及挂账规则，配错会记到错的组织上。
+
+  【列表能看什么】
+  提示、客户订单号、寄件人门店编码、收件人门店编码、
+  商品编码、物品名称、实际件数、重量、是否需签回单、
+  保价判定模式、保价金额、业务类型、付款类型、
+  寄件人姓名/电话/地址、个性化包装费、收件人姓名/电话等。
+
+  【其他操作】
+  全部导出、删除订单、导出失败的数据。
+
+  【和「新建散单-调拨」的区别】
+  · 调拨下单页：Excel **批量**导调拨单
+  · 新建散单选「调拨下单」：**单条**手工填
+anchors: [调拨下单, 门店调拨, 调拨运单, 调拨模板, 寄件门店编码, 收件门店编码, 三方费用承担, 批量调拨]
+module: 订单
+entry_path: 订单管理 → 调拨下单
+roles: [店长, 运营人员, 供应链实施]
+permissions: []
+source_ref:
+  - eps-store-core-fenew/src/pages/sdtOrder/transferOrder.vue#L4 导入下单按钮
+  - eps-store-core-fenew/src/pages/sdtOrder/transferOrder.vue#L20 门店编码字段
+  - eps-store-core-united-store-be/knowledge/business/order.md#L9 订单创建流程
+owner: "01415465"
+verified_at: 2026-11-27
+expires_at: 2027-05-27
+related: [order-glossary-order-types, order-task-scatter-order, sdt-glossary-monthly-billing-modes]

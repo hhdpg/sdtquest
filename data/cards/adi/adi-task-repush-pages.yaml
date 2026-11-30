@@ -1,0 +1,53 @@
+card_id: adi-task-repush-pages
+type: task
+title: 按箱交接、波次预报、运单核对三个页面分别是干什么的？
+one_liner: 阿迪运单管理下这三页各管一类数据推送，筛出推送失败的记录，勾选后点「重推」即可补推。
+body: |
+  【三个页面，同一套推送机制】
+  阿迪运单管理下这三个菜单，都是「查阿迪侧数据 + 推送 + 失败可重推」：
+
+  **① 按箱交接**
+  按箱号粒度看交接数据，字段有箱号、客户运单号、
+  推送状态、箱号状态、发货仓库。
+
+  **② 波次预报**
+  看波次预报数据，字段有预报号、客户运单号、发货单号、Ship_via。
+  阿迪按波次组织发货，这里有每个波次的预报情况。
+
+  **③ 运单核对**
+  核对运单，有「是否有异议」字段：
+  阿迪对运单数据有异议的会被标出来，需要重点看。
+
+  【三页共有的操作】
+  · 查询、重置、导出
+  · **重推**：勾选记录后点重推，把数据重新推给阿迪
+
+  【推送状态怎么读（按箱交接）】
+  未推送 / 推送成功 / 推送失败。
+  筛「推送失败」→ 勾选 → 重推，是最常用的补救操作。
+
+  【运单核对的「是否有异议」】
+  这是核对结果的标记：
+  · 有异议：阿迪认为数据有问题，要按对方反馈核对修正
+  · 无异议：核对通过
+  重推不会消除异议，异议要先把数据改对。
+
+  【排查顺序】
+  1. 按推送状态筛出失败的
+  2. 查单条看具体字段是否缺漏
+  3. 改对后重推
+  4. 反复失败就把单号给技术对接人
+anchors: [按箱交接, 波次预报, 运单核对, 重推, 推送失败, 是否有异议, 箱号状态, 预报号, Ship_via]
+module: 阿迪运单
+entry_path: 阿迪运单管理 → 按箱交接 / 波次预报 / 运单核对
+roles: [阿迪项目运营, 实施人员]
+permissions: []
+source_ref:
+  - eps-store-core-fenew/src/pages/adiBus/deliveryByBox/index.vue#L30 推送状态
+  - eps-store-core-fenew/src/pages/adiBus/waveForecast/index.vue#L42 推送状态
+  - eps-store-core-fenew/src/pages/adiBus/waybillVerification/index.vue#L41 是否有异议
+  - eps-store-core-united-store-be/knowledge/business/adidas-extra.md#L12 波次与运单校验
+owner: "01415465"
+verified_at: 2026-11-27
+expires_at: 2027-05-27
+related: [adi-task-all-order, adi-task-ib-order, sdt-api-push-retry-mechanism]

@@ -1,0 +1,53 @@
+card_id: order-task-audit-manage
+type: task
+title: 审批管理在哪？待审批的订单怎么批量通过或驳回？
+one_liner: 订单管理 → 审批管理，按时间/成本类型等筛出待审批订单，勾选后「审批通过」或「审批驳回」，驳回必须填原因。
+body: |
+  【它是什么】
+  集中处理**待审批订单**的审批台。
+  订单命中审批规则后会停在这里，等人工审。
+
+  【入口】
+  订单管理 → 审批管理
+
+  【能按什么筛】
+  · 时间（可选按下单时间或审批时间）
+  · 成本类型、业务类型
+  · 订单类型（标准下单/异地代发/批量下单/调拨下单/客户退货）
+  · 查询条件：运单号、申请门店编码、寄件门店编码、
+    收件人、收件门店编码、品牌、物品
+
+  【怎么审批】
+  1. 筛出要处理的订单
+  2. 勾选（可多选）
+  3. 点「审批通过」→ 订单继续往下走，触发向顺丰下单
+  4. 或点「审批驳回」→ 弹窗**必须填驳回原因**，确认后订单终止
+
+  【驳回必须填原因】
+  点驳回会弹「驳回原因」框，不填提交不了。
+  这是为了让下单人能看懂为什么被驳。
+
+  【批量上限】
+  单次**审批通过不超过 1000 单**、**驳回不超过 200 单**，超了要分批。
+
+  【驳回之后会怎样】
+  订单终止，同时释放该单占用的运费预算。
+  下单人可改单后重新提交。
+
+  【和「审批设置」的区别】
+  · **审批设置**（业务配置里）：配**哪些单要审批**的规则
+  · **审批管理**（订单管理里）：真正**去审批**这些单
+  一个定规则，一个执行审批。
+anchors: [审批管理, 待审批, 审批通过, 审批驳回, 驳回原因, 批量审批, 审批时间, 审批台]
+module: 订单
+entry_path: 订单管理 → 审批管理
+roles: [审批人, 店长, 运营人员]
+permissions: []
+source_ref:
+  - eps-store-core-fenew/src/pages/sdtOrder/auditManagement/index.vue#L63 审批按钮
+  - eps-store-core-fenew/src/pages/sdtOrder/auditManagement/modals/errorAudit.vue#L2 驳回原因必填
+  - eps-store-core-united-store-be/knowledge/business/order.md#L10 审批下单流程
+owner: "01415465"
+verified_at: 2026-11-27
+expires_at: 2027-05-27
+related: [order-flow-approval, sdt-task-approval-settings, order-rule-approval-auto-reject]

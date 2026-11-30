@@ -1,0 +1,42 @@
+card_id: perf-task-payment-method
+type: task
+title: 收款方式管理是干什么的？能自定义收款方式吗？
+one_liner: 履约中心 → 收款方式管理，维护店铺可用的收款方式；系统预置的不能改，自定义的可增删启停。
+body: |
+  【它是什么】
+  维护履约订单里可选的**收款方式**（买家付款的渠道）。
+  订单、对账里出现的收款方式，来自这里。
+
+  【入口】
+  履约中心 → 收款方式管理
+
+  【列表能看什么】
+  编号、名称、是否系统预置、状态（启用/停用）。
+
+  【两种收款方式】
+  · **系统预置的**：编号和名称固定，
+    **不能编辑、不能删除**，只能启用或停用
+  · **自定义的**：可以编辑名称、删除、启用/停用
+
+  【怎么加】
+  点「新增收款方式」，填编号和名称，保存。
+  先在停用状态，确认后再启用。
+
+  【注意】
+  · 系统预置项删除/编辑按钮是隐藏的，这不是 bug
+  · 停用的收款方式不会出现在下单可选项里，
+    已经被历史订单引用的不影响历史数据
+  · 改名称只影响以后展示，不影响历史订单上的记录
+anchors: [收款方式管理, 收款方式, 系统预置收款方式, 新增收款方式, 支付方式, 启用停用]
+module: 履约中心
+entry_path: 履约中心 → 收款方式管理
+roles: [实施人员, 财务]
+permissions: []
+source_ref:
+  - eps-store-core-fenew/src/pages/performance/paymentMethodMan/index.vue#L16 列表字段
+  - eps-store-core-fenew/src/pages/performance/paymentMethodMan/index.vue#L28 预置项不可编辑
+  - eps-store-core-united-store-be/united-store-manager/src/main/java/com/sf/united/store/manager/controller/ShopPayController.java#L1 店铺收款方式
+owner: "01415465"
+verified_at: 2026-11-27
+expires_at: 2027-05-27
+related: [perf-flow-order-fulfill, perf-task-system-mode, order-glossary-order-fields]

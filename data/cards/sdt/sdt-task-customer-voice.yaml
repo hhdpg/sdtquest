@@ -1,0 +1,45 @@
+card_id: sdt-task-customer-voice
+type: task
+title: 客户声音是什么？客户的反馈需求在哪登记和跟进？
+one_liner: 运营管理 → 客户声音，登记和跟进客户提的需求、故障、其他反馈，按反馈状态和类型筛选。
+body: |
+  【它是什么】
+  客户反馈（需求 / 故障 / 其他）的登记与跟进台账。
+  客户提了什么、谁在跟进、处理到哪一步，都记在这里。
+
+  【入口】
+  运营管理 → 客户声音
+
+  【能按什么查】
+  · 创建时间（默认近 7 天）
+  · 所属客户（只支持筛一级组织名称）
+  · 所属区域
+  · 反馈状态：待处理 / 已完成
+  · 反馈类型：需求 / 故障 / 其他
+
+  【列表能看什么】
+  单号、所属客户、顺丰接口人、反馈类型、反馈内容、
+  反馈人、联系方式、反馈入口、反馈状态等。
+
+  【怎么用】
+  · 新反馈：点新增，填客户、类型、内容、反馈人
+  · 跟进：点行详情看完整内容，改状态为「已完成」
+  · 汇总分析：导出后按客户/类型统计
+
+  【注意】
+  · 反馈状态只有「待处理」「已完成」两档，
+    长期挂着的说明没人跟
+  · 「所属客户」只能按一级组织名筛选，不能按门店筛
+anchors: [客户声音, 客户反馈, 需求登记, 故障反馈, 反馈跟进, 反馈状态, 反馈类型, 顺丰接口人]
+module: 顺店通
+entry_path: 运营管理 → 客户声音
+roles: [运营人员, 客服主管, 产品经理]
+permissions: []
+source_ref:
+  - eps-store-core-fenew/src/pages/business/customerVoice/index.vue#L1 查询条件
+  - eps-store-core-fenew/src/pages/business/customerVoice/index.vue#L77 列表字段
+  - eps-store-core-fenew/src/pages/business/customerVoice/modals/form.vue#L1 新增表单
+owner: "01415465"
+verified_at: 2026-11-27
+expires_at: 2027-05-27
+related: [sdt-glossary-ticket-types, sdt-task-merchant-manage, sdt-flow-ticket-process]

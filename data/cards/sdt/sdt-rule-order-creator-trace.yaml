@@ -1,0 +1,43 @@
+card_id: sdt-rule-order-creator-trace
+type: rule
+title: 多人共用一个账号下单，能按运单号查到是谁下的单吗？
+one_liner: 系统只记「下单人账号」，共用一个账号时账号相同，无法区分到具体人；要区分得各自用独立账号。
+body: |
+  【系统记的是什么】
+  订单上有一个「下单人」字段，记录的是**下单时登录的那个用户账号**，
+  在订单列表悬停可看到「下单人」，导出订单时也会带上这一列。
+
+  【为什么共用账号区分不了】
+  下单人记的是账号本身。
+  如果多个人共用一个账号登录下单，所有单的下单人都是同一个账号，
+  系统里没有任何字段能再拆出「这次是张三还是李四操作的」。
+  所以按运单号反查，只能查到那个共用账号，查不到具体是谁。
+
+  【什么情况能查到人】
+  · 每个人用**各自的账号**下单 → 每单的下单人不同，可区分
+  · 通过**接口下单**的订单 → 系统不记录下单人，只认调用方，
+    同样无法追到自然人
+
+  【想区分人的正确做法】
+  给每个操作人开独立账号，不要再共用；
+  下单时登录不同账号，下单人字段自然就分开了。
+
+  【别混淆的字段】
+  运单上的「寄件人电话」是收寄件信息里填的号码，
+  不是下单人的手机号，不能拿来反推是谁操作的。
+
+  【说明】具体某个账号能开几个子账号、怎么开，
+  取决于你们组织的账号与权限配置，以实际开通情况为准。
+anchors: [下单人, 操作人, 共用账号, 多个人用一个账号, 按运单号查手机号, 谁下的单, 下单账号, 账号追溯, 寄件人电话]
+module: 顺店通
+entry_path: 订单管理 → 订单管理
+roles: [一级组织管理员, 客服主管]
+permissions: []
+source_ref:
+  - eps-store-core-fenew/src/pages/sdtOrder/orderManage/index.vue#L467 下单人展示
+  - eps-store-core-united-store-be/united-store-common/src/main/java/com/sf/united/store/common/service/impl/CommonOrderExportServiceImpl.java#L258 createPerson 仅非接口单
+  - eps-store-core-united-store-be/united-store-drs/src/main/java/com/sf/united/store/drs/entity/UsOrder.java#L243 create_by
+owner: "01415465"
+verified_at: 2026-11-26
+expires_at: 2027-05-26
+related: [sdt-task-add-account, sdt-rule-role-permission, order-task-query-waybill]

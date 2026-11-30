@@ -1,0 +1,47 @@
+card_id: sdt-task-distribution-channel
+type: task
+title: 业务分发渠道配置是干什么的？怎么配？
+one_liner: 让顺丰单按发货地/收货地/月结卡号/产品类型自动分流到云链或 BSP，不配就走 BSP。
+body: |
+  【它解决什么问题】
+  同一个客户，有些线路想走**云链物流版**、有些走 **BSP**。
+  这个配置就是按条件决定「这一单该走哪个下单通道」。
+
+  【只影响顺丰单】
+  · 仅针对顺丰下单渠道，非顺丰物流走原有渠道，不受本配置影响
+  · 未配置任何规则时，默认走 BSP 渠道
+
+  【四个判断维度（组合生效）】
+  · 发货地省份
+  · 收货省份
+  · 月结卡号
+  · 产品类型
+
+  【入口与操作】
+  业务配置 → 业务分发渠道配置
+  · 新增：一次可选多个发货省 + 多个收货省，
+    系统会自动拆成"每省一条"的记录（笛卡尔积拆分）
+  · 导入：Excel 批量导入，按笛卡尔积展开后不能超过 5 万条；
+    同一条（月结卡号+产品类型+发货省+收货省）已存在则更新，不重复插入
+  · 批量删除、导出、下载模板
+  · 状态分「启用中 / 已停用」
+
+  【重复会怎样】
+  同一组织内，月结卡号 + 产品类型 + 发货省 + 收货省 组合必须唯一，
+  重复会报配置冲突。
+
+  【组织隔离】
+  所有数据按一级组织隔离，只能操作自己组织下的配置。
+anchors: [业务分发渠道, 分发渠道配置, 云链物流版, BSP渠道, 渠道分流, 下单通道, 分发渠道导入, 按省份路由]
+module: 顺店通
+entry_path: 业务配置 → 业务分发渠道配置
+roles: [一级组织管理员, 实施]
+permissions: []
+source_ref:
+  - eps-store-core-fenew/src/pages/service/distributionChannel/index.vue#L100 页面说明
+  - eps-store-core-united-store-be/knowledge/business/config.md#L18 业务分发渠道配置
+  - eps-store-core-united-store-be/knowledge/business/config.md#L100 唯一性规则
+owner: "01415465"
+verified_at: 2026-11-27
+expires_at: 2027-05-27
+related: [sdt-rule-supply-tags, sdt-task-logistics-pricing, order-glossary-order-fields]

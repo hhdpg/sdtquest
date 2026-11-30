@@ -1,0 +1,52 @@
+card_id: sdt-task-inventory-flow
+type: task
+title: 库存流水怎么看？某个商品的库存为什么变多了或变少了？
+one_liner: 库存中心 → 库存流水，按业务单号/仓库/SKU 查每次库存变动，看操作前后数量定位是哪张单改的。
+body: |
+  【它是什么】
+  库存**每一次变动**都留一条流水，回答
+  「这个 SKU 的库存从多少变成多少、是哪张单造成的」。
+
+  【入口】库存中心 → 库存流水
+
+  【每条流水能看到什么】
+  业务单号、业务类型、货主编码、仓库编码、SKU编码、
+  商品名称、更新时间、**操作类型**、
+  **操作前数量 / 操作数量 / 操作后数量**、库存ID。
+
+  【怎么用】
+  · 按**业务单号**（精确）追某张单据造成的库存变动
+  · 按**仓库 + 商品**（名称/编码模糊）看某 SKU 的变动历史
+  · 按**更新时间**区间筛、按**库存ID**精确查
+  · 三列数量串起来看：操作前 + 操作数量 = 操作后，
+    对不上就说明中间还夹了别的单
+
+  【典型场景】
+  · 「库存怎么少了」：按 SKU + 时间查流水，找减少的那几条，
+    看业务单号是哪张出库单/调拨单
+  · 「入库了没加库存」：查入库单同步后有没有生成增加流水
+
+  【和「库存查询」「门店库存」的区别】
+  · **库存查询**（库存中心 → 库存查询）：看**当前**库存余量（快照）
+  · **库存流水**（本页）：看库存**变动过程**（流水账）
+  · **门店库存**：收单中心下门店维度的库存
+  一个看结果，一个看过程；对不上就从流水反查。
+
+  【导出】
+  支持导出当前筛选结果。
+
+  【说明】流水是系统写死的记账记录，不能改；
+  某笔变动对不对，要结合对应业务单一起看。
+anchors: [库存流水, 库存变动, 操作前数量, 操作后数量, 业务单号, 库存ID, 库存减少原因, 库存变动历史]
+module: 顺店通-供应链
+entry_path: 库存中心 → 库存流水
+roles: [仓管, 供应链实施, 运营]
+permissions: [库存中心]
+source_ref:
+  - eps-store-core-fenew/src/pages/warehouse/inventoryWater/index.vue#L3 查询条件
+  - eps-store-core-fenew/src/pages/warehouse/inventoryWater/index.vue#L55 数量三列
+  - eps-store-core-united-store-be/StockFlowTypeEnum.java#L18 增加/减少/不变
+owner: "01415465"
+verified_at: 2026-11-30
+expires_at: 2027-05-30
+related: [sdt-task-inventory-query, sdt-task-store-stock, sdt-task-warehouse-inbound]

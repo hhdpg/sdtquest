@@ -1,0 +1,49 @@
+card_id: sdt-task-order-tag
+type: task
+title: 标签管理、标签设置、自动打标策略有什么区别？
+one_liner: 「标签设置」管下单可选的标签，「标签管理」管系统各类标签，「自动打标策略」按条件自动给订单打标签。
+body: |
+  【三个菜单，别搞混】
+
+  **① 标签设置（业务配置 → 标签设置）**
+  · 给**下单场景**用的简单标签
+  · 一个开关：「是否展示【全部】标签选项」
+  · 可以「新增标签」、删除
+  · 官方提示：如不使用标签功能，请勿添加标签，以免影响员工正常下单
+
+  **② 标签管理（业务配置 → 标签管理）**
+  · 管系统里**各类实体**的标签（组织、商品、补货、运单、店配场景、SOP 服务等）
+  · 每条标签有：名称、编码、背景色、描述、类型、状态
+  · 可新增、编辑、删除，以及启用/停用（只有启用中的能编辑/删除）
+
+  **③ 自动打标策略（业务配置 → 自动打标策略）**
+  · 按**条件规则**给单据自动打标签，不用人工打
+  · 主要覆盖：运单单据标签、店配场景标签、SOP 服务标签
+  · 一条策略里可配多个条件，条件之间用「且 / 或」组合
+  · 条件比较支持：等于、大于、小于、大于等于、小于等于、
+    区间、包含、不包含
+  · 条件字段含成本类型、订单来源、订单类型、客户、收发件组织、
+    收发件城市、组织品牌/编码、备注等
+  · 命中条件后「打标为」指定标签
+
+  【怎么选】
+  · 想让下单时人工选几个简单标签 → 标签设置
+  · 要管系统实体的标签字典 → 标签管理
+  · 想按下单内容自动打标 → 自动打标策略
+
+  【自动打标举例】
+  如「收件城市 = 上海 且 成本类型 = 某类」就自动打上「市内」标签。
+anchors: [标签管理, 标签设置, 自动打标策略, 自动打标, 打标签, 订单标签, 运单标签, 标签类型, 打标条件]
+module: 顺店通
+entry_path: 业务配置 → 标签管理 / 标签设置 / 自动打标策略
+roles: [一级组织管理员, 实施]
+permissions: []
+source_ref:
+  - eps-store-core-fenew/src/pages/service/tag/index.vue#L1 标签设置说明
+  - eps-store-core-fenew/src/pages/service/tagManage/index.vue#L1 标签管理列表
+  - eps-store-core-fenew/src/pages/service/autoTagStrategy/components/detail.vue#L1 策略类型
+  - eps-store-core-fenew/src/pages/service/autoTagStrategy/config.js#L1 运算符与条件字段
+owner: "01415465"
+verified_at: 2026-11-27
+expires_at: 2027-05-27
+related: [sdt-rule-supply-tags, order-task-create, sdt-task-business-type-config]

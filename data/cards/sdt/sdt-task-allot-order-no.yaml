@@ -1,0 +1,50 @@
+card_id: sdt-task-allot-order-no
+type: task
+title: 预分配单号怎么用？一单一码是什么？
+one_liner: 业务配置 → 预分配单号配置：先导入单号池，取号接口按「组织+二维码名称」取一个号，一单一码打印贴在包裹上。
+body: |
+  【它解决什么问题】
+  想让包裹在发货前就拿到固定运单号，避免下单时临时申请、高峰抢号，
+  就用预分配单号：先把号导入成"单号池"，用的时候从池里取。
+  【入口】
+  业务配置 → 预分配单号配置
+
+  【两件事分开做】
+  · **导入单号**：把运单号提前导入成"单号池"
+  · **取号**：调用预分配的取号接口，按「组织 + 二维码名称」
+    从池里取一个**还没用过的号**返回给你（不是下单时才取）
+  · **一单一码**：把取到的号生成二维码打印/导出，贴在包裹上扫码即用
+
+  【取号的两个关键行为】
+  · **幂等**：同一个请求单号重复调用返回同一个号，不重复消耗池子
+  · **按二维码名称取**：请求要带二维码名称，只在该组织该二维码下的未用号里取
+  · 取号加锁串行处理，并发抢同一个二维码可能提示系统繁忙，重试即可
+
+  【列表能看什么】
+  请求单号、预分配单号、调用状态、运单状态（未下单/已下单）、
+  打印状态（未打印/已打印）、二维码名称、创建人、调用时间。
+
+  【主要按钮】
+  查询、重置、导出、
+  一单一码打印、一单一码导出、
+  删除单号（只能删未调用的）、
+  退货单号导入、一单一码导入（批量导入待分配号码）。
+
+  【注意】
+  · 导入模板只认 .xlsx，用错会提示「选择的导入模板错误,请下载标准模板」
+  · 已调用的单号不能删除
+  · 请求单号或二维码名称任一为空，接口直接报错
+anchors: [预分配单号, 一单一码, 单号池, 单号预分配, 预分配运单号, 取号接口, 请求单号, reqNo, 退货单号导入, 运单号提前分配]
+module: 顺店通
+entry_path: 业务配置 → 预分配单号配置
+roles: [一级组织管理员, 客户技术对接人, 实施]
+permissions: []
+source_ref:
+  - eps-store-core-fenew/src/pages/service/allotOrderNo/index.vue#L1 列表与按钮
+  - eps-store-core-united-store-be/united-store-manager/src/main/java/com/sf/united/store/manager/controller/MailPreallocationController.java#L82 upload
+  - eps-store-core-united-store-be/united-store-open-server/src/main/java/com/sf/united/store/openserver/service/impl/BspCreateOrderServiceImpl.java#L459 mailPreallocation 取号与幂等
+  - eps-store-core-united-store-be/united-store-manager/src/main/java/com/sf/united/store/manager/service/impl/MailPreallpcationServiceImpl.java#L123 已调用不可删
+owner: "01415465"
+verified_at: 2026-11-27
+expires_at: 2027-05-27
+related: [order-task-batch-import, sdt-task-open-merchant, sdt-api-idempotent-scope]

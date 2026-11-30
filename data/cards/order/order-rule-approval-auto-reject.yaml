@@ -26,7 +26,7 @@ body: |
   会被标记为「异常」并发企微通知，而不是静默通过。
 anchors: [自动驳回, 订单被驳回, 审批超时, 取件时间已过, 拖延审批, 审批失效, 驳回原因]
 module: 订单
-entry_path: 运单管理 → 审批进度查询
+entry_path: 订单管理 → 审批管理
 roles: [订单操作员, 审批人]
 permissions: []
 source_ref: ["knowledge/rules/business-rules.md#1.2"]

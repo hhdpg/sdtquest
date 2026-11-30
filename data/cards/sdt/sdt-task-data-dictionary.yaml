@@ -1,0 +1,42 @@
+card_id: sdt-task-data-dictionary
+type: task
+title: 数据字典在哪维护？字典项和字典类型是什么关系？
+one_liner: 业务配置 → 数据字典：先建字典类型，再往类型下加字典项；共享项全局可见，非共享项按组织隔离。
+body: |
+  【它是什么】
+  系统里各种下拉选项（业务类型、付款方式、成本类型等）的来源。
+  「字典类型」是这一组选项的分类，「字典项」是组里的每个选项。
+
+  【入口】
+  业务配置 → 数据字典
+
+  【两层结构】
+  · **字典类型**：一组选项的容器，可以有父子层级
+  · **字典项**：挂在类型下的具体选项
+
+  所以要加一个下拉值，通常是：先找到或新建字典类型，
+  再进到该类型下新增字典项。
+
+  【共享 vs 非共享（最容易踩）】
+  · **共享字典项**：所有组织都能用，全局唯一
+  · **非共享字典项**：只对某个组织生效，组织内唯一
+
+  给某个客户单独加选项，要用非共享；加全公司通用的，用共享。
+
+  【注意】
+  · 最顶层的几个根类型（普通、增值服务、跨境这三大类）**不能改**
+  · 某些配置项不是从字典取，而是从「品类配置」取，别在字典里找
+  · 直接改字典会影响所有引用它的下拉和导入模板，改前确认影响范围
+anchors: [数据字典, 字典类型, 字典项, 共享字典项, 非共享字典项, 下拉选项维护, 字典配置]
+module: 顺店通
+entry_path: 业务配置 → 数据字典
+roles: [一级组织管理员, 实施]
+permissions: []
+source_ref:
+  - eps-store-core-fenew/src/pages/service/dataDictionary.vue#L1 页面入口
+  - eps-store-core-united-store-be/knowledge/business/config.md#L5 字典管理流程
+  - eps-store-core-united-store-be/knowledge/business/config.md#L78 共享非共享唯一性
+owner: "01415465"
+verified_at: 2026-11-27
+expires_at: 2027-05-27
+related: [sdt-task-category-config, sdt-task-business-type-config, order-task-config-options]

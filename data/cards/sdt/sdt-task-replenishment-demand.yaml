@@ -1,0 +1,53 @@
+card_id: sdt-task-replenishment-demand
+type: task
+title: 补货需求管理怎么用？智能补货建议、合理补货数量怎么算？
+one_liner: 收单中心 → 补货需求管理，按库存和销量算建议补货量，审核后可重算或手工改合理补货数量。
+body: |
+  【它解决什么问题】
+  门店该补多少货不靠拍脑袋。系统按库存和销售数据算出建议量，
+  运营审核后再执行。
+
+  【入口】
+  收单中心 → 补货需求管理
+
+  【三个数量（最容易混）】
+  · **需求补货数量**：门店/系统提出"想补多少"
+  · **合理补货数量**：系统按库存+销量**算**的最优值 ← 执行依据
+  · **补货原因分类/原因**：为什么补（缺货/新品/促销等）
+
+  【主流程】
+  1. 点「**智能补货建议**」生成建议（下拉「全部补货」一次给全部商品出建议）
+  2. 勾选后「**审核**」，或下拉「取消审核」
+  3. 审核后按合理数量执行
+
+  【调整补充数量的三种方式】
+  · **重算合理补货数量**：只对「已审核待分配」生效，其他状态跳过
+  · **修改合理补货数量**：手工指定一个值，覆盖系统算法
+  · **取消补货结果**：撤销已分配的补货，状态翻回「待分配」，
+    同时失效已有的分配记录
+
+  【其他操作】打标签 / 去除标签、批量导入、导出、删除。
+
+  【列表能看什么】
+  组织、SKU编码/名称、规格、需求补货数量、合理补货数量、
+  补货原因分类/原因、状态、提交/审核时间、需求编号、子单号。
+
+  【前提】
+  补货建议靠**库存和销售数据**算，销售报表没导入就算不准。
+
+  【注意】
+  重算、取消只对特定状态生效，其他状态会被跳过；
+  批量操作时确认框会提示多少条被跳过，别忽略。
+anchors: [补货需求管理, 智能补货建议, 合理补货数量, 需求补货数量, 重算补货, 取消补货结果, 补货原因, 全部补货]
+module: 顺店通-供应链
+entry_path: 收单中心 → 补货需求管理
+roles: [供应链运营, 店长, 采购]
+permissions: [收单中心]
+source_ref:
+  - eps-store-core-fenew/src/pages/receiptOrder/replenishmentManage/index.vue#L68 智能补货建议
+  - eps-store-core-fenew/src/pages/receiptOrder/replenishmentManage/index.vue#L463 重算仅待分配
+  - eps-store-core-fenew/src/pages/receiptOrder/replenishmentManage/index.vue#L492 取消翻回待分配
+owner: "01415465"
+verified_at: 2026-11-27
+expires_at: 2027-05-27
+related: [sdt-task-replenishment-advice, sdt-task-sale-report-import, sdt-task-receipt-center-config]

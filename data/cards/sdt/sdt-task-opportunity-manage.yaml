@@ -1,0 +1,43 @@
+card_id: sdt-task-opportunity-manage
+type: task
+title: 商机管理是什么？销售的潜在客户线索在哪看？
+one_liner: 运营管理 → 商机管理，按姓名和创建时间查销售录入的潜在客户线索（姓名、电话、公司）。
+body: |
+  【它是什么】
+  销售录入的**潜在客户线索**台账。
+  还没正式开通顺店通、但有意向的客户，先记在这里跟进。
+
+  【入口】
+  运营管理 → 商机管理
+
+  【能按什么查】
+  · 姓名（模糊）
+  · 创建时间（默认近 7 天）
+
+  【列表能看什么】
+  姓名、电话、公司名称、创建时间。
+
+  【电话的隐私处理】
+  电话默认**脱敏显示**，点电话后面的小眼睛图标可以切换
+  显示明文/脱敏。这是为了防泄露，看到脱敏别以为是数据缺了。
+
+  【和「商户管理」的关系】
+  · **商机管理**：还没开通的意向客户（线索）
+  · **商户管理**：已经开通的正式商户
+  线索转化后，正式资料在商户管理里建档。
+
+  【说明】
+  线索的分配、跟进记录是否在别处，取决于销售流程，
+  这里主要看录入的线索本身。
+anchors: [商机管理, 商机线索, 潜在客户, 销售线索, 客户线索, 电话脱敏, 线索录入]
+module: 顺店通
+entry_path: 运营管理 → 商机管理
+roles: [销售, 运营人员]
+permissions: []
+source_ref:
+  - eps-store-core-fenew/src/pages/business/opportunityManage/index.vue#L1 查询条件
+  - eps-store-core-fenew/src/pages/business/opportunityManage/index.vue#L22 电话脱敏
+owner: "01415465"
+verified_at: 2026-11-27
+expires_at: 2027-05-27
+related: [sdt-task-merchant-manage, sdt-task-customer-voice, sdt-rule-role-permission]

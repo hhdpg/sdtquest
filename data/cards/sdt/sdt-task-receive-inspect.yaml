@@ -1,0 +1,49 @@
+card_id: sdt-task-receive-inspect
+type: task
+title: 收货质检怎么操作？质检通过和未通过有什么区别？
+one_liner: 收单中心 → 收货质检，按运单/条码/发货单查待质检单，逐件点「质检通过」或「质检未通过」，也可批量导入结果。
+body: |
+  【它是什么】
+  门店收货后的**质检环节**：到货拆箱验收，逐件标记合格或不合格。
+  只针对「收货质检」环节，不是发货前的发货质检。
+
+  【入口】
+  收单中心 → 收货质检
+
+  【能按什么查】
+  查询类型可选四种：运单号 / Barcode（条码）/ 发货单号 / 原始订单号；
+  另有创建时间（默认近 7 天）。
+
+  【怎么质检】
+  · 每张单展开可看到逐件明细，
+    对每件点「**质检通过**」或「**质检未通过**」，都会弹确认框
+  · 未通过的件会累计显示「质检未通过 x N」
+
+  【两个批量操作】
+  · **批量导出待质检订单**：导出还没质检的单，交给仓库线下核对
+  · **批量导入质检结果**：线下检完后用 Excel 一次性回填结果，
+    大批量到货时用这个，不用逐件点
+
+  【什么时候用哪种】
+  · 少量到货 → 页面上逐件点
+  · 大批量到货 / 仓库用扫码枪线下检 → 导出单子、检完导入结果
+
+  【和「发货质检配置」的区别】
+  业务配置 → 收单中心配置 → 发货质检配置，配的是**发货前**要不要质检、怎么检；
+  这里是**收货后**实际执行质检。一个配规则，一个做操作。
+
+  【注意】
+  质检结果影响后续能不能正常入库/结算，未通过的件别直接放过。
+anchors: [收货质检, 质检通过, 质检未通过, 批量导入质检结果, 导出待质检订单, 到货验收, Barcode查询, 发货质检配置]
+module: 顺店通-供应链
+entry_path: 收单中心 → 收货质检
+roles: [仓管, 店长, 供应链实施]
+permissions: [收单中心]
+source_ref:
+  - eps-store-core-fenew/src/pages/receiptOrder/receiveInspect/index.vue#L4 四种查询类型
+  - eps-store-core-fenew/src/pages/receiptOrder/receiveInspect/index.vue#L28 两个批量操作
+  - eps-store-core-fenew/src/pages/receiptOrder/receiveInspect/index.vue#L89 质检通过未通过
+owner: "01415465"
+verified_at: 2026-11-27
+expires_at: 2027-05-27
+related: [sdt-task-receipt-center-config, sdt-flow-quick-receipt, sdt-task-requirement-goods-list]

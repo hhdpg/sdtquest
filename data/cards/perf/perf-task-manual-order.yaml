@@ -1,0 +1,51 @@
+card_id: perf-task-manual-order
+type: task
+title: 履约中心怎么手工新增订单？能批量导入收货人吗？
+one_liner: 履约中心 → 订单列表 → 新增订单，选店铺和商品提交；收货人可切换「批量」用 Excel 一次导入多个。
+body: |
+  【它解决什么问题】
+  除了从店铺同步订单，也可以**手工建单**：
+  线下成交、补录、测试等情况用它。还支持一次录多个收货人。
+
+  【入口】
+  履约中心 → 订单列表 → 新增订单
+
+  【单个建单】
+  1. 选所属店铺（自营店铺）
+  2. 选订单状态、填商家备注
+  3. 填收货人姓名、电话、地址
+  4. 点「从商品库商品选择」选商品，可调整数量
+  5. 点「提交」
+
+  【批量收货人（一次录多单）】
+  1. 把「收货人信息」旁的开关切到「批量」
+  2. 点「下载模板」，按模板填收货人
+  3. 点「导入」上传，右侧会显示「已导入 N 条数据」
+  4. 点「查看详情」核对
+  5. 选好商品后提交，会按每个收货人生成一单
+
+  【组合商品】
+  多个商品可以「组合」成一个组合装再发，适合捆绑销售或礼包。
+
+  【常见问题】
+  · 批量导入后条数不对：点「查看详情」看哪些行没导进去
+  · 提交后没生成订单：检查店铺、商品、收货人是否有必填项为空
+  · 收货人地址：可以在弹窗里选地址，也可以手填
+
+  【和「发货单」的关系】
+  订单建好后，还要走审核 → 生成发货单才能出运单，
+  这里是**建单**，发货在发货单里做。
+anchors: [手工新增订单, 新增订单, 批量导入收货人, 从商品库选择, 组合商品, 线下订单补录, 建单]
+module: 履约中心
+entry_path: 履约中心 → 新增订单 / 订单列表
+roles: [运营人员, 实施人员]
+permissions: []
+source_ref:
+  - eps-store-core-fenew/src/pages/performance/order/addOrder.vue#L8 店铺与状态
+  - eps-store-core-fenew/src/pages/performance/order/addOrder.vue#L31 批量收货人开关
+  - eps-store-core-fenew/src/pages/performance/order/addOrder.vue#L167 组合商品
+  - eps-store-core-fenew/src/pages/performance/order/addOrder.vue#L182 提交
+owner: "01415465"
+verified_at: 2026-11-27
+expires_at: 2027-05-27
+related: [perf-flow-order-fulfill, perf-task-deliver-order, perf-task-split-config]

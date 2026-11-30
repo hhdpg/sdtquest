@@ -1,0 +1,51 @@
+card_id: sdt-task-subscription-order
+type: task
+title: 订阅订单在哪看？客户的订阅版本到期了怎么续？
+one_liner: 运营管理 → 订阅订单，查客户订阅版本、周期、起止日期和订单状态，新签/续订都在这里看。
+body: |
+  【它是什么】
+  客户的**订阅（版本购买）订单**台账。
+  客户买了哪个版本、订阅多久、什么时候到期、是新签还是续订，都在这里。
+
+  【入口】
+  运营管理 → 订阅订单
+
+  【能按什么查】
+  组织编码、商户状态（使用中/已禁用）、负责人、
+  订阅版本、订阅周期、订单状态、订阅类型、到期提醒、创建时间。
+
+  【订单状态三档】
+  · 待生效：还没到生效日
+  · 生效中：当前正在用
+  · 已结束：已到期结束
+
+  【订阅类型】
+  · 新签：第一次买
+  · 续订：到期续买
+
+  【列表能看什么】
+  订阅订单号、来源类型、来源单号、组织编码、商户状态、
+  负责人、订阅版本、订阅周期、订阅成交价、
+  订阅开始/结束日期、订单状态、订阅类型、到期提醒。
+
+  【怎么用】
+  · 查快到期客户：订单状态筛「生效中」+ 到期提醒筛「是」
+  · 登记续订：点新增，填组织、版本、成交价、
+    订阅周期、订阅有效期、来源类型
+  · 批量导出做续费跟进
+
+  【说明】
+  客户的**实际功能权限**由订阅版本决定，
+  具体某个版本含哪些功能见「版本区别」那张卡。
+anchors: [订阅订单, 订阅版本, 订阅周期, 续订, 新签, 到期提醒, 订阅成交价, 订阅有效期]
+module: 顺店通
+entry_path: 运营管理 → 订阅订单
+roles: [运营人员, 销售, 财务]
+permissions: []
+source_ref:
+  - eps-store-core-fenew/src/pages/business/subscriptionOrder/index.vue#L1 查询条件与状态
+  - eps-store-core-fenew/src/pages/business/subscriptionOrder/modals/form.vue#L4 新增字段
+owner: "01415465"
+verified_at: 2026-11-27
+expires_at: 2027-05-27
+related: [sdt-glossary-pricing-edition, sdt-task-digital-store-order, sdt-task-merchant-manage]

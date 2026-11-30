@@ -1,0 +1,49 @@
+card_id: order-task-anta-sub-abnormal
+type: task
+title: 安踏子母件异常订单在哪看？子单没生成出来怎么办？
+one_liner: 订单管理 → 安踏子母件异常订单，看追加子单失败的记录（母单还在、没取消），核对后点「标记处理」。
+body: |
+  【它是什么】
+  安踏**门店退仓子母件拆解**时，母单下成了、但**追加子单失败**的单。
+  失败的是子单，母单通常还在、没被取消。
+
+  【入口】
+  订单管理 → 安踏子母件异常订单
+
+  【列表能看什么】
+  安踏订单号、ASN号、母单号、门店名称、总箱数、子件数、
+  错误码、异常原因、下单时间、异常时间、当前状态。
+
+  【为什么会异常】
+  只发生在子单追加环节：
+  母单先按一票一件下好，再给每个箱子追加子单；
+  如果期间和顺丰的交互失败，子单就追加不上，
+  系统把这些单记下来等你处理，而不是把整单作废。
+
+  【怎么处理】
+  · 点「**标记处理**」，必填「处理备注」
+  · 标记后该条异常不再挂在待处理里
+  标记只是登记"已人工处理"，不等于系统自动补出了子单，
+  具体补单/重下要按业务约定走。
+
+  【什么时候会有这批异常】
+  · 安踏门店退仓、开了子母件拆解的业务
+  · 顺丰接口在追加子单时短暂失败
+
+  【注意】
+  · 母单没取消，所以这些单在运单层面还有效，别重复下母单
+  · 先看「异常原因」和错误码再处理，不同原因处理方式不同
+  · 需要处理权限才能点「标记处理」
+anchors: [安踏子母件异常, 子母件, 追加子单失败, 标记处理, 母单不取消, ASN号, 门店退仓, 子件数, 异常原因]
+module: 订单
+entry_path: 订单管理 → 安踏子母件异常订单
+roles: [安踏项目运营, 实施人员]
+permissions: [antaSubParcelException:handle]
+source_ref:
+  - eps-store-core-fenew/src/pages/sdtOrder/antaSubMasterAbnormal/index.vue#L58 列表字段
+  - eps-store-core-fenew/src/pages/sdtOrder/antaSubMasterAbnormal/components/handleModal.vue#L2 标记处理
+  - eps-store-core-united-store-be/knowledge/business/third-party.md#L206 子单失败母单不取消
+owner: "01415465"
+verified_at: 2026-11-27
+expires_at: 2027-05-27
+related: [adi-task-ib-order, order-task-batch-import, sdt-task-anta-prepare-waybill]

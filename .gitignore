@@ -47,6 +47,8 @@ data/analytics.db-wal
 data/cache/
 data/knowledge/
 data/logs/
+# 代码事实抽取产物：可随时用 make facts / make coverage 重生成
+data/code_facts/
 
 # 手册转换产物：原文截图体积大，不入库；
 # 正文 Markdown 可入库（体积小、可 review）

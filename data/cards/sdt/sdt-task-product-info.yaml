@@ -1,0 +1,46 @@
+card_id: sdt-task-product-info
+type: task
+title: 商品信息维护是干什么的？商品档案在哪维护？
+one_liner: 业务配置 → 商品信息维护，按门店维护商品编码、名称、价格、长宽高、件数等档案，用 Excel 导入。
+body: |
+  【它解决什么问题】
+  下单时要选商品，商品从哪来？就是在这个页面维护的**商品档案**。
+  有了商品档案，扫码/选择商品时才能自动带出尺寸、件数、包装费等。
+
+  【入口】
+  业务配置 → 商品信息维护，先选所属组织。
+
+  【每个商品维护什么】
+  门店编码、商品编码、商品名称、简介、价格(元)、
+  长/宽/高(厘米)、件数、实际件数、个性包装费、图片、排序。
+
+  【怎么加商品】
+  推荐用 Excel：
+  1. 「下载模板」拿标准模板
+  2. 按模板填（图片等字段按模板要求填）
+  3. 「导入」上传 .xlsx
+  4. 有失败行会弹窗，点「导出失败的数据」下载改完重传
+
+  也可查询、导出当前列表、勾选后删除。
+  每条商品的「图片」点「查看」可预览。
+
+  【和商品中心的关系】
+  这里是**下单用的轻量商品档案**（尺寸/件数/包装费），
+  和「商品中心」的完整商品管理不是同一套，别混淆。
+  下单需要的尺寸、件数、包装费以这里为准。
+
+  【常见问题】
+  · 下单选不到商品：先确认商品编码已导入到对应门店组织
+  · 尺寸/件数不对：检查导入时长宽高和件数字段是否填对
+anchors: [商品信息维护, 商品档案, 商品导入, 商品编码, 商品尺寸, 件数, 个性包装费, 商品图片]
+module: 顺店通
+entry_path: 业务配置 → 商品信息维护
+roles: [一级组织管理员, 门店店长, 实施]
+permissions: []
+source_ref:
+  - eps-store-core-fenew/src/pages/service/productInfo/index.vue#L1 列表字段与导入
+  - eps-store-core-united-store-be/knowledge/business/product.md#L1 商品域说明
+owner: "01415465"
+verified_at: 2026-11-27
+expires_at: 2027-05-27
+related: [sdt-task-business-type-config, sdt-task-product-center, sdt-trouble-import-excel-error]

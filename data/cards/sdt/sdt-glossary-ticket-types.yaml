@@ -31,7 +31,7 @@ body: |
   【说明】具体每类工单的必填项不同，以建单页面带星提示为准。
 anchors: [工单类型, 自动工单, 人工工单, 转寄, 退回, 理赔工单, 破损, 遗失, 工单状态]
 module: 顺店通
-entry_path: 工单管理 → 工单操作台
+entry_path: 智能监控 → 工单处理
 roles: [品牌方客服, 承运商客服]
 permissions: [工单管理]
 source_ref:

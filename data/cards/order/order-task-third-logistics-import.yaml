@@ -1,0 +1,50 @@
+card_id: order-task-third-logistics-import
+type: task
+title: 三方物流导入列表怎么用？走其他快递的订单怎么批量下单？
+one_liner: 订单管理 → 三方物流导入列表，Excel 导入发其他快递公司的订单，核对提示后批量下单。
+body: |
+  【它解决什么问题】
+  订单不走顺丰、走其他快递公司（三方物流）时，
+  用这个列表批量导入并下单。
+
+  【入口】
+  订单管理 → 三方物流导入列表
+  （还有一个隐藏的「三方物流导入」是导入页）
+
+  【操作流程】
+  1. **订单批量导入**：上传 Excel（模板含快递公司等字段）
+  2. **核对**：「提示」列写明导入/校验的问题
+  3. 勾选后「**批量下单**」
+
+  【列表能看什么】
+  提示、订单号、快递公司、收件地邮编、收件人、收件电话、
+  收件组织编码、收件地址等。
+
+  【三方物流要先配置】
+  发某家三方快递前，得先在「业务配置 → 三方物流配置」里
+  配好该快递公司的客户号、密钥等参数，否则这批单会下不了/报错。
+  支持的常见公司有 EMS、京东、圆通、申通、韵达、百世、跨越、德邦、中通。
+
+  【打印提醒】
+  如果用批量下单并打印，**打印完前别关页面或刷新**，
+  否则打印会中断且无法续打。
+
+  【其他操作】
+  删除订单、导出。
+
+  【常见问题】
+  · 导入后提示无快递公司/报错：先确认三方物流配置里配了这家公司
+  · 批量下单部分失败：看「提示」列逐单处理，别以为全成功了
+anchors: [三方物流导入, 三方物流, 非顺丰快递, 快递公司, 三方物流批量下单, 三方物流导入列表, 其他快递下单]
+module: 订单
+entry_path: 订单管理 → 三方物流导入列表
+roles: [店长, 运营人员, 实施人员]
+permissions: []
+source_ref:
+  - eps-store-core-fenew/src/pages/sdtOrder/thirdLogisticsImport/list.vue#L11 列表按钮
+  - eps-store-core-fenew/src/pages/sdtOrder/thirdLogisticsImport/list.vue#L39 快递公司字段
+  - eps-store-core-united-store-be/knowledge/business/third-party.md#L29 三方物流配置
+owner: "01415465"
+verified_at: 2026-11-27
+expires_at: 2027-05-27
+related: [sdt-task-third-logistics, order-task-batch-new, sdt-glossary-electronic-face-mapping]

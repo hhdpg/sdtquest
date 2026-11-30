@@ -1,0 +1,48 @@
+card_id: sdt-task-receipt-report-refuse
+type: task
+title: 拒单明细报表怎么看？拒单类型和拒单门店两个维度有什么区别？
+one_liner: 收单报表 → 拒单明细报表，按拒单类型或拒单门店两个维度拆占比，可展开看对方明细，可导出。
+body: |
+  【它回答什么】
+  门店为什么拒单、集中在哪些店、哪些原因上。
+
+  【入口】收单报表 → 拒单明细报表
+
+  【两个维度（页签）】
+  · **拒单类型维度**：一级是拒单类型，看该类型占总拒单数的比例；
+    展开后是该类型下各**门店**的拒单数和占比
+  · **拒单门店维度**：一级是门店，看该门店占总拒单的比例；
+    展开后是该门店下各**拒单类型**的拒单数和占比
+
+  同一批数据换个轴看。**一级占比的分母是统计时间内全部拒单数**，
+  所以按门店或类型筛选后，一级占比之和会小于 100%（被筛掉的部分仍在分母里）。
+  二级占比的分母是它所属那一级的拒单数。
+
+  【能筛选什么】
+  统计时间、发货门店（多选）、拒单类型（多选）。
+
+  拒单类型多选框里的选项，来自**拒单类型配置**里、
+  适用范围勾选了「门店要货」的那些；没配或不适用门店要货的不出现。
+
+  【占比怎么理解】
+  一级占比回答「这类原因/这家店占多大份额」，
+  二级占比回答「它主要来自哪些店/哪些原因」，要结合起来看。
+
+  【导出】
+  点「导出」拿全量明细表，适合做周会材料。
+
+  【和首页的拒单原因占比图】
+  首页那张环形图是**概览**，看到某一类异常再点「查看详情」进来下钻。
+anchors: [拒单明细报表, 拒单类型维度, 拒单门店维度, 拒单占比, 拒单明细, 拒单原因统计, 门店拒单, 拒单原因, 拒单原因有哪些, 拒单都是什么原因]
+module: 顺店通-供应链
+entry_path: 收单报表 → 拒单明细报表
+roles: [店长, 运营, 供应链实施]
+permissions: [收单中心]
+source_ref:
+  - eps-store-core-fenew/src/pages/receiptOrderReport/refuseOrder.vue#L37 两个维度页签
+  - eps-store-core-united-store-be/RefuseOrdersServiceImpl.java#L671 两级占比计算
+  - eps-store-core-united-store-be/TCustomerOrdersExtendDAO.xml#L989 拒单类型来源
+owner: "01415465"
+verified_at: 2026-11-27
+expires_at: 2027-05-27
+related: [sdt-task-receipt-report-rank, sdt-task-receipt-report-overview, sdt-task-receipt-center-config]

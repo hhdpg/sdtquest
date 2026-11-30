@@ -1,0 +1,48 @@
+card_id: sdt-task-order-stats
+type: task
+title: 订单统计的订单概况、订单分布、订单履约怎么看？
+one_liner: 数据中心 → 订单统计，按日看订单概况、各店铺分布、按天履约趋势；口径不含已关闭订单，时间不含今天。
+body: |
+  【它是什么】
+  电商订单维度的看板，回答「这段时间下了多少单、卖了多少、履约到哪一步」。
+
+  【入口】数据中心 → 订单统计
+
+  【三块内容】
+  **订单概况**：总订单量、总销售额，以及待付款/待审核/待发货/
+  部分发货已发货/已完成/已关闭各多少单，每项带占比。
+  **订单分布**：按店铺拆，看每个店铺的单量和金额占比。
+  **订单履约**：按日柱状图看当天订单现在处于哪些状态，
+  折线看完成率和发货率。
+
+  【口径（重要）】
+  · 各项分母是**总订单量**，且总订单量**不含已关闭的订单**
+  · 「已关闭订单」单独统计，不进分母
+  · 完成率 = 已完成 ÷ 当日总订单（不含已关闭）
+  · 发货率 =（已发货 + 已完成）÷ 当日总订单（不含已关闭）
+  · 近 7 天 / 近 15 天 / 近 30 天等区间**都不含今天**
+  · 时间口径可选**下单时间 / 支付时间 / 发货时间**，切换后横轴也跟着变
+
+  【数据不是实时的】
+  页面顶部显示「数据刷新时间」，点【更新】手动刷新。
+  更新中按钮变「数据更新中...」，更新完按配置冷却一段时间才能再点。
+
+  【能按什么筛】
+  时间口径 + 区间、平台、订单类型、店铺、组织。
+
+  【同屏有哪些报表页】
+  数据中心下还有「运单执行统计」（按物流商看运单）、
+  「我的报表」（自定义报表）。
+anchors: [订单统计, 订单概况, 订单分布, 订单履约, 总销售额, 完成率, 发货率, 已关闭订单, 数据刷新时间]
+module: 顺店通
+entry_path: 数据中心 → 订单统计
+roles: [运营, 一级组织管理员, 财务]
+permissions: [数据中心]
+source_ref:
+  - eps-store-core-fenew/src/pages/dataCenter/orderReport/index.vue#L148 三种时间口径
+  - eps-store-core-fenew/src/pages/dataCenter/orderReport/components/tooltop.vue#L4 各项口径
+  - eps-store-core-fenew/src/pages/dataCenter/orderReport/index.vue#L198 更新与冷却
+owner: "01415465"
+verified_at: 2026-11-30
+expires_at: 2027-05-30
+related: [sdt-task-order-execution-stats, sdt-task-custom-report, sdt-task-download-center]

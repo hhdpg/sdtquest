@@ -1,0 +1,47 @@
+card_id: sdt-task-account-record
+type: task
+title: 预充值账户的钱花在哪了？账户流水记录和查询单据记录怎么看？
+one_liner: 我的账户 → 账户流水记录看每笔扣费/充值变动；查询单据记录看每次接口查询的请求明细。
+body: |
+  【它们回答什么】
+  预充值账户扣了钱、或者接口查了单，想知道**具体花在哪、查了哪几单**，
+  就看这两张记录。
+
+  【入口】
+  我的账户 → 账户流水记录
+  我的账户 → 查询单据记录
+
+  【账户流水记录（看「钱」）】
+  每笔余额变动一条：流水ID、组织ID、**账户变更项**、
+  账户变更金额、账户余额、快递公司、运单号、时间、**关联查询ID**。
+  可按流水ID、时间、账户变更项、快递公司、运单号、关联查询ID 筛选。
+  页面顶部显示当前账户可用余额。
+
+  【查询单据记录（看「查询」）】
+  每次接口查询一条：系统查询ID、组织ID、请求时间、
+  快递公司、运单号、请求IP、**返回结果**（成功/失败）、
+  **是否重复**、**关联的账户流水ID**。
+  可按系统查询ID、请求时间、快递公司、运单号、请求IP、
+  返回结果、是否重复、关联流水ID 筛选。
+
+  【两张表怎么串起来】
+  · 账户流水记录的「关联查询ID」= 查询单据记录的「系统查询ID」
+  · 查询单据记录的「关联的账户流水ID」= 账户流水记录的「流水ID」
+  扣费异常时，从流水反查是哪次查询扣的，或从查询查到扣了多少。
+
+  【导出】
+  两张记录都支持「导出」，拿全量明细做对账。
+anchors: [我的账户, 账户流水记录, 查询单据记录, 账户变更项, 关联查询ID, 系统查询ID, 返回结果, 是否重复, 预充值扣费, 账户余额变动, 扣的钱, 扣费明细, 重复扣费, 扣两次, 查询扣费]
+module: 顺店通-供应链
+entry_path: 我的账户 → 账户流水记录 / 查询单据记录
+roles: [一级组织管理员, 财务]
+permissions: [我的账户]
+source_ref:
+  - eps-store-core-fenew/src/pages/myAccount/accountRecord/index.vue#L60 流水字段
+  - eps-store-core-fenew/src/pages/myAccount/billRecord/index.vue#L78 查询字段
+  - eps-store-core-united-store-be/AmtAccountFlowRecordController.java#L34 流水接口
+  - eps-store-core-united-store-be/RouteQueryRecordController.java#L25 查询记录接口
+owner: "01415465"
+verified_at: 2026-11-27
+expires_at: 2027-05-27
+related: [sdt-task-prepay-account, sdt-api-route-pay-query]

@@ -1,0 +1,49 @@
+card_id: perf-task-sync-task
+type: task
+title: 同步任务中心是干什么的？订单没同步过来怎么排查？
+one_liner: 履约中心 → 同步任务中心，查每笔同步任务的时间、状态和关联单据；失败的可点「重新同步」。
+body: |
+  【它是什么】
+  记录**订单/单据同步和下单任务的执行情况**，用来排查「为什么某单没进来/没发出去」。
+
+  【入口】
+  履约中心 → 同步任务中心
+
+  【能按什么查】
+  · 创建时间（按下单时间、配送时间等维度）
+  · 任务状态
+
+  【列表能看什么】
+  任务时间、任务名称、关联单据类型、单据号、任务状态。
+  单据号是可点的，点进去能跳到对应单据。
+
+  【两个操作】
+  · **查看**：看这个任务的详细内容（请求、响应、报错）
+  · **重新同步**：失败的任务重跑一次
+
+  【典型排查顺序】
+  1. 订单没同步进来 → 先按创建时间查到同步任务
+  2. 状态失败 → 点「查看」看报错原因
+  3. 原因修掉后 → 点「重新同步」再跑一次
+  4. 还是失败 → 把任务详情里的报错发给技术对接人
+
+  【和「Zara FTP订单」的关系】
+  Zara 订单是先从 FTP 拉单、再批量下单，
+  这两步执行时都会在同步任务中心留下任务记录。
+  拉单或下单出问题时，同步任务中心是看日志的地方。
+
+  【注意】
+  重新同步不是万能的：如果是单据本身数据错误（如商品匹配不上），
+  得先把数据改对再同步，否则会一直失败。
+anchors: [同步任务中心, 同步任务, 重新同步, 同步失败, 订单没同步, 任务状态, 关联单据]
+module: 履约中心
+entry_path: 履约中心 → 同步任务中心
+roles: [运营人员, 实施人员, 客户技术对接人]
+permissions: []
+source_ref:
+  - eps-store-core-fenew/src/pages/performance/syncTaskCenter/index.vue#L1 查询与列表
+  - eps-store-core-fenew/src/pages/performance/syncTaskCenter/index.vue#L38 查看与重新同步
+owner: "01415465"
+verified_at: 2026-11-27
+expires_at: 2027-05-27
+related: [perf-task-zara-ftp-order, perf-flow-order-fulfill, perf-task-deliver-order]

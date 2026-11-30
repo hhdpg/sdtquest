@@ -1,0 +1,43 @@
+card_id: adi-task-ib-order
+type: task
+title: 阿迪IB订单是什么？POD 签收图在哪导出？
+one_liner: 阿迪运单管理 → 阿迪IB订单，查入库单的 3PL 物流单号与仓库签收时间，可批量导出 POD 签收图。
+body: |
+  【它是什么】
+  **IB（入库）订单**：货从供应商进阿迪仓库的入仓运输单，
+  和往外发的运单是两回事。
+
+  【入口】
+  阿迪运单管理 → 阿迪IB订单
+
+  【列表能看什么】
+  3PL物流单号（第三方物流单号）、客户运单号、下单时间、仓库签收时间。
+
+  【批量导出 POD（最常用）】
+  点「批量导出POD」，把签收凭证图片打包下载。
+  POD 就是签收单/回单图，用于证明货已送达并被签收。
+
+  【看单张 POD】
+  点运单行可查看 POD 详情图。
+
+  【和「所有订单」的区别】
+  · **阿迪IB订单**：入**仓**的单（供应商→阿迪仓库）
+  · **所有订单**：往**外**发的运单（阿迪→客户）
+  单号字段也不同：IB 看 3PL 物流单号，出库单看顺丰运单号。
+
+  【注意】
+  · POD 图片存在云端，量大时导出会慢，耐心等或分批导
+  · 查不到单先确认查的是 IB 还是出库，别在错页面找
+anchors: [阿迪IB订单, IB入库单, POD导出, 批量导出POD, 3PL物流单号, 仓库签收时间, 签收图, 入仓运输]
+module: 阿迪运单
+entry_path: 阿迪运单管理 → 阿迪IB订单
+roles: [阿迪项目运营, 客服]
+permissions: []
+source_ref:
+  - eps-store-core-fenew/src/pages/adiBus/ibOrder/index.vue#L71 3PL物流单号
+  - eps-store-core-fenew/src/pages/adiBus/ibOrder/index.vue#L1 批量导出POD
+  - eps-store-core-united-store-be/knowledge/business/adidas-extra.md#L10 IB入库订单与POD
+owner: "01415465"
+verified_at: 2026-11-27
+expires_at: 2027-05-27
+related: [adi-task-all-order, order-glossary-pod, adi-task-repush-pages]

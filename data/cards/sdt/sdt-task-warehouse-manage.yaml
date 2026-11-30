@@ -1,0 +1,49 @@
+card_id: sdt-task-warehouse-manage
+type: task
+title: 仓库列表怎么维护？仓库编码、设为默认仓库是干什么的？
+one_liner: 基础配置 → 仓库列表新增仓库填编码/名称/联系人；每个组织仅一个默认仓库，停用的仓库不再参与发货。
+body: |
+  【它是什么】
+  维护**发货仓库/发货站点**主数据：有哪些仓、编码是什么、哪个是默认仓。
+  要货单、WMS 对接等场景会用到。
+
+  【入口】
+  基础配置 → 仓库列表（新增/编辑在独立页面）
+
+  【列表能看什么】
+  仓库编码、名称、联系地址、联系人、**来源**（手工新增/API创建）、
+  外部WMS系统、状态（已启用/已停用/已删除）、创建时间。
+
+  【几个操作】
+  · **新增仓库**：填编码、名称、联系人、电话、地址、备注
+  · **编辑**：只有启用中的能编辑
+  · **启用 / 停用**：停用后该仓不再参与发货
+  · **设为默认仓库**：每组织只有一个默认仓，首个建的自动成为默认
+
+  【关键规则】
+  · 每个一级组织 **仅一个默认仓库**
+  · 删除前会校验：若有发货规则、库存、发票等关联，不允许删
+  · **来源是 API 创建**的仓是外部系统（如 WMS）推的，不是手工加的
+
+  【⚠️ 别和「仓库标签」混淆】
+  「组织管理」里给组织打的【仓库】**标签**是另一回事：
+  · **仓库列表**（这里）：真正的仓库主数据，有编码、状态、默认仓
+  · **仓库标签**：组织上的记号，让 WMS 对接、要货单的「发货仓库」下拉能选到它
+  下拉里选不到组织 → 去组织管理加标签；维护仓库本身 → 来这里。
+
+  【查不到仓库时】
+  先确认状态是不是「已停用」，停用的仓在部分下拉里不出现。
+anchors: [仓库列表, 仓库编码, 新增仓库, 设为默认仓库, 默认仓库, 仓库停用, 发货站点, 仓库来源, API创建仓库, 仓库和仓库标签]
+module: 顺店通-供应链
+entry_path: 基础配置 → 仓库列表 / 仓库新增 / 仓库编辑
+roles: [一级组织管理员, 供应链实施]
+permissions: []
+source_ref:
+  - eps-store-core-fenew/src/pages/baseSet/warehouse/list.vue#L66 来源字段
+  - eps-store-core-fenew/src/pages/baseSet/warehouse/list.vue#L72 状态与设为默认
+  - eps-store-core-fenew/src/pages/baseSet/warehouse/formTemp.vue#L7 表单字段
+  - eps-store-core-united-store-be/knowledge/business/logistics.md#L13 仓库站点规则
+owner: "01415465"
+verified_at: 2026-11-27
+expires_at: 2027-05-27
+related: [sdt-rule-supply-tags, sdt-task-wms-setup, sdt-task-requirement-goods-list]

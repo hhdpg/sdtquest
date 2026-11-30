@@ -25,7 +25,7 @@ body: |
   【怎么配审批规则】需一级组织管理员在「业务配置 → 审批规则设置」操作。
 anchors: [订单审批, 审批流程, 待审批, 审批通过, 审批驳回, 下单后多久发出, 审批规则, 审核]
 module: 订单
-entry_path: 运单管理 → 审批进度查询
+entry_path: 订单管理 → 审批管理
 roles: [订单操作员, 审批人, 客服]
 permissions: []
 source_ref: ["knowledge/rules/business-rules.md#1.2"]

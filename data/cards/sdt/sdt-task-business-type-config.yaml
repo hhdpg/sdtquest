@@ -1,0 +1,42 @@
+card_id: sdt-task-business-type-config
+type: task
+title: 业务类型配置怎么配？导入失败怎么办？
+one_liner: 业务配置 → 业务类型配置，按「寄件组织+收件组织+重量区间」维护业务类型，用 Excel 导入导出。
+body: |
+  【它是什么】
+  业务类型指的是这单按什么业务口径走（比如标快、特快等）。
+  这个页面配置的是「寄件组织 → 收件组织」之间，
+  按**重量区间**对应到哪个业务类型。
+
+  【入口】
+  业务配置 → 业务类型配置，先选所属组织。
+
+  【列表字段】
+  寄件组织编码、收件组织编码、最小重量(KG)、最大重量(KG)、业务类型。
+
+  【怎么维护】
+  推荐用 Excel：
+  1. 点「下载模板」拿标准模板
+  2. 按模板填好
+  3. 点「导入」上传（只支持 .xlsx）
+  4. 导入有问题会弹窗提示，点「导出失败的数据」下载失败明细改完再传
+
+  也支持「导出」（导出当前列表）、勾选后「删除」。
+
+  【常见问题】
+  · 导入报错：先确认用的是本页下载的模板，不要用旧模板
+  · 部分行没导进去：点「导出失败的数据」，按报错原因逐行改
+  · 查不到数据：确认上方「所属组织」选对了，
+    数据是按组织隔离的，切换组织要重新查询。
+anchors: [业务类型配置, 业务类型, 重量区间, 业务类型导入, 业务类型导出, 寄件组织, 收件组织]
+module: 顺店通
+entry_path: 业务配置 → 业务类型配置
+roles: [一级组织管理员, 实施]
+permissions: []
+source_ref:
+  - eps-store-core-fenew/src/pages/service/businessType.vue#L1 列表与导入按钮
+  - eps-store-core-united-store-be/knowledge/business/order.md#L16 业务类型配置取交集
+owner: "01415465"
+verified_at: 2026-11-27
+expires_at: 2027-05-27
+related: [sdt-task-product-info, sdt-trouble-import-excel-error, order-glossary-order-types]

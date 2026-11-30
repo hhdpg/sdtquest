@@ -1,0 +1,51 @@
+card_id: sdt-task-batch-template
+type: task
+title: 批量下单模板怎么自定义？默认模板不够用怎么办？
+one_liner: 业务配置 → 批量下单模板，可新增自定义导入模板，选字段、设使用范围，还能设为默认模板。
+body: |
+  【它解决什么问题】
+  系统自带一个默认的批量下单 Excel 模板。
+  如果默认模板的列不够用、或想去掉某些列，
+  可以自己配一套「自定义模板」给指定范围用。
+
+  【入口】
+  业务配置 → 批量下单模板
+
+  【列表能看什么】
+  模板名称、是否默认模板、使用范围、创建部门、更新人、最后更新时间。
+
+  【使用范围的取值】
+  中国大陆、港澳台、中国澳门、中国台湾。
+  不同地区可以用不同的模板。
+
+  【怎么建】
+  点「新增自定义模板」，填模板名称、选使用范围、
+  勾选要包含的字段，保存。
+
+  【每行能做什么】
+  · 编辑：调整字段
+  · 设为默认：把某个模板设成默认（只有一级组织管理员能操作）
+  · 下载模板：下载当前模板的 Excel 文件去填
+  · 删除
+
+  【什么时候用】
+  · 默认模板字段太多，只想填少数几列
+  · 客户有自己的下单表格式，想对齐
+  · 不同地区字段要求不同
+
+  【说明】
+  模板里字段的下拉值来自字典（付款方式、快递类型、成本类型等），
+  字典改了模板下拉也会跟着变，不用重建模板。
+anchors: [批量下单模板, 自定义模板, 导入模板, 设为默认, 模板使用范围, 批量导入模板, 下载模板]
+module: 顺店通
+entry_path: 业务配置 → 批量下单模板
+roles: [一级组织管理员, 实施]
+permissions: []
+source_ref:
+  - eps-store-core-fenew/src/pages/service/addOrderTemplte/index.vue#L1 列表与操作
+  - eps-store-core-fenew/src/pages/service/addOrderTemplte/index.vue#L101 使用范围取值
+  - eps-store-core-united-store-be/knowledge/business/config.md#L84 导入模板下拉值来源
+owner: "01415465"
+verified_at: 2026-11-27
+expires_at: 2027-05-27
+related: [order-task-batch-import, sdt-trouble-import-excel-error, sdt-task-business-type-config]

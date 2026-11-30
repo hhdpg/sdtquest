@@ -1,0 +1,48 @@
+card_id: sdt-task-receipt-report-rank
+type: task
+title: 店铺排行榜和商品排行榜怎么看？接单率、拒单率是怎么算的？
+one_liner: 收单报表 → 店铺排行榜/商品排行榜，按门店或款号看接单、拒单、超时关闭，比例分母都是订单总数。
+body: |
+  【两个排行在回答什么】
+  · **店铺排行榜**：哪个门店接得快、拒得多
+  · **商品排行榜**：哪些款号要得多、哪些款老被拒
+
+  【入口】
+  收单报表 → 店铺排行榜
+  收单报表 → 商品排行榜
+
+  【店铺排行榜的列】
+  接单数、接单率、拒单数、拒单率、超时关闭数、超时关闭率、订单总数。
+
+  口径要点：
+  · **拒单数不含超时自动拒单**，超时未处理被系统自动拒掉的
+    单独计入「超时关闭数」
+  · 三个率的分母**都是订单总数**
+  · 订单总数 = 统计时间内分配到该门店的发货单，**不含已取消的**；
+    门店要货场景下就是分到该门店的发货单数
+
+  【商品排行榜的两个页签】
+  · **要货商品**：按款号/颜色汇总要货数量，柱条按对数比例画，
+    数量差距大时也看得清排名
+  · **拒单商品**：按款号/颜色汇总**拒单数量**
+
+  【能按什么查】
+  统计时间、发货门店（店铺排行）/ 款号颜色（商品排行），结果可导出。
+
+  【看数据的窍门】
+  接单率高但有超时关闭的店，通常是「快到点才接」，
+  要看时效统计里的最大接单时效，别只看接单率。
+anchors: [店铺排行榜, 商品排行榜, 接单率, 拒单率, 超时关闭率, 店铺排行报表, 商品排行, 拒单商品排行, 要货商品排行, 门店拒单排行, 拒单最多的门店]
+module: 顺店通-供应链
+entry_path: 收单报表 → 店铺排行榜 / 商品排行榜
+roles: [店长, 运营, 供应链实施]
+permissions: [收单中心]
+source_ref:
+  - eps-store-core-fenew/src/pages/receiptOrderReport/shopRank.vue#L90 店铺排行字段
+  - eps-store-core-fenew/src/pages/receiptOrderReport/goodsRank.vue#L21 商品排行两个页签
+  - eps-store-core-united-store-be/TCustomerOrdersExtendDAO.xml#L948 接单/拒单/超时口径
+  - eps-store-core-united-store-be/ShopRequestOrderServiceImpl.java#L1897 商品排行数量
+owner: "01415465"
+verified_at: 2026-11-27
+expires_at: 2027-05-27
+related: [sdt-task-receipt-report-overview, sdt-task-receipt-report-refuse, sdt-flow-requisition]

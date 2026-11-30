@@ -1,0 +1,44 @@
+card_id: adi-task-receiver-info
+type: task
+title: 阿迪运单的收货人地址电话在哪查？
+one_liner: 阿迪运单管理 → 阿迪收方信息，按订单号查收货人姓名、手机号、省市区、详细地址、邮编。
+body: |
+  【它是什么】
+  阿迪运单的**收件人信息**清单。
+  某单寄给谁、寄到哪，在这里按订单号查。
+
+  【入口】
+  阿迪运单管理 → 阿迪收方信息
+
+  【能按什么查】
+  按订单号等条件查询。
+
+  【列表能看什么】
+  订单号、收货人、手机号、省、市、区、详细地址、
+  邮编、订单时间。
+
+  【什么时候用】
+  · 客户问「这个单寄到哪、收件人是谁」
+  · 核对地址是否与客户给的一致
+  · 导出给客服做回访
+
+  【和「客户主数据」的区别】
+  · **收方信息**：这张**运单**的收件人（每单一个收货人）
+  · **客户主数据**：**客户**的建档资料（发货方/公司信息）
+  问"这单寄给谁"看收方信息；问"这个客户是谁"看客户主数据。
+
+  【注意】
+  收方信息是下单时带过来的，
+  要改收件地址得去改运单本身，不是在收方信息页改。
+anchors: [阿迪收方信息, 收方信息, 收货人, 收件地址, 手机号, 省市区, 邮编, 订单收货人]
+module: 阿迪运单
+entry_path: 阿迪运单管理 → 阿迪收方信息
+roles: [阿迪项目运营, 客服]
+permissions: []
+source_ref:
+  - eps-store-core-fenew/src/pages/adiBus/receiverInfo/index.vue#L56 收方字段
+  - eps-store-core-united-store-be/knowledge/business/adidas-extra.md#L13 订单与收方信息
+owner: "01415465"
+verified_at: 2026-11-27
+expires_at: 2027-05-27
+related: [adi-task-customer-master, adi-task-all-order, adi-task-customer-seal]

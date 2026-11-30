@@ -1,0 +1,48 @@
+card_id: sdt-task-wecom-permission
+type: task
+title: 企业微信同步过来的员工没有权限怎么办？
+one_liner: 业务配置 → 用户权限，把企微同步用户按可见范围分组，每组指定一套已有权限；没特别关联的用默认权限。
+body: |
+  【它解决什么问题】
+  企业微信同步进来的员工，默认跟组织共用一套授权。
+  想让不同的人看到不同的功能，就在这个页面按企微可见范围分组，
+  给每组指定一套已有的授权组。
+  注意：授权组本身怎么建、勾哪些功能，在「系统管理 → 角色管理」里，
+  这张卡只讲企微用户怎么分到某个已有分组。
+
+  【入口】
+  业务配置 → 用户权限（企业微信用户权限设置）
+
+  【两条页面规则】
+  1. 页面上还没有分组的，先点「创建角色」建一个，再回来配
+  2. 企微用户**没做特别设置**时，同步过来使用**默认权限**
+
+  【怎么配】
+  1. 点「添加权限设置」，选一个已有分组
+  2. 点该分组的「添加账号」，勾选要归到这组的企微员工
+  3. 保存
+  之后这些员工登录就用该分组的授权。
+
+  【每行能做什么】
+  · 添加账号：把员工加进这个分组
+  · 查看关联账号：看这个分组下有哪些人
+  · 修改权限：调整该分组的功能范围
+  · 删除：只有非默认分组才能删
+
+  【常见情况】
+  · 员工说看不到某功能：先查他在不在某个分组里，
+    不在就用默认授权，按默认分组的范围判断
+  · 改了没生效：确认改在正确的分组上，并且该员工确实关联了这个分组
+anchors: [企微用户权限, 企业微信用户权限, 企微同步用户没权限, 默认权限, 企微员工看不到功能, 关联账号, 企微账号分组, 企微同步后权限]
+module: 顺店通
+entry_path: 业务配置 → 用户权限
+roles: [一级组织管理员]
+permissions: []
+source_ref:
+  - eps-store-core-fenew/src/pages/service/qyWechat/permission.vue#L1 页面说明与操作
+  - eps-store-core-fenew/src/pages/service/qyWechat/modals/selectRole.vue#L5 选择角色
+  - eps-store-core-united-store-be/knowledge/business/user.md#L1 用户域说明
+owner: "01415465"
+verified_at: 2026-11-27
+expires_at: 2027-05-27
+related: [sdt-task-wecom-auth, sdt-rule-role-permission, sdt-trouble-no-order-permission]

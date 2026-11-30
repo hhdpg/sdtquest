@@ -1,0 +1,54 @@
+card_id: sdt-task-warehouse-inbound
+type: task
+title: 入库单列表怎么用？入库单同步到 WMS 失败是什么原因？
+one_liner: 订单中心 → 入库单列表建采购/还货/退货入库单，同步成功后转 WMS 收货，仅已创建可同步、仅已同步可取消。
+body: |
+  【它是什么】
+  往仓库**入库**的单据：采购的货、展会还回来的货、退货回来的货，
+  都先开一张入库单，再同步给外部 WMS 做实际收货。
+
+  【入口】订单中心 → 入库单列表
+
+  【三种入库类型】
+  · 采购入库
+  · 还货入库（展销活动还回来的货）
+  · 退货入库
+
+  【状态流转】
+  草稿 → 已创建 → **已同步** → 已完成（另有「已取消」）。
+  · 保存可存草稿，提交变「已创建」
+  · 同步成功变「已同步」，同时把货计入**在途库存**
+  · WMS 实际收货后回传，变「已完成」，记实际入库数量和入库时间
+
+  【每个状态能做什么】
+  · 草稿 / 已创建：可**编辑**、可**删除**
+  · 已创建：还可点**同步**推给 WMS
+  · 已同步：可**查看**、可**取消**（取消会调 WMS 取消并释放在途库存）
+  · 已完成：只能**查看**
+
+  【同步失败的常见原因】
+  逐单返回原因：
+  · **仅限已创建状态可同步** —— 已同步过或已是别的状态
+  · **收货仓库不存在 / 该仓库未开启外部WMS** —— 先打通外部WMS配置
+  · **该入库单商品明细不存在**
+  · **商品编码不在所属部门或可视组织范围内** —— 可见范围没配好
+
+  【批量导入】
+  按「导入模版下载」的模板填好再导入，失败行可单独导出查看。
+
+  【说明】同步是推给外部 WMS（百川/顺易销等），
+  对接情况以外部WMS配置为准。
+anchors: [入库单, 入库单列表, 采购入库, 还货入库, 退货入库, 入库单同步, 同步WMS失败, 在途库存, 入库单取消]
+module: 顺店通-供应链
+entry_path: 订单中心 → 入库单列表
+roles: [仓管, 供应链实施, 运营]
+permissions: [订单中心]
+source_ref:
+  - eps-store-core-fenew/src/pages/orderCenter/warehousingList/index.vue#L110 状态与操作
+  - eps-store-core-united-store-be/UsEventInOrderStateEnum.java#L14 五种状态
+  - eps-store-core-united-store-be/UsEventInOrderServiceImpl.java#L803 同步校验
+  - eps-store-core-united-store-be/UsEventInOrderServiceImpl.java#L891 取消规则
+owner: "01415465"
+verified_at: 2026-11-30
+expires_at: 2027-05-30
+related: [sdt-task-event-exhibit, sdt-task-wms-setup, sdt-task-inventory-query]

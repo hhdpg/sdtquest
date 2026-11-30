@@ -1,0 +1,45 @@
+card_id: adi-task-customer-master
+type: task
+title: 阿迪客户主数据在哪看？发货编码对应哪个客户？
+one_liner: 阿迪运单管理 → 客户主数据，按发货编码查客户名称、地址、联系人、负责人等完整主档信息。
+body: |
+  【它是什么】
+  阿迪各**客户/发货方**的主档资料库。
+  下单、推送时用到的客户编码、地址、联系人，都以这里为准。
+
+  【入口】
+  阿迪运单管理 → 客户主数据
+
+  【能按什么查】
+  发货编码、客户名称等条件查询。
+
+  【列表能看什么】
+  创建时间、最新修改时间、发货编码、客户名称、客户简称、
+  项目类型、客户集团、送货地址、联系人、联系电话、
+  客户邮箱、客户负责人、客户负责人邮箱。
+
+  【什么时候用】
+  · 下单报「客户不存在/编码不对」→ 用发货编码在这里核实
+  · 看某客户的送货地址、对接人、负责人邮箱 → 直接查
+  · 对账/联系不上 → 找客户负责人和邮箱
+
+  【和「客户样章图片」的区别】
+  · **客户主数据**：文字类主档（编码、地址、联系人、负责人）
+  · **客户样章图片**：客户的签章/样章图
+  一个是资料，一个是图，两个页面各自独立。
+
+  【注意】
+  这页主要是查询、导出，主数据一般由阿迪侧下发同步，
+  不是运营手工逐条录入的。
+anchors: [阿迪客户主数据, 客户主数据, 发货编码, 客户名称, 客户简称, 客户负责人, 送货地址, 客户集团, 项目类型]
+module: 阿迪运单
+entry_path: 阿迪运单管理 → 客户主数据
+roles: [阿迪项目运营, 客服, 财务]
+permissions: []
+source_ref:
+  - eps-store-core-fenew/src/pages/adiBus/customerManage/index.vue#L102 客户主数据字段
+  - eps-store-core-united-store-be/knowledge/business/adidas-extra.md#L17 客户主数据
+owner: "01415465"
+verified_at: 2026-11-27
+expires_at: 2027-05-27
+related: [adi-task-customer-seal, adi-task-receiver-info, adi-task-order-config]

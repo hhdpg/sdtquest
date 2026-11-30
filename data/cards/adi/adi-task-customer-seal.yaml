@@ -1,0 +1,44 @@
+card_id: adi-task-customer-seal
+type: task
+title: 阿迪客户样章图片是干什么的？样章在哪查？
+one_liner: 阿迪运单管理 → 客户样章图片，按样章上传时间和发货编码查客户的签章/样章图。
+body: |
+  【它是什么】
+  客户的**签章/样章图片**库。
+  阿迪业务里有些单据需要客户的签章图，统一存在这里方便查。
+
+  【入口】
+  阿迪运单管理 → 客户样章图片
+
+  【能按什么查】
+  · 样章上传时间
+  · 发货编码
+
+  【列表能看什么】
+  样章上传时间、发货编码、客户名称（样章）。
+
+  【什么时候用】
+  · 需要核对某客户用的是什么签章
+  · 客户说样章更新了，来这确认最新上传时间
+  · 按发货编码找某客户的样章
+
+  【和「客户主数据」的区别】
+  · 客户主数据是**文字资料**（编码、地址、联系人）
+  · 客户样章图片是**图**（签章样章）
+  这两个是两个独立页面，别在客户主数据里找样章。
+
+  【注意】
+  这页只能查询和重置，不能在这里新增或删除样章；
+  样章一般由客户侧提供、系统同步。
+anchors: [客户样章, 样章图片, 客户签章, 样章上传时间, 发货编码查样章, 签章图]
+module: 阿迪运单
+entry_path: 阿迪运单管理 → 客户样章图片
+roles: [阿迪项目运营, 客服]
+permissions: []
+source_ref:
+  - eps-store-core-fenew/src/pages/adiBus/customerSeal/index.vue#L5 查询条件
+  - eps-store-core-fenew/src/pages/adiBus/customerSeal/index.vue#L37 样章字段
+owner: "01415465"
+verified_at: 2026-11-27
+expires_at: 2027-05-27
+related: [adi-task-customer-master, adi-task-receiver-info, adi-task-ib-order]

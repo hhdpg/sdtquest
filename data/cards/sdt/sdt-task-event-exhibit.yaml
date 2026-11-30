@@ -1,0 +1,49 @@
+card_id: sdt-task-event-exhibit
+type: task
+title: 展销列表是干什么的？展销活动的要货和还货怎么走？
+one_liner: 订单中心 → 展销列表管展会活动，详情里走要货计划→收货完成→还货计划，只有未开始的能删。
+body: |
+  【它是什么】
+  线下展会/展销活动的**物料调拨**单据：先把展会要用的货从仓要过去，
+  展会结束再还回去。和普通要货单（门店补货）不是一回事。
+
+  【入口】订单中心 → 展销列表
+
+  【一个展销活动要走五步】
+  · **未开始**：新建后状态
+  · **要货中**：发起要货计划后
+  · **收货完成**：要货清单全部完成、WMS 回传收货后
+  · **还货中**：发起还货计划后
+  · **已结束**：还货清单全部完成、WMS 回传后
+
+  【新建要填什么】
+  展销主题（限 20 字，必填）、时间（起止，必填）、地点，
+  还有展销活动仓库。建好后是「未开始」。
+
+  【详情里做什么】
+  · **要货计划**：导入要货清单（Excel）、一键要货，
+    看申请要货状态、要货单号、发货仓出库单号与出库状态
+  · **还货计划**：导入还货清单、一键还货、重推创建还货入库，
+    看申请还货状态和去处仓库
+  · **图片清单**：单独页面看本次展销的物料图片
+
+  【删除限制】
+  只有**「未开始」**的展销活动能勾选删除，其他状态删不了。
+
+  【说明】展销状态由 WMS 回传推动（要货完成→收货完成，还货完成→已结束），
+  状态卡住通常先查 WMS 侧是否完成。
+anchors: [展销列表, 展销活动, 展销主题, 要货计划, 还货计划, 展销状态, 一键要货, 一键还货, 展会物料]
+module: 顺店通-供应链
+entry_path: 订单中心 → 展销列表
+roles: [运营, 仓管, 供应链实施]
+permissions: [订单中心]
+source_ref:
+  - eps-store-core-fenew/src/pages/orderCenter/eventMan/index.vue#L57 五个状态
+  - eps-store-core-fenew/src/pages/orderCenter/eventMan/detail.vue#L20 要货/还货计划
+  - eps-store-core-united-store-be/UsEventReturnPlanServiceImpl.java#L676 还货中
+  - eps-store-core-united-store-be/SyxWmsServiceImpl.java#L495 收货完成
+  - eps-store-core-united-store-be/SyxWmsServiceImpl.java#L881 已结束
+owner: "01415465"
+verified_at: 2026-11-30
+expires_at: 2027-05-30
+related: [sdt-flow-requisition, sdt-task-requirement-goods-list, sdt-task-warehouse-inbound]

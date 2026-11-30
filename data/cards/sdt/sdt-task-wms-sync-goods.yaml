@@ -1,0 +1,54 @@
+card_id: sdt-task-wms-sync-goods
+type: task
+title: 同步商品是干什么的？WMS 里的商品怎么同步过来？
+one_liner: 基础配置 → 外部WMS配置 → 同步商品，点「同步商品」从 WMS 拉商品档案，看同步成功数和失败明细。
+body: |
+  【它解决什么问题】
+  外部 WMS（如百川）里的商品档案，需要同步到顺店通才能用。
+  这个页面就是手动触发同步、并查看每次同步结果。
+
+  【入口】
+  基础配置 → 外部WMS配置 → 选中某个 WMS → 同步商品
+  （列表的「上次商品同步时间」列也在这里更新）
+
+  【怎么同步】
+  1. 在 WMS 配置页找到目标 WMS 记录
+  2. 进入「同步商品」
+  3. 点「**同步商品**」按钮，系统从该 WMS 拉商品
+  4. 列表会新增一条同步记录
+
+  【每条同步记录能看什么】
+  同步时间、本次同步SKU数、同步成功数、同步失败数、操作人。
+
+  【失败怎么看】
+  点「**同步详情**」进入明细，按 SKU 看每条的状态：
+  商品编号、SKU编号、商品名称、规格、状态。
+  失败的逐条核对后在 WMS 侧修正，再重新同步。
+
+  【什么时候要同步】
+  · WMS 那边新增/改了商品
+  · 本系统下单时选不到某个商品
+  · 首次对接 WMS 后要先把商品同步过来
+
+  【注意】
+  · 同步是**按 WMS** 进行的，多套 WMS 要分别同步
+  · 成功数为 0 且失败数等于总数：先查 WMS 侧接口是否正常，
+    再查接口日志
+  · 同步只处理商品档案，不处理库存
+
+  【相关】
+  仓库与 WMS 的对应见「仓库列表」；
+  WMS 对接参数怎么填见「怎么开通外部WMS」。
+anchors: [同步商品, 商品同步, WMS商品同步, 同步详情, 同步SKU数, 同步失败, 商品档案同步, 上次商品同步时间]
+module: 顺店通-供应链
+entry_path: 基础配置 → 同步商品
+roles: [供应链实施, 一级组织管理员]
+permissions: []
+source_ref:
+  - eps-store-core-fenew/src/pages/baseSet/configWms/syngoods.vue#L6 同步商品按钮
+  - eps-store-core-fenew/src/pages/baseSet/configWms/syngoods.vue#L11 同步记录字段
+  - eps-store-core-fenew/src/pages/baseSet/configWms/components/synDetail.vue#L28 同步明细
+owner: "01415465"
+verified_at: 2026-11-27
+expires_at: 2027-05-27
+related: [sdt-task-wms-setup, sdt-task-warehouse-manage, sdt-task-interface-log]

@@ -1,0 +1,42 @@
+card_id: sdt-task-prepay-account
+type: task
+title: 预充值账户服务在哪里开通和充值？
+one_liner: 在「业务配置 → 服务开通」找到客户，进弹窗开启「预充值账户」服务，再点「充值」。
+body: |
+  【它是什么】
+  「预充值账户」是顺店通的一项增值服务，
+  开通后账户里有余额，才能用**付费的全渠道路由查询**等接口。
+  没开通、余额不足，调用会直接报「服务未开通」或「余额不足」。
+
+  【开通入口】
+  业务配置 → 服务开通
+  → 按客户编码/名称找到目标客户 → 点操作列「服务开通」
+  → 弹窗里找到「预充值账户」这一项，打开开关
+  → 同时填「全渠道路由查询单价」（元/单），不填会提示必填
+  → 保存。
+
+  【怎么充值】
+  在同一个弹窗里，预充值账户那一行会显示**当前余额**，
+  旁边有「充值」按钮，点开输入金额确认即可。
+
+  【充值规则】
+  · 金额必须大于 0，单次不超过 10 万元
+  · 请在收到合同打款凭证或数字商店付款凭证后再充值
+  · 同一组织的充值会加锁串行处理，并发时可能提示「系统繁忙，请稍后再试」，重试即可
+
+  【注意区分】
+  「结算管理 → 账户充值管理」是给**结算账户余额**充值的，用于订单结算对账；
+  付费接口要用的**预充值账户**在「服务开通」里，两者不是同一个账户。
+anchors: [预充值账户, 预充值, 账户充值, 服务开通, 付费接口, 全渠道路由查询, 全渠道路由查询单价, 额度, 充值额度, 接口报余额不足, 该账户未充值, 充值]
+module: 顺店通
+entry_path: 业务配置 → 服务开通
+roles: [一级组织管理员, 财务]
+permissions: []
+source_ref:
+  - eps-store-core-fenew/src/pages/service/openingService/modals/openModel.vue#L166 预充值账户余额
+  - eps-store-core-fenew/src/pages/service/openingService/modals/recharge.vue#L8 充值金额上限10万
+  - eps-store-core-united-store-be/united-store-manager/src/main/java/com/sf/united/store/manager/controller/ServiceOpenController.java#L218 prepay/recharge
+owner: "01415465"
+verified_at: 2026-11-26
+expires_at: 2027-05-26
+related: [sdt-api-route-pay-query, sdt-task-order-reconcile, sdt-task-account-record]

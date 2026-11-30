@@ -1,0 +1,53 @@
+card_id: order-task-dahua-merge
+type: task
+title: 大华融合面单是什么？获取物流失败或推送失败怎么办？
+one_liner: 订单管理 → 大华融合面单，大华订单获取物流单号并推送；失败的状态有对应「补单」和「运单号重新推送」补救。
+body: |
+  【它是什么】
+  大华（安防客户）的**融合面单**业务。
+  大华的打包箱信息同步进来后，按批次组批、获取物流单号，
+  再通过「物流信息推送」把运单信息回推大华系统。这个页面管这条链路。
+
+  【入口】
+  订单管理 → 大华融合面单（详情看单条）
+
+  【状态共 11 种】
+  新建、待获取物流、已获取物流、获取物流失败、
+  已出库、已确认出库、出库确认失败、
+  已取消、取消失败、物流信息推送失败、已推送物流信息。
+
+  【三个补救操作】
+  · **补单**：缺单/漏单时补建
+  · **运单号重新推送**：推送失败时，把运单号再推一次给大华
+  · **查看日志**：看每个动作的记录，定位失败原因
+
+  【按状态快速定位】
+  · 获取物流失败 → 看物流有没有单号问题，再补/重试
+  · 物流信息推送失败 → 用「运单号重新推送」
+  · 出库确认失败 / 取消失败 → 对应动作重做
+
+  【列表能看什么】
+  单据ID、系统单号、状态、微派下单状态、是否到齐派送、
+  组批号、搬运单号、产品类型、月结卡号、
+  计划主单号/计划子单号、实际主单号等。
+
+  【和「阿迪」区别】
+  大华是另一个客户，业务链路（获取物流单号→推送物流信息）独立，
+  别和阿迪的推送页混。
+
+  【注意】
+  重推前先看日志确认是推送问题还是数据问题，
+  数据问题要先改数据，只重推会一直失败。
+anchors: [大华融合面单, 大华, 融合面单, 获取物流失败, 运单号重新推送, 补单, 物流信息推送失败, 出库确认失败]
+module: 订单
+entry_path: 订单管理 → 大华融合面单 / 大华融合面单详情
+roles: [大华项目运营, 实施人员]
+permissions: []
+source_ref:
+  - eps-store-core-fenew/src/pages/sdtOrder/dahuaMergeOrder/index.vue#L147 11种状态
+  - eps-store-core-fenew/src/pages/sdtOrder/dahuaMergeOrder/index.vue#L54 补单与重新推送
+  - eps-store-core-united-store-be/knowledge/business/third-party.md#L26 大华对接链路
+owner: "01415465"
+verified_at: 2026-11-27
+expires_at: 2027-05-27
+related: [adi-task-all-order, order-task-third-logistics-import, sdt-api-push-retry-mechanism]

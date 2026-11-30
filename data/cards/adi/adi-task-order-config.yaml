@@ -1,0 +1,54 @@
+card_id: adi-task-order-config
+type: task
+title: 阿迪下单配置管理是干什么的？下单时怎么决定用哪张月结卡和网点？
+one_liner: 阿迪运单管理 → 下单配置管理，按「订单类型+仓库+始发城市」配置对应的月结账号、网点代码和小哥工号。
+body: |
+  【它解决什么问题】
+  阿迪下单时，不同仓库、不同订单类型要走不同的月结卡和网点。
+  这里配的就是这套「按条件选卡选点」的对照表，下单时自动套用。
+
+  【入口】
+  阿迪运单管理 → 下单配置管理
+
+  【一条配置包含什么】
+  · 订单类型
+  · 仓库代码 / 仓库名称
+  · 始发城市（退货单才填，非退货固定为全部）
+  · **月结账号**
+  · 网点代码
+  · 小哥工号
+
+  【能按什么查】
+  订单类型、仓库代码、仓库名称、始发城市、创建时间。
+
+  【怎么维护】
+  · **新增**：填一条配置
+  · **批量导入**：Excel 一次导多条
+  · **批量更新**：改多条共有字段
+  · **批量删除**：选中后删
+  · 查询、重置、导出
+
+  【「始发城市」的规则】
+  只有**退货运单**才用到始发城市（不同退货起点可能要不同配置）；
+  非退货运单这一项固定为「全部」，不用填。
+
+  【配错了会怎样】
+  下单时按这套配置选月结卡和网点；
+  如果某组合（订单类型+仓库）没配，下单会取不到对应月结或网点，
+  导致月结卡错、推错网点等问题。配完建议下一测试单核对。
+
+  【和「安踏月结增值服务」别混】
+  那是安踏品牌的配置，这里是阿迪，两个品牌各配各的。
+anchors: [阿迪下单配置, 下单配置管理, 月结账号配置, 网点代码, 小哥工号, 始发城市, 按仓库配月结, 退货单配置]
+module: 阿迪运单
+entry_path: 阿迪运单管理 → 下单配置管理
+roles: [阿迪项目实施, 运营人员]
+permissions: []
+source_ref:
+  - eps-store-core-fenew/src/pages/adiBus/orderConfig/index.vue#L67 配置字段
+  - eps-store-core-fenew/src/pages/adiBus/orderConfig/modals/editModal.vue#L28 始发城市退货限制
+  - eps-store-core-united-store-be/knowledge/business/adidas-extra.md#L16 运单outbound与月结卡配置
+owner: "01415465"
+verified_at: 2026-11-27
+expires_at: 2027-05-27
+related: [adi-task-all-order, sdt-task-monthly-card-rules, sdt-task-anta-monthly-added-service]

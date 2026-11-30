@@ -1,0 +1,47 @@
+card_id: order-task-print-log
+type: task
+title: 打印记录查询在哪？打印状态不对怎么刷新？
+one_liner: 订单管理 → 打印记录查询，查每单打印状态；状态不准可勾选「批量刷新打印状态」或按条件批量刷新。
+body: |
+  【它是什么】
+  查**面单打印记录**：哪些单打印了、哪些没打印、打了几张。
+
+  【入口】
+  订单管理 → 打印记录查询
+
+  【能看什么】
+  主单号、运单号、总件数、总重量、收件人、收件电话、收件地址、
+  寄件人、寄件电话、打印状态等。
+
+  【两种刷新打印状态（本页特有）】
+  打印状态有时会因为客户端/网络没及时回传而不准，可刷新校正：
+  · **批量刷新打印状态**：勾选具体记录后刷新这些单
+  · **按条件刷新打印状态**：按条件批量刷，不用一个个勾
+
+  【按条件刷新的条件】
+  · 下单时间（必填）
+  · 订单状态：未收件 / 已收件 / 运输中 / 派件中 / 已签收 / 异常件
+  选好时间 + 状态，系统把符合条件的单打印状态重新拉一遍。
+
+  【什么时候用】
+  · 明明打了，列表却显示「未打印」
+  · 换电脑/打印机后状态错乱
+  · 月底核对打印量，先把状态刷准再统计
+
+  【注意】
+  · 刷新是**异步**的：点完提示「操作成功」后，要稍等再回列表看结果，
+    不是立刻变
+  · 按条件刷新范围大时要谨慎，别把无关单据的状态一起拉
+anchors: [打印记录查询, 打印状态, 批量刷新打印状态, 按条件刷新, 面单打印记录, 打印张数, 打印状态不准]
+module: 订单
+entry_path: 订单管理 → 打印记录查询
+roles: [店长, 店员, 运营人员]
+permissions: []
+source_ref:
+  - eps-store-core-fenew/src/pages/sdtOrder/printLog/index.vue#L94 两种刷新
+  - eps-store-core-fenew/src/pages/sdtOrder/printLog/index.vue#L289 异步刷新提示
+  - eps-store-core-fenew/src/pages/sdtOrder/printLog/modals/conditionRefresh.vue#L4 条件刷新字段
+owner: "01415465"
+verified_at: 2026-11-27
+expires_at: 2027-05-27
+related: [sdt-task-print-settings, order-task-batch-new, adi-task-all-order]

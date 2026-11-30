@@ -1,0 +1,52 @@
+card_id: cost-task-pricing-reconcile
+type: task
+title: 物流计价对账是干什么的？系统运费和顺丰运费差额怎么查？
+one_liner: 物流成本对账 → 物流计价对账，比对「系统计算运费」和「顺丰运费（折前）」，差额不为 0 的逐票核查。
+body: |
+  【它解决什么问题】
+  系统按你配的**计价规则**算出一个运费，顺丰实际收的是另一个数。
+  这个页面把两个数并排看差多少，用途是**验证计价规则准不准**。
+
+  【入口】
+  物流成本对账 → 物流计价对账
+
+  【列表的核心三列】
+  · **系统计算运费**：按自定义计价规则算出来的
+  · **顺丰运费（折前）**：顺丰实际收的，未打折
+  · **差额** = 系统计算运费 − 顺丰运费（折前）
+
+  差额 = 0 说明规则配得准；不为 0 就要查是哪边的问题。
+
+  【怎么筛】
+  运单号/订单号（可批量）、**差异状态（全部/无差异/有差异）**、
+  寄件地/收件地、揽收时间/签收时间。
+  对账时直接筛「**有差异**」，只看对不上的单。
+
+  【三个处理动作】
+  标记归档（已核过，移出待办）/ 标记异常（确有问题，留待处理）/
+  删除订单（从对账范围剔除）。
+
+  【差额怎么处理】
+  · 为正 → 系统算多了，查首重/续重单价是否偏高
+  · 为负 → 系统算少了，查是否漏配某条流向规则
+  · 源于重量 → 看订单重量与实际计费重量是否一致
+
+  规则本身在「物流成本对账 → 物流计价规则」里配（目前只支持标快、特快、卡航）。
+
+  【和「运单运费流水」的区别】
+  本页比的是**两个价格**（验规则准不准）；
+  运单运费流水记的是**这单实际收付多少**（查账）。
+  要验规则用这页，要查账用流水。
+anchors: [物流计价对账, 系统计算运费, 顺丰运费折前, 差额, 有差异, 无差异, 标记归档, 标记异常, 计价规则验证]
+module: 顺店通
+entry_path: 物流成本对账 → 物流计价对账
+roles: [财务, 物流成本核算, 物流实施]
+permissions: []
+source_ref:
+  - eps-store-core-fenew/src/pages/costBillManage/expressPricingBill/index.vue#L14 差异状态筛选
+  - eps-store-core-fenew/src/pages/costBillManage/expressPricingBill/index.vue#L93 差额列
+  - eps-store-core-fenew/src/pages/costBillManage/expressPricingBill/index.vue#L259 标记归档
+owner: "01415465"
+verified_at: 2026-11-27
+expires_at: 2027-05-27
+related: [sdt-task-logistics-pricing, cost-task-cost-bill, cost-task-freight-flow-detail]

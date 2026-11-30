@@ -1,0 +1,50 @@
+card_id: perf-task-bsh-order
+type: task
+title: 博西订单怎么合单？按系统推荐合单和手动合单有什么区别？
+one_liner: 履约中心 → 博西订单管理，同一寄件组织+收件地址的 DN 会合成一张发货单，可系统推荐或手动勾选。
+body: |
+  【它是什么】
+  博西（BSH）的订单以 **DN 号**为单位进来。
+  同一个收件地址的多个 DN 可以合成一张发货单发出去，省运费。
+
+  【入口】
+  履约中心 → 博西订单管理
+  （分「待处理订单」「全部订单」两个页签）
+
+  【合单的依据（关键）】
+  系统按「**寄件组织 + 收件地址**」完全相同来归并：
+  这两项一样的 DN，才能合成一张发货单。
+  地址差一个字都会被视为不同，不会合到一起。
+
+  【两种合单方式】
+  · **按系统推荐合单**：系统自动把可合并的 DN 归组，
+    先弹窗告诉你「X 条订单可合并成 Y 张发货单」，确认后合并
+  · **将所选项合单**：自己勾选要合并的 DN，确认后合并
+
+  【列表能看什么】
+  DN号、收件公司、收件人、收件人电话、收件地址、
+  寄件组织、收件组织、下单时间、订单创建时间。
+
+  【什么时候用哪种】
+  · 大批量、想省事 → 按系统推荐合单
+  · 只想合特定的几单 → 勾选后「将所选项合单」
+
+  【合单之后】
+  合并后生成发货单，去「博西发货单管理」看发货和运单。
+
+  【注意】
+  合并前先确认这些 DN 确实是同一批发、同一地址，
+  合错了拆分会很麻烦。
+anchors: [博西订单, BSH订单, DN号, 博西合单, 系统推荐合单, 收件地址合并, 寄件组织合并, 发货单合并]
+module: 履约中心
+entry_path: 履约中心 → 博西订单管理
+roles: [运营人员, 仓库人员]
+permissions: []
+source_ref:
+  - eps-store-core-fenew/src/pages/bshManager/bshOrder/index.vue#L3 待处理与全部页签
+  - eps-store-core-fenew/src/pages/bshManager/bshOrder/components/pending.vue#L41 合单按钮
+  - eps-store-core-fenew/src/pages/bshManager/bshOrder/components/pending.vue#L158 合单依据
+owner: "01415465"
+verified_at: 2026-11-27
+expires_at: 2027-05-27
+related: [perf-task-bsh-delivery, perf-task-deliver-order, perf-flow-order-fulfill]

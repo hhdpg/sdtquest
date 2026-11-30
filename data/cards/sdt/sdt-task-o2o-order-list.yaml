@@ -1,0 +1,49 @@
+card_id: sdt-task-o2o-order-list
+type: task
+title: O2O订单列表在哪查？为什么只能看到一级组织的人用？
+one_liner: 订单中心 → O2O订单列表，按运单号/发货单号/寄件人查 O2O 平台运单，仅一级组织账号可见，批量查询单次上限 100 单。
+body: |
+  【它是什么】
+  O2O 场景（电商平台店铺就近门店发货）产生的**运单**查询入口，
+  一个订单可能拆成多件包裹（含子母件）。
+
+  【入口】订单中心 → O2O订单列表
+
+  【权限（重要）】
+  只有**一级组织**的账号能查到数据；子组织账号进来列表是空的。
+  这是后端按「当前组织是否等于一级组织」直接判定的，不是权限没配。
+
+  【能按什么查】
+  · 快递单号 / 发货单号：**支持批量**，单次上限 **100 单**，
+    用英文逗号、空格、回车分隔
+  · 下单时间范围
+  · 承运商、业务类型、平台、店铺名称
+  · 寄件人 / 寄件电话 / 寄件组织（三选一填）
+
+  【结果怎么看】
+  顶部提示「查到 X 票运单（不含已取消），共 Y 件包裹（含子母件）」。
+  点击运单可进详情看寄件人、收件人、物品信息、服务与收费、下单信息。
+
+  【导出】
+  点「导出」拉 O2O订单列表.xlsx。
+  数据量超过系统配置的导出上限时，会提示**导出数据为空或超过上限**，
+  这时先缩小查询条件再导。
+
+  【和「要货单列表」的区别】
+  · **O2O订单列表**：电商平台卖出去、就近门店发的**运单**
+  · **要货单列表**：门店向仓库要货的**调拨单**
+  一个是面向顾客的销售发货，一个是内部补货，别混。
+anchors: [O2O订单, O2O订单列表, O2O运单, 电商订单查询, 子母件, 批量查运单, O2O导出上限, 一级组织可见]
+module: 顺店通-供应链
+entry_path: 订单中心 → O2O订单列表
+roles: [一级组织管理员, 运营, 客服]
+permissions: [订单中心]
+source_ref:
+  - eps-store-core-fenew/src/pages/orderCenter/o2oOrderList/index.vue#L70 票数/包裹数提示
+  - eps-store-core-fenew/src/pages/orderCenter/o2oOrderList/index.vue#L221 单次 100 单上限
+  - eps-store-core-united-store-be/O2oOrderServiceImpl.java#L134 一级组织限制
+  - eps-store-core-united-store-be/O2oOrderServiceImpl.java#L669 导出上限校验
+owner: "01415465"
+verified_at: 2026-11-30
+expires_at: 2027-05-30
+related: [sdt-task-shop-manage, order-task-query-waybill, sdt-flow-quick-receipt]

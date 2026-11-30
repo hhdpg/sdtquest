@@ -1,0 +1,41 @@
+card_id: perf-task-system-mode
+type: task
+title: 履约中心的极速模式和标准模式有什么区别？该选哪个？
+one_liner: 履约中心 → 系统配置：极速模式不维护商品也能发货但无库存，标准模式走商品库存和 WMS。
+body: |
+  【它决定什么】
+  这是**整个履约中心的运行模式**，影响分单、生成发货单、库存一整套流程。
+  全局只选一种，改之前要想清楚。
+
+  【极速模式】
+  适合刚接入、还不打算管商品和库存的场景。
+  · 无需维护商品，就能同步订单、智能分单、生成运单发货
+  · 生成发货单时**商品匹配不上会直接跳过**，不阻断发货
+  · 全程**没有库存操作**，也用不了商品相关的其他功能
+
+  【标准模式】
+  有完整商品体系和库存管理的场景。
+  · 包含极速模式的全部功能
+  · 支持商品库存体系、支持 WMS
+  · 使用前必须把商品体系维护完整
+  · 生成发货单时**商品匹配不上就生成不了**，会卡住
+
+  【怎么选】
+  · 只想快速把订单发出去、不管库存 → 极速模式
+  · 要看库存、要对接仓库/WMS、要管商品 → 标准模式
+
+  【切换前必看】
+  从极速切到标准，必须先把商品维护好，否则历史订单和新订单一生成发货单就会卡住；
+  从标准切到极速，会丢掉库存和商品相关能力的约束，需业务确认。
+anchors: [极速模式, 标准模式, 系统运行模式, 履约系统配置, 不维护商品, 商品匹配不上, WMS对接模式]
+module: 履约中心
+entry_path: 履约中心 → 系统配置
+roles: [实施人员, 系统管理员]
+permissions: []
+source_ref:
+  - eps-store-core-fenew/src/pages/performance/systemSet/index.vue#L9 极速模式说明
+  - eps-store-core-fenew/src/pages/performance/systemSet/index.vue#L20 标准模式说明
+owner: "01415465"
+verified_at: 2026-11-27
+expires_at: 2027-05-27
+related: [perf-task-split-config, perf-flow-order-fulfill, perf-task-deliver-order]

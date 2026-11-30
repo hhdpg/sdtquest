@@ -1,0 +1,53 @@
+card_id: sdt-task-route-supple-push
+type: task
+title: 路由推送（路由补推）是什么？推送失败怎么补推？
+one_liner: 智能监控 → 路由推送，导入或查待补推的运单，批量补推路由给客户，推送失败会给出原因提示。
+body: |
+  【它解决什么问题】
+  客户的系统要接收运单的**物流路由**（哪一站、什么状态）。
+  正常情况下自动推送，但有的单没查到路由等原因没推出去，
+  在这里**手工补推**。
+
+  【入口】智能监控 → 路由推送
+
+  【怎么用】
+  1. **批量导入**：按模板导入要补推的运单号，可带手机号后四位。
+     一次最多 **300 行**
+  2. 用运单号（批量，100 单）、手机号后四位、推送状态查询
+  3. 勾选要推的单，点 **批量路由推送**
+  4. 推送结果稍后刷新查看；不用的单可勾选**删除**
+
+  【推送状态三种】
+  · **未推送**：还没推
+  · **推送成功**
+  · **推送失败**：看「原因提示」列，常见有
+    —— 未查询到路由，无法进行路由推送
+    —— 主表没有此运单号，无法进行路由推送
+    —— 路由查询报错，无法进行路由推送
+
+  【为什么失败】
+  补推前系统会先去顺丰**查一次这个运单号的路由**，查不到就没法推。
+  失败多半是：运单号写错、该单在顺丰还没路由、
+  或运单不在你们组织范围里。
+
+  【权限】
+  只能推**自己一级组织**的运单，推别的组织的单会提示「无权操作非此组织的单据」。
+
+  【和「开放接口的路由推送」的区别】
+  · **路由推送（本页）**：后台页面，**手工补推**漏推的单
+  · **开放接口的路由推送**：讲客户的**接口怎么接**、配置怎么开
+  一个补数据，一个搭通道。
+anchors: [路由推送, 路由补推, 补推路由, 推送失败, 未查询到路由, 批量路由推送, 路由推送状态]
+module: 顺店通
+entry_path: 智能监控 → 路由推送
+roles: [运营, 客服主管, 一级组织管理员]
+permissions: [智能监控]
+source_ref:
+  - eps-store-core-fenew/src/pages/intelligent/routeReplenishmentPush/index.vue#L28 三个操作
+  - eps-store-core-fenew/src/pages/intelligent/routeReplenishmentPush/index.vue#L63 三种推送状态
+  - eps-store-core-united-store-be/RouteSupplePushServicelpml.java#L378 失败原因文案
+  - eps-store-core-united-store-be/RouteSupplePushServicelpml.java#L138 一级组织权限
+owner: "01415465"
+verified_at: 2026-11-30
+expires_at: 2027-05-30
+related: [sdt-api-route-push, sdt-api-route-push-config, sdt-task-monitor-list]

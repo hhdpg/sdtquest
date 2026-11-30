@@ -1,0 +1,44 @@
+card_id: sdt-task-receipt-report-conversion
+type: task
+title: 转化概览的转化率是怎么算的？为什么有要货量却没有转化率？
+one_liner: 转化率=要货完成后 48h/7/14/30 天内同店同款有销售记录（≥1 件）的明细条数占比，先导销售报表。
+body: |
+  【它回答什么】
+  门店要的货后来卖出去多少，用来衡量**要货准不准**。
+
+  【入口】收单报表 → 转化概览
+
+  【转化率怎么算】
+  以要货单**完成时间**为起点，往后 48 小时 / 7 天 / 14 天 / 30 天内，
+  同一门店 + 同一款号颜色，**只要有销售记录（销售数量 ≥ 1）就算已转化**。
+
+  · 只看有没有卖出，**不看卖了几件**：
+    要货 2 件只卖出 1 件，也算已转化
+  · **转化率 = 已转化的明细条数 ÷ 要货明细条数**
+  · 分母是**明细条数**（每张要货单里该款算一条），
+    不是件数，也不是要货单张数
+
+  【两个页签】
+  · **要货商品**：按款号/颜色看各周期销售量、转化率、转化销售额
+  · **要货门店**：同一口径换成门店维度，可展开看门店下各商品明细
+
+  【为什么有要货量却没有转化】
+  销售数据来自「收单中心 → **销售报表导入**」。
+  没导过门店 POS 销售数据，系统就不知道卖没卖出去，
+  转化率会显示为 0 或空。
+
+  【能按什么查】
+  统计时间、款号/颜色（精确匹配）、要货门店；结果可导出。
+anchors: [转化概览, 转化率怎么算, 48小时转化率, 7日转化率, 要货转化, 转化销售额, 要货商品转化, 要货门店转化]
+module: 顺店通-供应链
+entry_path: 收单报表 → 转化概览
+roles: [店长, 运营, 供应链实施]
+permissions: [收单中心]
+source_ref:
+  - eps-store-core-fenew/src/pages/receiptOrderReport/transform.vue#L37 两个页签字段
+  - eps-store-core-united-store-be/ShopRequestOrderServiceImpl.java#L1585 转化口径注释
+  - eps-store-core-united-store-be/TShopRequestOrderExtendDAO.xml#L314 销售记录关联
+owner: "01415465"
+verified_at: 2026-11-27
+expires_at: 2027-05-27
+related: [sdt-task-receipt-report-overview, sdt-task-sale-report-import, sdt-task-replenishment-demand]

@@ -1,0 +1,49 @@
+card_id: settle-task-account-manage
+type: task
+title: 结算管理的账户管理是什么？账户余额、冻结金额、警戒金额怎么看？
+one_liner: 结算管理 → 账户管理，看各组织非顺丰订单的运费资金账户；设警戒金额低于时提醒充值。
+body: |
+  【它是什么】
+  结算体系里的**资金账户**：组织先充钱进来，
+  非顺丰订单的运费从这里扣。余额不够就下不了单。
+
+  【入口】
+  结算管理 → 账户管理（只有一级组织管理员能看）
+
+  【三个关键金额】
+  · **账户金额**：账户里总共多少钱
+  · **冻结金额**：下单时先冻结预估运费，实际揽收后按实际重量更新，
+    签收后从账户扣除、冻结归零
+  · **警戒金额**：低于这个数就提醒该充值了
+
+  【账户状态】
+  正常 / 待充值 / 低于警戒金额 / 低于保证金额。
+
+  【怎么用】
+  · 「预警设置」：给组织设警戒金额，快没钱时提前知道
+  · 按账户组织、账户状态查，可导出
+
+  【⚠️ 和「预充值账户」不是同一个账户】
+  两个都叫"账户"，钱不通用：
+
+  | | 结算账户（本页） | 预充值账户 |
+  |---|---|---|
+  | 位置 | 结算管理 → 账户管理 | 业务配置 → 服务开通 |
+  | 花在哪 | **非顺丰订单的运费** | **付费接口**（全渠道路由查询） |
+  | 入口 | 结算管理 | 业务配置 |
+  | 加钱 | 「立即充值」走在线支付 | 弹窗里点「充值」，后台记账 |
+
+  所以：**运费不够 → 来这里充值；接口调不通报余额不足 → 去服务开通充值**。
+anchors: [账户管理, 结算账户, 资金账户, 冻结金额, 可用金额, 警戒金额, 预警设置, 账户状态, 运费账户, 结算账户和预充值账户区别, 两个账户区别]
+module: 顺店通
+entry_path: 结算管理 → 账户管理
+roles: [一级组织管理员, 财务]
+permissions: []
+source_ref:
+  - eps-store-core-fenew/src/pages/settlementManage/account/list.vue#L62 列表字段
+  - eps-store-core-fenew/src/pages/settlementManage/account/components/accountInfo.vue#L31 冻结金额说明
+  - eps-store-core-united-store-be/knowledge/business/finance.md#L25 资金账户表
+owner: "01415465"
+verified_at: 2026-11-27
+expires_at: 2027-05-27
+related: [settle-task-account-recharge, sdt-task-prepay-account, sdt-task-order-reconcile]

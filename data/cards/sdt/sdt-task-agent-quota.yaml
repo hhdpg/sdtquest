@@ -1,0 +1,48 @@
+card_id: sdt-task-agent-quota
+type: task
+title: Agent额度管理是干什么的？客户的 Agent 次数怎么配？
+one_liner: 运营管理 → Agent额度管理，给客户配 Agent 服务的可用额度，看用了多少、还剩多少。
+body: |
+  【它是什么】
+  管理客户 **Agent 服务**（智能体服务）的**额度**：
+  这个客户能用多少次、已经用了多少、还剩多少。
+
+  【入口】
+  运营管理 → Agent额度管理
+
+  【页面结构】
+  · 顶部一排统计卡片：概览客户数、总额度、已用、剩余等
+  · 页签：按额度类型切换
+  · 下面按客户列明细
+
+  【能按什么查】
+  客户ID、客户编码、客户名称、Agent 服务类型、
+  额度状态、创建时间。
+
+  【额度明细能看到什么】
+  使用ID、使用时间、使用量（单）、剩余、关联单号。
+  也就是说每一次消耗都能追溯到是哪一单用掉的。
+
+  【怎么配】
+  点「新增额度配置」，选客户和 Agent 服务类型，
+  设定额度后保存。之后客户消耗会在这里扣减。
+
+  【额度状态的意义】
+  额度不足或已用完时，客户侧调用 Agent 服务会被限制，
+  具体表现取决于该服务的拦截逻辑。
+
+  【说明】
+  具体某个客户还剩多少额度，以页面筛选结果为准，
+  不能替你查。
+anchors: [Agent额度管理, Agent服务额度, 额度配置, 额度明细, 额度剩余, 额度状态, 智能体服务]
+module: 顺店通
+entry_path: 运营管理 → Agent额度管理
+roles: [运营人员, 财务]
+permissions: []
+source_ref:
+  - eps-store-core-fenew/src/pages/business/agentQuota/index.vue#L1 统计卡片与筛选
+  - eps-store-core-fenew/src/pages/business/agentQuota/modals/QuotaDetailModal.vue#L32 额度明细
+owner: "01415465"
+verified_at: 2026-11-27
+expires_at: 2027-05-27
+related: [sdt-task-prepay-account, sdt-task-service-config, sdt-task-subscription-order]

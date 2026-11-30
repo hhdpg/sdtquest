@@ -1,0 +1,49 @@
+card_id: sdt-task-monitor-data
+type: task
+title: 智能监控数据在哪查全量运单轨迹？取件超时、无人接单是什么意思？
+one_liner: 智能监控 → 智能监控数据，按母单号批量查运单的物流状态与节点时间，可看取件超时和无人接单标记。
+body: |
+  【它是什么】
+  查**全部运单**（不只是超时的）物流轨迹和状态的页面，
+  相当于在监控体系里看单的实时进度。
+
+  【入口】智能监控 → 智能监控数据
+
+  【能按什么查】
+  · **母单号**：支持批量，单次 **100 单**，逗号/空格/回车分隔
+  · **子级单号**：**不支持批量**，一次只能查一单
+  · 下单时间、月结账号、寄件人 / 寄件电话、
+    运单单据标签
+
+  【状态页签】
+  全部 / 未收件 / 已收件 / 运输中 / 派件中 / 已签收 / 异常件 / 已取消。
+  顶部提示「查到 X 票运单、Y 件包裹（含子母件）」；  选「全部」时票数**不含已取消**。
+
+  【两个超时标记】
+  · **取件超时**：小哥没在约定时间内上门取件，
+    点开可看调度详情
+  · **无人接单**：派单后一直没人接，来源是调度状态
+
+  【能做什么】
+  · 「运单所属组织配置」：只有**二级组织的通用管理员**才看得到这个按钮，
+    用来把这个账号能看的运单组织归好类
+  · 复制运单号、看物流详情、看订单日志
+
+  【和「监控管理」的区别】
+  · **智能监控数据**（本页）：查**全部**运单的轨迹和状态，随便查
+  · **监控管理**：只看**规则命中、即将超时/已超时**的单
+  要查某单现在到哪了，来这一页；要看今天哪些单有超时风险，去监控管理。
+anchors: [智能监控数据, 运单轨迹, 物流状态查询, 取件超时, 无人接单, 运单所属组织配置, 月结账号查询]
+module: 顺店通
+entry_path: 智能监控 → 智能监控数据
+roles: [客服, 运营, 一级组织管理员, 二级组织管理员]
+permissions: [智能监控]
+source_ref:
+  - eps-store-core-fenew/src/pages/intelligent/monitorData/index.vue#L6 母单/子单批量限制
+  - eps-store-core-fenew/src/pages/intelligent/monitorData/index.vue#L68 状态页签
+  - eps-store-core-fenew/src/pages/intelligent/monitorData/index.vue#L140 取件超时/无人接单
+  - eps-store-core-fenew/src/pages/intelligent/monitorData/index.vue#L80 运单所属组织配置
+owner: "01415465"
+verified_at: 2026-11-30
+expires_at: 2027-05-30
+related: [sdt-task-monitor-list, sdt-task-monitoring-rule, sdt-glossary-monitoring-monthly-card]

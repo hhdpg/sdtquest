@@ -29,7 +29,7 @@ body: |
   我不能替你查。
 anchors: [合单发货, 合并订单, 合并生单规则配置, 自动合单, OTMS, APPID, 合单规则, 批量下单池]
 module: 顺店通
-entry_path: 运单管理 → 合单发货
+entry_path: 订单管理 → 合单工具
 roles: [一级组织管理员, 运营]
 permissions: []
 source_ref: ["顺店通-面客资料库/顺店通操作手册-1202（含供应链服务）.docx#运单管理-合单发货"]

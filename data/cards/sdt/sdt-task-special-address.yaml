@@ -1,0 +1,46 @@
+card_id: sdt-task-special-address
+type: task
+title: 特殊地址转换是干什么的？为什么地址会变？
+one_liner: 业务配置 → 特殊地址转换，把客户填的原地址按规则替换成标准地址，用于写法不统一又必须下单的场景。
+body: |
+  【它是什么】
+  一条「原地址 → 转换后地址」的替换规则。
+  下单或导入时，命中原地址就自动换成转换后地址，
+  用于客户地址写法不统一、系统识别不了的情况。
+
+  【入口】
+  业务配置 → 特殊地址转换
+
+  【列表字段】
+  序号、原地址、转换后地址、创建人、创建时间、操作。
+
+  【怎么加】
+  点「新增」，填：
+  · 原地址（限 200 字）
+  · 转换后地址（限 200 字）
+  保存即生效。已有规则可编辑、删除。
+
+  【典型用途】
+  · 客户习惯写简称/俗称，需要换成标准写法才能打印面单
+  · 某些老地址需要统一替换成新地址
+  · 批量导入的地址格式不统一，先做转换再下单
+
+  【注意】
+  这是**按原地址字面匹配替换**，要尽量写准原地址，
+  写得太宽泛可能误替换正常地址。
+
+  【权限】
+  这个功能需要单独的操作权限，
+  没有权限时「新增」等按钮不可用。
+anchors: [特殊地址转换, 地址转换规则, 地址替换, 原地址, 转换后地址, 地址标准化, 地址简称替换]
+module: 顺店通
+entry_path: 业务配置 → 特殊地址转换
+roles: [一级组织管理员, 实施]
+permissions: [特殊地址转换]
+source_ref:
+  - eps-store-core-fenew/src/pages/service/translationAddress/index.vue#L1 列表与权限
+  - eps-store-core-fenew/src/pages/service/translationAddress/modals/from.vue#L5 原地址转换后地址
+owner: "01415465"
+verified_at: 2026-11-27
+expires_at: 2027-05-27
+related: [sdt-trouble-import-address, order-task-query-waybill, sdt-task-address-book]

@@ -1,0 +1,45 @@
+card_id: sdt-task-monthly-card-rules
+type: task
+title: 月结账号设置在哪？三个页签分别做什么？
+one_liner: 业务配置 → 月结账号设置，分「月结账号管理」「月结账号规则配置」「到付月结规则配置」三块。
+body: |
+  【入口】
+  业务配置 → 月结账号设置（页面左侧有三个页签）
+
+  【页签一：月结账号管理】
+  管「这个组织有哪些月结账号」。
+  · 按月结账号、验证时间查询，列出月结账号、验证人、验证时间
+  · 新卡要先用「验证月结账号」验证过才能下单
+  · 不再用的卡可以删除
+  验证的具体步骤见「月结卡号怎么验证」那张卡。
+
+  【页签二：月结账号规则配置】
+  决定「下单时按什么维度去挑一张卡」，四选一，**不能同时用两种及以上**：
+  · 规则 1：按组织机构挂（默认）。下级组织没配卡就自动用默认卡
+  · 规则 2：按成本类型挂。某成本类型没配卡就回落到默认卡
+  · 规则 3：按顺丰产品挂
+  · 规则 4：下单人自选（只显示别名，不显示真实卡号）
+
+  每个规则里点「添加月结账号」维护卡，配好后点「启用此规则」。
+  同一时间只有一条规则生效。
+
+  【页签三：到付月结规则配置】
+  给「到付现结也能享寄方月结折扣」用的：
+  开启后维护支持该优惠的月结账号。
+
+  【一定要记住】
+  · 只能用顺丰提供且**已启用**的月结账号，用没启用的卡会下单失败
+  · 规则四选一，改规则前先想清楚对现有下单的影响
+anchors: [月结账号设置, 月结账号管理, 月结账号规则配置, 到付月结规则配置, 顺丰月结设置, 月结卡维护, 挂月结]
+module: 顺店通
+entry_path: 业务配置 → 月结账号设置
+roles: [一级组织管理员, 财务]
+permissions: []
+source_ref:
+  - eps-store-core-fenew/src/pages/service/cardNumber/index.vue#L4 三个页签
+  - eps-store-core-fenew/src/pages/service/cardNumber/components/cardNumDetail.vue#L8 月结账号设置说明
+  - eps-store-core-fenew/src/pages/service/cardNumber/index.vue#L125 规则配置说明
+owner: "01415465"
+verified_at: 2026-11-27
+expires_at: 2027-05-27
+related: [sdt-task-verify-monthly-account, sdt-glossary-monthly-billing-modes, sdt-glossary-monitoring-monthly-card]

@@ -1,0 +1,52 @@
+card_id: settle-task-bill-set
+type: task
+title: 账单设置是什么？月结协议怎么新增？账期和结算时限怎么配？
+one_liner: 结算管理 → 账单设置维护月结协议（月结归属、月结账号、账期、结算时限、运费折扣），点「新增月结协议」添加。
+body: |
+  【它是什么】
+  「账单设置」是**月结协议的清单**：某个组织的哪张月结卡，
+  按什么账期、什么结算时限、给不给折扣。
+
+  【入口】
+  结算管理 → 账单设置
+  → 点「新增月结协议」进入表单（即「新增月结协议」页）
+
+  【协议清单能看什么】
+  月结账号、月结归属、月结有效期、运费是否折扣、更新人、最后更新时间。
+
+  【新增协议要填什么（全是必填）】
+  · **月结归属**：这个月结算哪个组织头上
+  · **月结账号**：具体的月结卡号
+  · **月结有效期**：这张协议的有效时间
+  · **月结账期**：自然月结算 / 非自然月结算
+  · **结算时限**：按哪个时限结
+  · **运费折扣**：无折扣 / 有折扣
+    选「有折扣」时要按业务类型分别配折扣规则
+
+  【账期两种】
+  · **自然月**：每月 1 号到月底
+  · **非自然月**：自己指定起止日
+
+  这决定了账单什么时候切一刀，选错会导致账单周期和自己预期不一致。
+
+  【和「订单对账」的关系】
+  · **账单设置**：先确认"和谁、按什么规则结"（协议）
+  · **订单对账**：再按协议去逐单对账、算钱
+  先有协议，才能对账。
+
+  【注意】
+  协议里月结账号可能提示「错误」，多半是该月结卡还没在
+  「业务配置 → 月结账号设置」里验证过，先去验证再来配。
+anchors: [账单设置, 月结协议, 新增月结协议, 月结归属, 月结账期, 自然月结算, 结算时限, 运费折扣, 月结有效期]
+module: 顺店通
+entry_path: 结算管理 → 账单设置 / 新增月结协议
+roles: [一级组织管理员, 财务]
+permissions: []
+source_ref:
+  - eps-store-core-fenew/src/pages/settlementManage/billSet/billSetList.vue#L26 清单字段
+  - eps-store-core-fenew/src/pages/settlementManage/billSet/billSetDetail.vue#L38 月结账期
+  - eps-store-core-fenew/src/pages/settlementManage/billSet/billSetDetail.vue#L70 运费折扣
+owner: "01415465"
+verified_at: 2026-11-27
+expires_at: 2027-05-27
+related: [sdt-glossary-monthly-billing-modes, sdt-task-verify-monthly-account, sdt-task-order-reconcile]

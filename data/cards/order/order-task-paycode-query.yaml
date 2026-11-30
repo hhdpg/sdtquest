@@ -1,0 +1,49 @@
+card_id: order-task-paycode-query
+type: task
+title: 付款码使用查询在哪？月结付款码用过的记录怎么查、怎么标成本？
+one_liner: 订单管理 → 付款码使用查询，按付款码/月结账号/付款方式查用过的付款码记录，可批量标记成本所属组织。
+body: |
+  【它是什么】
+  查**月结付款码**的使用记录：哪个付款码被用过、对应哪单、成本的归属。
+  （付款码怎么生成、到付件怎么挂月结，见「月结付款码怎么用」那张卡。）
+
+  【入口】
+  订单管理 → 付款码使用查询
+
+  【能按什么查】
+  · 单号（支持批量查询，单次 100 单，逗号/空格/回车分隔）
+  · 时间范围
+  · 收件人联系人、寄件人、创建人（姓名模糊）
+  · 付款方式
+  · 组织
+  · **完整付款码**（要输完整才能查）
+  · 月结账号
+  · 成本标记
+
+  【批量成本标记（本页特有）】
+  勾选记录后点「**批量成本标记**」，选「成本所属组织」把成本记到指定组织，
+  可加备注。用于把通过付款码付的钱归属到正确的成本中心。
+
+  【为什么需要成本标记】
+  付款码付的到付件，成本默认不一定落在想要的组织上，
+  用批量成本标记把它归到正确的成本组织，方便后续对账。
+
+  【其他操作】
+  查询、重置、导出。
+
+  【常见情况】
+  · 查不到某个付款码：确认输的是**完整付款码**，不是后几位
+  · 单号批量查没结果：确认单号数量和格式（≤100、英文逗号分隔）
+anchors: [付款码使用查询, 付款码记录, 批量成本标记, 成本所属组织, 完整付款码, 月结付款码查询, 付款码成本归属]
+module: 订单
+entry_path: 订单管理 → 付款码使用查询
+roles: [财务, 店长, 运营人员]
+permissions: []
+source_ref:
+  - eps-store-core-fenew/src/pages/sdtOrder/payCodeList/index.vue#L68 完整付款码查询
+  - eps-store-core-fenew/src/pages/sdtOrder/payCodeList/index.vue#L92 批量成本标记
+  - eps-store-core-fenew/src/pages/sdtOrder/payCodeList/modal/cost.vue#L9 成本所属组织
+owner: "01415465"
+verified_at: 2026-11-27
+expires_at: 2027-05-27
+related: [sdt-task-month-paycode, sdt-glossary-monthly-billing-modes, sdt-task-order-reconcile]

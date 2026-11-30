@@ -30,7 +30,7 @@ body: |
   具体以商务为准。
 anchors: [企业微信授权, 企微授权, 顺店通助手, 企微看不到顺店通, 可见范围, 自建应用, 企微免登录]
 module: 顺店通
-entry_path: 业务配置 → 企业微信授权
+entry_path: 业务配置 → 企业微信授权 / 授权设置 / 授权完成
 roles: [一级组织管理员]
 permissions: [业务配置]
 source_ref:

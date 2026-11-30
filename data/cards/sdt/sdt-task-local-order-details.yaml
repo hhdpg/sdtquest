@@ -1,0 +1,52 @@
+card_id: sdt-task-local-order-details
+type: task
+title: 同城订单明细在哪看？同城急送的订单怎么查？
+one_liner: 运营管理 → 同城订单明细，按商户/大区/业务区/同城店铺ID/运单号查同城急送的订单明细。
+body: |
+  【它是什么】
+  本系统里的**同城急送订单**明细报表。
+  查哪些商户在用同城、下了多少单、单子长什么样，在这里看。
+
+  【入口】
+  运营管理 → 同城订单明细
+
+  【能按什么查】
+  · 商户名称
+  · 大区 / 业务区（看你被分配的业务范围）
+  · 售前工号、一级组织ID、下单组织编码/名称
+  · 同城店铺ID
+  · 运单号
+  · 下单时间
+
+  【数据范围受业务区限制】
+  大区/业务区是跟着你的账号走的：
+  · 只被分配了一个区，那两项会锁死不能改
+  · 想看全部，需要有跨区权限
+
+  【怎么用】
+  · 查某商户同城用量：商户名称 + 时间范围
+  · 追单笔：用运单号或同城店铺ID 精确定位
+  · 汇总分析：导出
+
+  【和「同城急送配置」的区别】
+  · **同城急送配置**：开通服务、配店铺ID（在业务配置里）
+  · **同城订单明细**：查同城订单数据（在运营管理里）
+  一个是开通配置，一个是运营报表，别走错。
+
+  【查不到数据时先确认】
+  1. 业务区是否覆盖该商户
+  2. 时间范围是否包含这笔单
+  3. 运单号/店铺ID 是否填对（精确匹配）
+anchors: [同城订单明细, 同城订单查询, 同城急送报表, 大区业务区, 同城店铺ID查询, 同城用量, 同城订单导出]
+module: 顺店通
+entry_path: 运营管理 → 同城订单明细
+roles: [运营人员, 销售, 客服主管]
+permissions: []
+source_ref:
+  - eps-store-core-fenew/src/pages/business/localOrderDetails/index.vue#L1 查询条件
+  - eps-store-core-fenew/src/pages/business/localOrderDetails/index.vue#L8 业务区限制
+  - eps-store-core-fenew/src/pages/service/cityService/index.vue#L1 同城急送配置对比
+owner: "01415465"
+verified_at: 2026-11-27
+expires_at: 2027-05-27
+related: [sdt-rule-tc-store-config, sdt-task-tc-order, sdt-task-merchant-manage]

@@ -1,0 +1,52 @@
+card_id: sdt-task-third-logistics
+type: task
+title: 三方物流配置怎么配？支持哪些快递公司？
+one_liner: 业务配置 → 三方物流配置，按「组织 + 物流公司」填该公司的客户号、密钥、网点等对接信息。
+body: |
+  【它是干什么的】
+  顺店通除了顺丰，还能对接其他快递公司。要发某家快递，
+  得先在这个页面把该公司的**对接参数**配好，
+  否则下单时该物流公司不可选或调用失败。
+
+  【入口】
+  业务配置 → 三方物流配置
+
+  【怎么配】
+  点「新增配置关系」：
+  1. 选「物流公司」（不含顺丰，顺丰走自己的通道）
+  2. 选「组织名称」
+  3. 按该公司的要求填参数：客户信息、接口信息、
+     电子面单信息、网点信息等
+  4. 保存
+
+  【支持的物流公司】
+  EMS、京东快递、京东、圆通、申通、韵达、百世、
+  跨越、德邦、中通（共 10 家，以页面实际可选为准）。
+
+  【不同公司填的不一样】
+  每家需要的字段不同，例如：
+  · 圆通：客户编码 + 密钥
+  · 申通：客户名称 + 客户密码 + 归属网点
+  · 京东：客户编码 + refresh_token + access_token + 事业部
+  京东类接口要求 refresh_token 必须通过授权获取，
+  不能随便填。
+
+  【唯一性】
+  一个组织对同一家物流公司只有一套配置，
+  重复配置会冲突。
+
+  【中通特别注意】
+  中通除填参数外，还需额外调用绑定接口才能生效。
+anchors: [三方物流配置, 第三方物流, 外发快递, 非顺丰快递, 京东快递配置, 中通配置, 圆通配置, 物流公司对接, refresh_token]
+module: 顺店通
+entry_path: 业务配置 → 三方物流配置
+roles: [一级组织管理员, 实施, 客户技术对接人]
+permissions: []
+source_ref:
+  - eps-store-core-fenew/src/pages/service/thirdLogistics/index.vue#L1 列表与新增
+  - eps-store-core-fenew/src/pages/service/thirdLogistics/modals/logisticsConfig.js#L1 各公司字段
+  - eps-store-core-united-store-be/knowledge/business/third-party.md#L29 三方物流配置规则
+owner: "01415465"
+verified_at: 2026-11-27
+expires_at: 2027-05-27
+related: [sdt-glossary-electronic-face-mapping, sdt-task-business-type-config, order-glossary-order-fields]

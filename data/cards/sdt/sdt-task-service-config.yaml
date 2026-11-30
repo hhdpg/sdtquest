@@ -1,0 +1,47 @@
+card_id: sdt-task-service-config
+type: task
+title: 服务配置是干什么的？月结卡的服务费怎么配？
+one_liner: 运营管理 → 服务配置，给商户绑定月结卡和服务费（含费用代码/名称/金额），可启用或禁用。
+body: |
+  【它是什么】
+  给商户配置**服务费**的地方：把某张月结卡关联到某项服务费上。
+  运营侧按商务约定给客户配置收多少服务费。
+
+  【入口】
+  运营管理 → 服务配置
+
+  【列表能看什么】
+  组织ID、商户名称、商户编码、所属行业、负责人、
+  月结卡号、服务金额、服务代码、服务费名称、状态。
+
+  【新增配置】
+  点「新增配置」，填：
+  · 商户名称（远程搜索选择）
+  · 月结卡号：多张卡用逗号/空格/回车隔开，**单次最多 1000 个**
+  · 服务金额（支持小数点后 2 位）
+  · 服务代码：向顺丰申请到的费用代码
+  · 付款方式
+  · 服务费名称：向顺丰申请到的费用名称
+
+  【维护】
+  · 编辑：改配置内容
+  · 启用 / 禁用：控制这条配置是否生效
+  · 月结卡号多条时列表显示「首张...」，点开看全部
+
+  【注意】
+  · 服务代码和服务费名称是**先向顺丰申请**下来的，不是随便填，
+    没有申请到对应费用就不能配
+  · 禁用后该商户这条服务费不再生效
+anchors: [服务配置, 服务费配置, 服务金额, 服务代码, PSDS费用代码, 月结卡绑定服务, 服务费名称]
+module: 顺店通
+entry_path: 运营管理 → 服务配置
+roles: [运营人员, 财务]
+permissions: []
+source_ref:
+  - eps-store-core-fenew/src/pages/business/serviceConfig/index.vue#L50 列表字段
+  - eps-store-core-fenew/src/pages/business/serviceConfig/modals/form.vue#L4 表单字段
+  - eps-store-core-fenew/src/pages/business/serviceConfig/modals/form.vue#L20 PSDS费用代码
+owner: "01415465"
+verified_at: 2026-11-27
+expires_at: 2027-05-27
+related: [sdt-task-merchant-manage, sdt-task-monthly-card-rules, sdt-rule-freight-budget]

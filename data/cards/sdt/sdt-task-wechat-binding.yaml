@@ -1,0 +1,46 @@
+card_id: sdt-task-wechat-binding
+type: task
+title: 微信授权管理是干什么的？微信绑定失效了怎么办？
+one_liner: 业务配置 → 微信授权管理，查员工微信绑定状态；「已失效」的可删除，让其重新绑定。
+body: |
+  【它是什么】
+  员工用微信下单/登录时，账号会和微信绑定。
+  这个页面用来**查员工微信绑定情况**，处理绑定异常。
+
+  【入口】
+  业务配置 → 微信授权管理
+
+  【查询条件】
+  · 员工账号（精确匹配）
+  · 微信昵称（模糊搜索）
+  · 状态：全部 / 生效中 / 已失效
+
+  【列表能看什么】
+  头像、昵称、员工账号、绑定时间、最后登录时间、
+  状态、失败原因、绑定码来源账号。
+
+  【什么时候用】
+  · 员工说微信登录不上、扫码后没反应：先查他绑定状态
+  · 状态是「已失效」：看「失败原因」判断是解绑、过期还是其他
+  · 员工换微信号：把旧绑定删掉，让他用新微信重新绑
+
+  【操作】
+  查询、重置；对失效记录可以「删除」，
+  删除后员工下次登录会重新走绑定流程。
+
+  【和「企业微信授权」的区别】
+  · 「企业微信授权」是配整个企业在企微里能用顺店通
+  · 「微信授权管理」是管**员工个人**的微信绑定记录
+  两者不是一回事，别混。
+anchors: [微信授权管理, 微信绑定, 绑定失效, 微信登录, 绑定码, 重新绑定, 微信昵称, 解绑]
+module: 顺店通
+entry_path: 业务配置 → 微信授权管理
+roles: [一级组织管理员, 客服]
+permissions: []
+source_ref:
+  - eps-store-core-fenew/src/pages/service/weChatAuthorization/index.vue#L1 查询与列表字段
+  - eps-store-core-united-store-be/knowledge/business/user.md#L5 微信OpenID绑定
+owner: "01415465"
+verified_at: 2026-11-27
+expires_at: 2027-05-27
+related: [sdt-task-wecom-auth, sdt-task-wecom-permission, sdt-trouble-reset-password]

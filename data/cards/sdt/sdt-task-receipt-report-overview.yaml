@@ -1,0 +1,47 @@
+card_id: sdt-task-receipt-report-overview
+type: task
+title: 收单报表首页怎么看？要货总览、预警、时效统计分别是什么意思？
+one_liner: 收单报表 → 收单管理，一屏看要货总览、预警、时效；异常单=超时关闭+要货失败+已取消，完成率=已完成÷总数。
+body: |
+  【它是什么】
+  收单报表的**总览首页**，把门店要货的关键指标集中在一屏。
+  数据每 1 分钟更新，近 7 天 / 近 30 天都**含今天**。
+
+  【入口】收单报表 → 收单管理
+
+  【要货总览】
+  · 总要货单数：统计时间内创建成功的要货单票数
+  · 待分配 / 待接单 / 待发货 / 待收货 / 已完成：按当前状态计数
+  · **异常单合计 = 超时关闭 + 要货失败 + 已取消**
+  · **要货完成率 = 已完成 ÷ 总要货数**
+  点数字可直接跳到要货单列表看明细。
+
+  【预警信息】
+  即将超时关闭 / 超时关闭 / 要货失败 / 已取消，各自带占比。
+  「即将超时关闭」要求组织**同时开启**超时通知和超时关闭两项配置；
+  只开其中一项，这项不统计，页面显示为 **0**（占位为空）。
+
+  【时效统计】
+  · 平均接单时效 = 接单时间 − 分配成功到门店的时间
+  · 平均发货时效 = 发货时间 − 接单时间
+  两者都给出最大值、最小值。
+
+  【同屏还有】
+  拒单原因占比、转化概览、店铺排行、商品排行，
+  各自都有独立报表页，点进去可下钻。
+
+  【说明】只能看到自己所属组织管理范围内的数据。
+anchors: [收单报表, 收单报表首页, 要货总览, 异常单合计, 要货完成率, 预警信息, 即将超时关闭, 时效统计, 平均接单时效, 平均发货时效]
+module: 顺店通-供应链
+entry_path: 收单报表 → 收单管理
+roles: [店长, 运营, 供应链实施]
+permissions: [收单中心]
+source_ref:
+  - eps-store-core-fenew/src/pages/receiptOrderReport/home.vue#L34 首页组件组成
+  - eps-store-core-fenew/src/pages/receiptOrderReport/components/tooltop.vue#L5 各项指标口径
+  - eps-store-core-united-store-be/ShopRequestOrderServiceImpl.java#L1458 要货总览计数
+  - eps-store-core-united-store-be/ShopRequestOrderServiceImpl.java#L1491 预警统计
+owner: "01415465"
+verified_at: 2026-11-27
+expires_at: 2027-05-27
+related: [sdt-task-receipt-report-conversion, sdt-task-receipt-report-rank, sdt-flow-requisition]

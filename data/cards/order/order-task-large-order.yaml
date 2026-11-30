@@ -1,0 +1,51 @@
+card_id: order-task-large-order
+type: task
+title: 大批量下单怎么操作？上万单的 Excel 怎么导进来下单？
+one_liner: 订单管理 → 批量下单，按「批次号+序号」唯一导入大量订单再批量下单，重复记录只处理一条。
+body: |
+  【它解决什么问题】
+  常规批量新增适合几十上百单。
+  当量特别大（成千上万单）时，用这个「批量下单」专用页，走导入批次机制。
+
+  【入口】
+  订单管理 → 批量下单
+
+  【和「批量新增」的区别】
+  · **批量新增**：导入后进暂存列表，逐单看得见、能改，适合中量
+  · **批量下单**：按批次号整批处理，适合**大批量**，
+    列表按「导入批次号 + 序号」管理
+
+  【一条关键规则：批次号 + 序号 唯一】
+  这两个字段共同保证记录唯一性：
+  **两个字段都相同的记录只会处理一条**。
+  所以同一批里不要重复用同一个序号，否则后面的会被当成重复丢掉。
+
+  【操作流程】
+  1. 「模板说明」看导入要求（红色标题为必填）
+  2. 「导入下单」上传 Excel（用大批量导入模板）
+  3. 列表按批次查处理结果
+  4. 失败的可「批量删除」后重导
+
+  【记录状态 4 种】
+  待下单 / 下单成功 / 下单失败 / 参数校验失败。
+
+  【怎么查】
+  批次号、序号（均精准匹配）、记录状态、创建时间（默认近 1 天）。
+
+  【常见问题】
+  · 导入后部分单没处理：很可能是批次号+序号重复被去重，
+    检查同批次里序号有没有重复
+  · 参数校验失败：看「提示」列，通常是必填项/格式问题
+anchors: [大批量下单, 批量下单, 导入批次号, 模板说明, 参数校验失败, 上万单导入, 批次免重]
+module: 订单
+entry_path: 订单管理 → 批量下单
+roles: [运营人员, 实施人员, 店长]
+permissions: []
+source_ref:
+  - eps-store-core-fenew/src/pages/sdtOrder/largeOrder/index.vue#L39 导入下单
+  - eps-store-core-fenew/src/pages/sdtOrder/largeOrder/modals/Introduction.vue#L5 批次号序号唯一
+  - eps-store-core-fenew/src/pages/sdtOrder/largeOrder/index.vue#L12 记录状态
+owner: "01415465"
+verified_at: 2026-11-27
+expires_at: 2027-05-27
+related: [order-task-batch-new, order-task-batch-import, sdt-trouble-import-excel-error]

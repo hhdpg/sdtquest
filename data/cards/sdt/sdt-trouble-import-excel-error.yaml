@@ -26,7 +26,7 @@ body: |
   不要用自己建的表格，能避免大部分格式错误。
 anchors: [导入excle出错, 导入Excel出错, 批量导入用户失败, 导入账号报错, 员工账号重复, 角色ID文本格式, 单元格空格]
 module: 顺店通
-entry_path: 系统管理 → 用户管理 → 批量导入账号
+entry_path: 基础设置 → 用户管理
 roles: [一级组织管理员, 商户管理员]
 permissions: []
 source_ref: ["顺店通-面客资料库/顺店通常见问题集-客服.docx#Q：导入用户报错导入excle出错"]

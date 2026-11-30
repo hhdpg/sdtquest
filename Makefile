@@ -1,6 +1,6 @@
 # Makefile for dingtalk-qa-bot
 
-.PHONY: install run dev test lint format build-knowledge build-index parse-code clean push
+.PHONY: install run dev test lint format build-knowledge build-index parse-code clean push facts coverage
 
 # 安装依赖
 install:
@@ -45,6 +45,15 @@ build-index:
 # 解析代码
 parse-code:
 	uv run scripts/parse_code.py --project-root $(PROJECT_ROOT)
+
+# 抽取前后端代码事实（菜单路径/页面/按钮/权限点/接口/报错文案）
+# 仓库位置可用环境变量覆盖：SDT_FE_ROOT / SDT_BE_ROOT
+facts:
+	uv run scripts/extract_code_facts.py
+
+# 路由 × 卡片覆盖率盘点（补卡优先级依据）
+coverage:
+	uv run scripts/route_coverage.py
 
 # 清理临时文件
 clean:

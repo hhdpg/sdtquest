@@ -1,0 +1,47 @@
+card_id: perf-task-split-config
+type: task
+title: 分单配置是干什么的？订单怎么自动分配到哪个仓库发货？
+one_liner: 履约中心 → 分单配置，两条规则按优先级决定发货仓库：先看商品默认仓，再看收货地址规则。
+body: |
+  【它解决什么问题】
+  客户下的订单，系统自动决定从哪个仓库/门店发货，
+  不用人工一单指定。这里配的就是分单规则。
+
+  【入口】
+  履约中心 → 分单配置
+
+  【两条规则，有先后】
+  **优先级 NO.1：按商品默认发货仓库**
+  · 在商品资料里给商品设了默认发货仓库，
+    订单里这个商品就自动分配到该仓库
+  · 每个商品各自指定，最精确
+
+  **优先级 NO.2：按订单收货地址**
+  · 按收货城市匹配对应的发货仓库/门店
+  · **收货城市没配规则时，分配到默认仓库**
+
+  【一次订单怎么走】
+  先按商品默认仓匹配，匹配不到再看收货地址规则，
+  收货地址也没命中就落到默认仓库。
+
+  【怎么配】
+  · 两个规则各有开关，可以单独开或关
+  · 收货地址规则点「新增规则」，选收货地址，指定发到哪个仓库/门店
+  · 已有规则可编辑、删除
+
+  【注意】
+  · 规则开关的改动会直接影响后续新单的分单结果，
+    改完建议下一个测试单确认落到了对的仓
+  · 两条规则都用不到时，订单会落到默认仓库
+anchors: [分单配置, 自动分单, 发货仓库匹配, 商品默认仓库, 收货地址匹配仓库, 默认仓库, 智能分单]
+module: 履约中心
+entry_path: 履约中心 → 分单配置 / 分单配置详情
+roles: [实施人员, 仓库管理员]
+permissions: []
+source_ref:
+  - eps-store-core-fenew/src/pages/performance/singleSet/index.vue#L12 商品默认仓规则
+  - eps-store-core-fenew/src/pages/performance/singleSet/index.vue#L24 收货地址规则
+owner: "01415465"
+verified_at: 2026-11-27
+expires_at: 2027-05-27
+related: [perf-task-system-mode, perf-flow-order-fulfill, sdt-task-logistics-pricing]

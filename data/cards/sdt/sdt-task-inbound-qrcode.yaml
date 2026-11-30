@@ -1,0 +1,48 @@
+card_id: sdt-task-inbound-qrcode
+type: task
+title: 二维码设置是干什么的？怎么让供应商扫码寄件给我们？
+one_liner: 业务配置 → 二维码设置新建码，外部供应商/消费者扫码按指定下单选项寄件到贵司网点。
+body: |
+  【它解决什么问题】
+  让**外部人员**（供应商、消费者等）向贵司寄件。
+  扫码后按你配好的下单选项下单，物品寄到贵司指定网点，
+  运单揽收后贵司对应网点能看到这笔运单。
+
+  【和场景码的区别】
+  · **二维码设置**：给**外部人**扫，让外部人寄给你们
+  · **场景码管理**：给门店/顾客扫，做正向寄件或逆向回寄
+  两者面向的对象不一样，别混。
+
+  【入口】
+  业务配置 → 二维码设置
+
+  【新建时填什么】
+  · 二维码标题（最多 16 字，如「品牌退货·微信扫码下单」）
+  · 使用说明（最多 200 字，写下单人注意事项）
+  · 有效时长：长期有效 / 指定时间内有效
+    （到期后扫码无法进入下单页）
+  · 上传 LOGO（1 张，PNG/JPG，不超过 1M）
+  · 选择「下单选项」：外部人的下单页按这个选项加载；
+    没有合适的可点「创建新的下单选项」
+
+  【列表能做什么】
+  看二维码图片、主要信息（ID、标题、有效期、更新人）、
+  创建信息、使用统计（累计扫描次数）；
+  操作有：使用趋势、下载（下载二维码图）、编辑、删除。
+
+  【注意】
+  二维码加载哪个下单页取决于绑定的「下单选项」，
+  下单选项里配的字段和规则会直接影响外部人看到的表单。
+anchors: [二维码设置, 外部寄件二维码, 供应商扫码寄件, 扫码下单码, 二维码标题, 扫码寄件, 外部人员下单]
+module: 顺店通
+entry_path: 业务配置 → 二维码设置
+roles: [一级组织管理员, 实施]
+permissions: []
+source_ref:
+  - eps-store-core-fenew/src/pages/service/code/index.vue#L83 页面说明
+  - eps-store-core-fenew/src/pages/service/code/edit.vue#L1 新建字段
+  - eps-store-core-fenew/src/pages/service/code/index.vue#L60 操作列
+owner: "01415465"
+verified_at: 2026-11-27
+expires_at: 2027-05-27
+related: [sdt-task-scenario-code, order-task-config-options, sdt-task-mini-program-order]

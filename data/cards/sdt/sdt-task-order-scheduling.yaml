@@ -1,0 +1,47 @@
+card_id: sdt-task-order-scheduling
+type: task
+title: 订单调度方案是干什么的？怎么配？
+one_liner: 业务配置 → 订单调度方案，按条件自动决定下单走哪家物流和产品；和下单配置冲突时以方案为准。
+body: |
+  【它解决什么问题】
+  下单时自动挑物流公司和产品，而不是让下单人去选。
+  可以根据不同条件设不同方案，下单时按方案自动匹配。
+
+  【一个关键规则】
+  当下单时的配置与订单调度方案**冲突时，按调度方案下单**。
+  也就是说，调度方案优先级更高。
+
+  【入口】
+  业务配置 → 订单调度方案
+  只有一级管理员账号能查看和编辑，其他账号没有权限。
+
+  【怎么配】
+  1. 点「添加调度方案」
+  2. 填方案名称，设置适用条件
+  3. 选择「使用范围」（覆盖哪些组织）
+  4. 保存
+
+  【列表能看什么】
+  方案名称、使用范围（显示「某组织等 N 个组织」）、
+  更新人及时间；操作列有「设置」和「删除」。
+
+  【什么时候用】
+  · 不同线路/省份该走不同物流或产品
+  · 想让系统自动选，减少下单人手填
+  · 统一规范某类客户的下单方式
+
+  【注意】
+  改完方案建议下一个测试单确认实际匹配结果，
+  因为方案优先级高于下单页的选择。
+anchors: [订单调度, 调度方案, 订单调度方案, 自动匹配物流, 自动匹配产品, 调度优先级, 使用范围]
+module: 顺店通
+entry_path: 业务配置 → 订单调度方案 / 调度新增 / 调度编辑
+roles: [一级组织管理员, 实施]
+permissions: []
+source_ref:
+  - eps-store-core-fenew/src/pages/service/scheduling/index.vue#L1 页面说明
+  - eps-store-core-united-store-be/knowledge/business/order.md#L9 订单创建流程
+owner: "01415465"
+verified_at: 2026-11-27
+expires_at: 2027-05-27
+related: [sdt-task-approval-settings, sdt-task-distribution-channel, sdt-task-third-logistics]

@@ -1,0 +1,48 @@
+card_id: sdt-task-menu-manage
+type: task
+title: 菜单管理是干什么的？新增、编辑菜单要注意什么？
+one_liner: 基础设置 → 菜单管理，左侧菜单树选中后增删改菜单项，可配类型、菜单/接口URL、权限图标和排序。
+body: |
+  【它是什么】
+  维护系统左侧**功能菜单树**的配置页，只有管理员用。
+  一般不动，除非要做定制菜单或调整权限项。
+
+  【入口】基础设置 → 菜单管理
+
+  【怎么用】
+  1. 左侧菜单树点一个节点，右侧显示它的详情
+  2. 点【新增菜单】增加子级菜单
+  3. 选中后点【编辑】改、点【删除】删
+  4. 部分版本在详情里还能【拷贝】现有菜单
+
+  【能配哪些字段】
+  类型（菜单 / 按钮）、菜单名称、菜单 URL（前端路由）、
+  接口 URL 与 HTTP 方法（后端权限点）、上级菜单、
+  图标、排序值（越小越靠前）、菜单状态（启用/未启用）、
+  功能描述。
+
+  【删除要注意】
+  删除有子菜单的节点时，会二次确认
+  「此菜单含有子集，继续删除会连同子菜单一起删除」，
+  删父节点会连带删掉整棵子树。
+
+  【和「角色管理」的关系】
+  · **菜单管理**：定义系统有哪些**菜单/按钮**（功能项本身）
+  · **角色管理**：给角色**勾选**这些功能项
+  先有菜单项，角色里才勾得到。改了菜单名，角色权限也随之变。
+
+  【说明】菜单属于系统级配置，改错会导致页面入口消失，
+  非实施/管理员不要随意改动。
+anchors: [菜单管理, 菜单树, 新增菜单, 菜单URL, 接口URL, 菜单类型, 菜单排序, 删除菜单]
+module: 顺店通
+entry_path: 基础设置 → 菜单管理
+roles: [一级组织管理员, 实施]
+permissions: [基础设置]
+source_ref:
+  - eps-store-core-fenew/src/pages/sdtBase/menu/index.vue#L12 新增/编辑/删除/拷贝
+  - eps-store-core-fenew/src/pages/sdtBase/menu/index.vue#L104 含子菜单二次确认
+  - eps-store-core-fenew/src/pages/sdtBase/menu/menuForm.vue#L1 菜单字段
+owner: "01415465"
+verified_at: 2026-11-30
+expires_at: 2027-05-30
+related: [sdt-rule-role-permission, sdt-task-add-account]

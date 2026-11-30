@@ -1,0 +1,54 @@
+card_id: sdt-task-store-stock
+type: task
+title: 门店库存在哪查？能导入库存吗？
+one_liner: 收单中心 → 门店库存，按 SKU/仓库/更新时间查外部库存、占用、可用、在途，也支持 Excel 导入库存。
+body: |
+  【它是什么】
+  门店/仓库维度看**商品库存**的页面，是收单业务侧的库存视图。
+
+  【入口】
+  收单中心 → 门店库存
+
+  【能按什么查】
+  SKU编码（精确）、仓库（按组织标签选）、更新时间、
+  是否为新品。
+
+  【列表能看什么】
+  仓库组织内部编码、仓库外部编码、组织名称、
+  SKU编码、商品名称、规格、
+  **外部库存 / 占用库存 / 可用库存 / 在途库存**、是否为新品、更新时间。
+
+  【四种库存口径】
+  · **外部库存**：外部系统（WMS）里的总量
+  · **占用库存**：已被订单占住还没发的
+  · **可用库存**：还能拿来要货/下单的
+  · **在途库存**：已发未到的
+
+  看能不能要货，关键看**可用库存**，不是看外部库存总量。
+
+  【导入库存】
+  点「导入」，用模板把库存数据批量灌进来。
+  适合还没接 WMS、或要手工修正某批商品库存的场景。
+
+  【和「库存中心 → 库存查询」的区别】
+  · **门店库存**（这里）：收单业务侧视图，多了「导入」，
+    可按「是否为新品」筛
+  · **库存查询**（库存中心）：面向 WMS 同步的全局库存，能手动刷新查 WMS
+  两个页面数据源不同，数字对不上时先确认看的是哪个页。
+
+  【注意】
+  导入是**覆盖式**更新，导之前先确认模板里只含要改的商品，
+  别把整批库存导没了。
+anchors: [门店库存, 收单中心库存, 外部库存, 占用库存, 可用库存, 在途库存, 库存导入, 是否为新品]
+module: 顺店通-供应链
+entry_path: 收单中心 → 门店库存
+roles: [店长, 仓管, 供应链实施]
+permissions: [收单中心]
+source_ref:
+  - eps-store-core-fenew/src/pages/receiptOrder/stock/index.vue#L4 查询条件
+  - eps-store-core-fenew/src/pages/receiptOrder/stock/index.vue#L62 四种库存口径
+  - eps-store-core-fenew/src/pages/receiptOrder/stock/index.vue#L41 导入按钮
+owner: "01415465"
+verified_at: 2026-11-27
+expires_at: 2027-05-27
+related: [sdt-task-inventory-query, sdt-task-wms-sync-goods, sdt-flow-quick-receipt]

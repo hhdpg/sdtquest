@@ -1,0 +1,50 @@
+card_id: order-task-batch-new
+type: task
+title: 批量新增订单怎么用？导进来的订单怎么批量下单？
+one_liner: 订单管理 → 批量新增，Excel 导入订单先暂存，核对后选「仅下单」或「下单并打印」。
+body: |
+  【它解决什么问题】
+  一次要下几十上百单时，用 Excel 批量导入再统一提交，
+  比一单一单点快得多。
+
+  【入口】
+  订单管理 → 批量新增
+
+  【完整流程】
+  1. **订单批量导入**：上传 Excel（用标准模板），
+     导入的订单先进暂存列表，**不会立刻下单**
+  2. **核对与修改**：列表分「全部 / 未下单 / 无法下单」三个页签；
+     「提示」列会写明为什么某单不能下单
+  3. **批量修改**：勾选后统一改字段
+  4. **批量下单**：选「仅下单」或「下单并打印」
+
+  【两个下单按钮的区别】
+  · **仅下单**：只把单发出去，不打印
+  · **下单并打印**：下单同时自动打印面单，
+    **耗时较长，打印完前不要关闭或刷新页面**，
+    否则会中断且无法续打
+
+  【导入失败怎么办】
+  点「导出失败的数据」下载失败明细，按原因改完重新导入。
+  常见原因：地址不完整、成本类型缺失、业务类型不匹配。
+
+  【其他操作】
+  清空所有过滤条件、删除订单、导出、重置筛选。
+  右上「查看任务」可以看批量下单任务进度。
+
+  【和「批量下单」页的区别】
+  · **批量新增**：先导入再逐单核对，适合新录一批单
+  · **批量下单**：针对已存在的待下单记录批量提交
+anchors: [批量新增, 订单批量导入, 批量下单, 仅下单, 下单并打印, 导入失败数据, 无法下单, 批量修改]
+module: 订单
+entry_path: 订单管理 → 批量新增
+roles: [店长, 店员, 运营人员]
+permissions: []
+source_ref:
+  - eps-store-core-fenew/src/pages/sdtOrder/newOrder.vue#L20 三个页签
+  - eps-store-core-fenew/src/pages/sdtOrder/newOrder.vue#L231 仅下单与下单并打印
+  - eps-store-core-fenew/src/pages/sdtOrder/newOrder.vue#L54 提示列说明
+owner: "01415465"
+verified_at: 2026-11-27
+expires_at: 2027-05-27
+related: [order-task-batch-import, sdt-trouble-import-excel-error, order-task-create]

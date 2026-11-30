@@ -1,0 +1,49 @@
+card_id: sdt-task-merchant-manage
+type: task
+title: 商户管理页能做什么？商户的负责人和密码怎么改？
+one_liner: 运营管理 → 商户管理，可查/导出商户、批量导入、标记订阅版本、变更负责人、重置客户账号密码。
+body: |
+  【它是干什么的】
+  运营侧统一管理顺店通客户（商户）的页面，
+  查客户、维护资料、改负责人、重置客户登录密码都在这里。
+
+  【入口】
+  运营管理 → 商户管理
+
+  【列表上的操作】
+  · 查询、重置、导出
+  · 批量导入：Excel 批量建档
+  · 批量标记版本：给选中的商户标订阅版本
+    （免费版 / 标准版 / 高级版 / 旗舰版）
+  · 新增商户：进建档表单
+
+  【每条商户能做什么】
+  · 编辑 / 查看：进同一个商户表单，改基础资料
+  · 变更负责人：把这个商户的负责人换成另一个人，
+    不是换人而是留痕的，历史记录可查
+  · 重置密码：给指定客户账号重置登录密码
+  · 业务区确认：首次登录运营系统会让选「大区 / 业务区」
+
+  【商户表单填什么】
+  商户名称、商户类型、组织编码、成本中心编码、所属行业、
+  是否连锁门店客群、业务潜力值、网点数量、用户数量、
+  联系人、联系方式、联系地址。
+
+  【注意】
+  · 组织编码在编辑时不可改（新增时必填）
+  · 业务区会限制你能看到哪些商户的数据，
+    看不到某商户时先确认自己的业务区范围
+anchors: [商户管理, 运营管理商户, 变更负责人, 重置密码, 批量标记版本, 新增商户, 商户导入, 业务区, 大区, 商户类型]
+module: 顺店通
+entry_path: 运营管理 → 商户管理 / 新增商户 / 编辑商户 / 查看商户
+roles: [运营人员, 销售, 系统管理员]
+permissions: []
+source_ref:
+  - eps-store-core-fenew/src/pages/business/businessManage/index.vue#L1 列表按钮
+  - eps-store-core-fenew/src/pages/business/businessManage/modals/handover.vue#L2 变更负责人
+  - eps-store-core-fenew/src/pages/business/businessManage/modals/updatePwd.vue#L2 重置密码
+  - eps-store-core-fenew/src/pages/business/businessManage/components/businessForm.vue#L11 商户表单字段
+owner: "01415465"
+verified_at: 2026-11-27
+expires_at: 2027-05-27
+related: [sdt-task-open-merchant, sdt-rule-merchant-source-unique, sdt-glossary-pricing-edition]

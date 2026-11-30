@@ -1,0 +1,51 @@
+card_id: sdt-task-merchant-monitor
+type: task
+title: 商户运营监控是什么？怎么判断客户到底用没用起来？
+one_liner: 运营管理 → 商户运营监控，看商户首月登录天数、活跃天数和业务单量，判断客户用得怎么样。
+body: |
+  【它解决什么问题】
+  客户开通了不等于用起来了。
+  这个页面用**登录天数、活跃天数、业务单量**判断客户是否真正在用。
+
+  【入口】
+  运营管理 → 商户运营监控
+
+  【先选数据维度（两种模式）】
+  · **合计**：把商户整体算一条
+  · **区分月结散单**：按月结卡号拆开看（会多一个月结卡号筛选）
+  两种模式走不同口径，对不上数时先确认选的是哪种。
+
+  【能按什么查】
+  商户编码、商户名称、创建日期（默认近 31 天）、
+  数据维度、月结卡号（区分模式）、客户主档ID、推荐人工号。
+
+  【列表关键指标】
+  · 系统租户 / 租户名称 / 创建日期
+  · 客户月结（区分模式）
+  · 客户主档ID
+  · **首月登录天数**：开通首月登录过几天
+  · **首月活跃天数**：真正有操作的天数
+  · **首月业务单量**：首月下了多少单（合计模式看总量）
+  · 推荐人工号 / 姓名（看是哪个销售推荐的）
+
+  【怎么用】
+  · 找「开通了但没用」的客户：登录天数高、业务单量低 → 需要辅导
+  · 找「压根没登录」的客户：登录天数为 0 → 需要激活
+  · 评估销售：看推荐人的客户首月单量
+
+  【和「售卖情况」的区别】
+  · 售卖情况：看**买了什么**（购买记录）
+  · 商户运营监控：看**用得怎么样**（使用活跃度）
+anchors: [商户运营监控, 客户活跃度, 首月登录天数, 首月活跃天数, 首月业务单量, 客户用没用起来, 月结散单, 数据维度]
+module: 顺店通
+entry_path: 运营管理 → 商户运营监控
+roles: [运营人员, 销售管理]
+permissions: []
+source_ref:
+  - eps-store-core-fenew/src/pages/business/merchantMonitor/index.vue#L1 查询条件
+  - eps-store-core-fenew/src/pages/business/merchantMonitor/index.vue#L56 列表指标
+  - eps-store-core-fenew/src/pages/business/merchantMonitor/index.vue#L103 数据维度
+owner: "01415465"
+verified_at: 2026-11-27
+expires_at: 2027-05-27
+related: [sdt-task-sell-info, sdt-task-merchant-manage, sdt-task-subscription-order]

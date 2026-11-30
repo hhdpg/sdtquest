@@ -1,0 +1,50 @@
+card_id: sdt-task-anta-monthly-added-service
+type: task
+title: 安踏接口下单的月结配置在哪里配？
+one_liner: 在「业务配置 → 安踏配置」页点「月结增值服务配置」，按月结卡号逐张打开要启用的增值服务。
+body: |
+  【先分清两件事】
+  安踏走接口下单，月结相关的配置分两块：
+  1. **月结卡号本身能不能用** —— 走通用月结验证
+     （业务配置 → 月结账号设置 → 月结账号管理 → 验证月结账号）
+  2. **某张月结卡要享受哪些增值服务** —— 才是这里说的「月结增值服务配置」
+
+  第 2 件事就在安踏专属的配置页里做。
+
+  【配置入口】
+  业务配置 → 安踏配置
+  → 页面右上方「月结增值服务配置」按钮打开弹窗
+  → 弹窗里按月结卡号一行一条，逐张维护。
+
+  【每张卡能配什么】
+  都是开关（Y/N）：
+  · 定时派送
+  · 拍照回传
+  · 重量体积件数回传
+  · 签收图片兜底回传
+  · 是否查询打印记录
+  · 启用子母件拆解
+
+  【新增/删除怎么操作】
+  · 直接加一行、填月结卡号、打开需要的开关，点保存即可新增
+  · 删除某行再保存，等于删掉这张卡的配置
+  · 月结卡号**不能为空、不能重复**，否则保存会报错
+
+  【适用组织】
+  配置按一级组织维度保存，同一实例下各客户分别维护自己的卡。
+
+  【说明】具体哪张卡要开哪几个开关，取决于和安踏、顺丰的商务约定，
+  以实际配置和合同为准，我不能替你判断该开哪些。
+anchors: [安踏月结, 月结增值服务, 安踏配置, 月结卡号, 定时派送, 子母件拆解, 重量体积回传, 签收图片兜底, antaConfig]
+module: 顺店通
+entry_path: 业务配置 → 安踏配置
+roles: [一级组织管理员, 实施]
+permissions: []
+source_ref:
+  - eps-store-core-fenew/src/pages/service/anta/antaConfig/modals/valueAddedServiceConfig.vue#L1 月结增值服务配置弹窗
+  - eps-store-core-united-store-be/united-store-manager/src/main/java/com/sf/united/store/manager/controller/AntaMonthlyValueAddedConfigController.java#L40 edit
+  - eps-store-core-united-store-be/united-store-manager/src/main/java/com/sf/united/store/manager/service/impl/AntaMonthlyValueAddedConfigServiceImpl.java#L77 卡号非空不重复校验
+owner: "01415465"
+verified_at: 2026-11-26
+expires_at: 2027-05-26
+related: [sdt-task-verify-monthly-account, sdt-glossary-monitoring-monthly-card, sdt-glossary-monthly-billing-modes]

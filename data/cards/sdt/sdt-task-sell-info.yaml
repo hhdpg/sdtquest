@@ -1,0 +1,45 @@
+card_id: sdt-task-sell-info
+type: task
+title: 售卖情况在哪看？怎么查某个客户买了什么？
+one_liner: 运营管理 → 售卖情况，按订单号/购买者/商户/商品/下单时间查客户的购买记录，可导出。
+body: |
+  【它是什么】
+  运营侧查看**客户购买记录**的报表页。
+  想知道某个客户/商户买了多少、买了什么，在这里查。
+
+  【入口】
+  运营管理 → 售卖情况
+
+  【能按什么查】
+  · 订单号（精准匹配，最多 500 条，英文逗号隔开）
+  · 购买者（精准匹配，最多 500 条）
+  · 商户名称（模糊匹配）
+  · 客户名称（模糊匹配）
+  · 商品规格（模糊匹配）
+  · 下单时间（默认近 30 天）
+
+  【列表能看什么】
+  订单ID、客户名称、商户名称、商品名称、商品规格、SKU 编码等。
+
+  【怎么用】
+  · 查单个客户：客户名称填名字
+  · 批量核对：把订单号粘进去（英文逗号分隔，≤500 条）
+  · 拉数据做分析：点「导出」
+
+  【注意】
+  · **只有超级管理员能看**，普通账号打开会提示无权限
+  · 订单号和购买者是**精准匹配**，填模糊词查不到
+  · 一次最多 500 条，超过要分批
+  · 时间默认近 30 天，查更早的要自己调时间范围
+anchors: [售卖情况, 购买记录, 客户购买查询, 售卖报表, 订单号批量查, 购买者查询, 商品规格]
+module: 顺店通
+entry_path: 运营管理 → 售卖情况
+roles: [运营人员, 销售, 财务]
+permissions: []
+source_ref:
+  - eps-store-core-fenew/src/pages/business/sellInfo/index.vue#L1 查询条件
+  - eps-store-core-fenew/src/pages/business/sellInfo/index.vue#L44 列表字段
+owner: "01415465"
+verified_at: 2026-11-27
+expires_at: 2027-05-27
+related: [sdt-task-digital-store-order, sdt-task-subscription-order, sdt-task-merchant-manage]

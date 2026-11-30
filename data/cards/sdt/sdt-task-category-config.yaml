@@ -1,0 +1,45 @@
+card_id: sdt-task-category-config
+type: task
+title: 品类配置是干什么的？品类和计价单位怎么配？
+one_liner: 业务配置 → 品类配置，维护「品类名称/编码 + 计价单位」对照，下单或计价时按品类带出计价单位。
+body: |
+  【它是什么】
+  维护**品类**和它的**计价单位**。
+  一个品类对应一个计价单位（比如某品类按件计、某品类按重量计），
+  下单/计价时按品类自动带出对应单位。
+
+  【入口】
+  业务配置 → 品类配置
+
+  【列表字段】
+  品类名称、品类编码、计价单位名称、计价单位编码、顺序、备注。
+
+  【怎么维护】
+  点「新增」填：
+  · 品类名称、品类编码
+  · 计价单位名称、计价单位编码
+  · 顺序（控制展示排序）
+  · 备注
+  已有记录可编辑、删除。
+
+  【和字典的关系】
+  这个配置会被下单/计价相关选项引用，
+  作为「分类 → 计价单位」的来源。改品类或单位会影响引用它的配置项。
+
+  【什么时候要动】
+  · 新增了一类货品需要独立计价
+  · 某品类的计价单位要调整
+  改完建议确认引用它的下单/计价配置是否仍然正确。
+anchors: [品类配置, 品类, 计价单位, 品类编码, 计价单位编码, 分类配置]
+module: 顺店通
+entry_path: 业务配置 → 品类配置
+roles: [一级组织管理员, 实施]
+permissions: []
+source_ref:
+  - eps-store-core-fenew/src/pages/service/categoryConfig/index.vue#L58 列表字段
+  - eps-store-core-fenew/src/pages/service/categoryConfig/modals/from.vue#L4 表单字段
+  - eps-store-core-united-store-be/knowledge/business/config.md#L83 分类配置项来源
+owner: "01415465"
+verified_at: 2026-11-27
+expires_at: 2027-05-27
+related: [sdt-task-logistics-pricing, sdt-task-product-info, sdt-glossary-electronic-face-mapping]

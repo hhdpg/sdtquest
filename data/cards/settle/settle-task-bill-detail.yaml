@@ -1,0 +1,53 @@
+card_id: settle-task-bill-detail
+type: task
+title: 账单详情怎么看？对账、付款、标记付款分别怎么做？
+one_liner: 结算管理 → 订单对账点某月账单进详情，看运费/增值服务/运单量，待对账逐单核对后付款、标记已付。
+body: |
+  【它是什么】
+  某个月**账单的详情页**：这个月该结多少钱、对到哪一步了。
+  从「订单对账」列表点某期账单进入。
+
+  【入口】
+  结算管理 → 订单对账 → 点某期账单
+
+  【详情页能看什么】
+  · 账单概况：运费（折前）、增值服务费用、运单量（已揽收）
+  · 当前状态对应的截止日期：
+    **待对账** / **待付款** / **已付款**，
+    各自带付款截止日期或标记付款日期
+  · 已付款时能「查看付款信息」看实付金额
+
+  【三个状态与对应操作】
+  · **待对账**：逐单核对运费对不对，对完才能付款
+  · **待付款**：账单已确认，按截止日期付款
+  · **已付款**：点「标记付款」记录付款日期，账单闭环
+
+  【对账要重点看什么】
+  · 运费（折前）和实际是否对得上
+  · 增值服务费用有没有多收
+  · 运单量（已揽收）和实际揽收数是否一致
+
+  【数据什么时候更新】
+  账单**次日凌晨**才完成计算，当天看不到最新数，
+  页面上会显示「数据更新于 xxx」。
+
+  【和「账单明细」的区别】
+  · **账单详情**（本页）：某期账单的**汇总 + 对账付款**操作
+  · **账单明细**：逐单的**运单级明细**（运单号、重量、实际运费）
+  汇总有疑问时，去明细里逐单核。
+
+  【注意】
+  本账单只统计通过顺店通下的订单；
+  如果同时用别的渠道下单，要和顺丰月结账单区分开，别混着对。
+anchors: [账单详情, 待对账, 待付款, 已付款, 标记付款, 付款截止日期, 账单概况, 增值服务费用]
+module: 顺店通
+entry_path: 结算管理 → 账单详情
+roles: [一级组织管理员, 财务]
+permissions: []
+source_ref:
+  - eps-store-core-fenew/src/pages/settlementManage/orderReconciliation/orderReconciliationDetail.vue#L5 三种账单状态
+  - eps-store-core-fenew/src/pages/settlementManage/orderReconciliation/orderReconciliationList.vue#L26 次日计算提示
+owner: "01415465"
+verified_at: 2026-11-27
+expires_at: 2027-05-27
+related: [sdt-task-order-reconcile, settle-task-bill-detail-list, settle-task-bill-set]

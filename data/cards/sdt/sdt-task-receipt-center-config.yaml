@@ -1,0 +1,54 @@
+card_id: sdt-task-receipt-center-config
+type: task
+title: 收单中心配置是干什么的？门店要货和补货规则在哪配？
+one_liner: 业务配置 → 收单中心配置，按门店要货、发货单、门店补货三大类配置要货策略、超时、安全库存等。
+body: |
+  【它是什么】
+  门店收单中心里「门店要货」和「门店补货」的规则，
+  都集中在这个页面配置。左侧按业务分类，右侧是具体配置项。
+
+  【入口】
+  业务配置 → 收单中心配置
+
+  【三大类配置】
+
+  **一、门店要货业务**
+  · 智能要货策略：选策略，设置要货相关参数
+  · 要货超时配置：超时多少小时自动关闭；
+    可按「组织标签」分别配置不同超时
+  · 门店安全库存配置：按「生效店铺 + 生效商品」设安全库存
+  · 不参与要货业务配置：把某些店铺/商品排除在要货之外
+
+  **二、发货单**
+  · 发货质检配置
+  · 拒单类型配置：维护可选的拒单原因类型
+  · 操作指引配置：在下单/收单页显示操作指引文案，
+    可开启多 tab 页展示多段指引
+
+  **三、门店补货业务**
+  · 智能补货策略
+  · 合理数量规则
+  · 不参与补货业务配置
+  · 需求上限管理
+  · 补货原因管理
+
+  【怎么改】
+  左侧点选某一项，右侧填好参数，点「保存」。
+  改完建议用对应门店实际走一遍要货/补货，确认规则生效。
+
+  【说明】
+  这里配的是**规则**，具体某个门店当前的策略和值，
+  以页面实际显示为准，不能替你查。
+anchors: [收单中心配置, 门店要货, 智能要货策略, 要货超时, 安全库存, 门店补货, 智能补货策略, 补货原因, 发货质检, 拒单类型]
+module: 顺店通
+entry_path: 业务配置 → 收单中心配置
+roles: [一级组织管理员, 供应链实施]
+permissions: []
+source_ref:
+  - eps-store-core-fenew/src/pages/service/receiptOrderSet/index.vue#L128 三类配置清单
+  - eps-store-core-fenew/src/pages/service/receiptOrderSet/components/timeout.vue#L25 超时配置
+  - eps-store-core-fenew/src/pages/service/receiptOrderSet/components/safeStock.vue#L14 安全库存
+owner: "01415465"
+verified_at: 2026-11-27
+expires_at: 2027-05-27
+related: [sdt-flow-requirement-plan, sdt-task-receipt-goods, sdt-task-requirement-goods-list]
