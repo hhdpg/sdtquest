@@ -248,6 +248,69 @@ class TestQAServiceAsk:
         await service.ask("问题", "conv_1")
         session.get_history.assert_called_with("conv_1")
 
+    @pytest.mark.asyncio
+    async def test_ask_uses_session_key_for_history(
+        self, mock_llm, mock_question_repo, mock_classifier
+    ):
+        """session_key 优先于 conversation_id 取历史（群聊按人隔离）"""
+        pipeline = MagicMock(spec=RAGPipeline)
+        session = MagicMock()
+        session.get_history = MagicMock(return_value=[])
+
+        rag_result = RAGResult(
+            question=MagicMock(),
+            prompt="test",
+            documents=[MagicMock()],
+            sources=[],
+            category=QuestionCategory.GENERAL,
+        )
+        pipeline.query = AsyncMock(return_value=rag_result)
+        mock_llm.generate = AsyncMock(return_value="answer")
+
+        service = QAService(
+            llm=mock_llm,
+            rag_pipeline=pipeline,
+            question_repo=mock_question_repo,
+            classifier=mock_classifier,
+            session_manager=session,
+        )
+
+        await service.ask("问题", "conv_1", session_key="conv_1:user_1")
+        session.get_history.assert_called_with("conv_1:user_1")
+
+    @pytest.mark.asyncio
+    async def test_ask_passes_rewritten_query_to_pipeline(
+        self, mock_llm, mock_question_repo
+    ):
+        """改写后的查询传给 pipeline，原始问题仍作为 question"""
+        pipeline = MagicMock(spec=RAGPipeline)
+        rag_result = RAGResult(
+            question=MagicMock(),
+            prompt="test",
+            documents=[MagicMock()],
+            sources=[],
+            category=QuestionCategory.GENERAL,
+        )
+        pipeline.query = AsyncMock(return_value=rag_result)
+        mock_llm.generate = AsyncMock(return_value="answer")
+
+        rewriter = MagicMock()
+        rewriter.rewrite = AsyncMock(return_value="订单状态的第二种是什么")
+
+        service = QAService(
+            llm=mock_llm,
+            rag_pipeline=pipeline,
+            question_repo=mock_question_repo,
+            query_rewriter=rewriter,
+        )
+
+        await service.ask("那第二种呢", "conv_1", history=[])
+
+        rewriter.rewrite.assert_awaited_once()
+        kwargs = pipeline.query.call_args.kwargs
+        assert kwargs["search_query"] == "订单状态的第二种是什么"
+        assert kwargs["question"].text == "那第二种呢"
+
 
 class TestQAServiceConfidence:
     """置信度计算测试"""

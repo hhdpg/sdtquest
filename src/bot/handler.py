@@ -197,13 +197,14 @@ class BotHandler:
         except Exception as e:
             logger.warning("发送即时反馈失败 | error={}", str(e))
 
-        # ── 5. 记录用户消息到会话 ──
-        user_message = Message(role="user", content=question_text)
-        self.session_manager.add_message(conversation_id, user_message)
-
-        # 更新限流时间
+        # ── 5. 限流时间更新（会话写入推迟到回答完成后，
+        #        否则当前问题会既进历史又当当前问题，Prompt 里出现两次）──
         if sender_id:
             await self._update_rate_limit(sender_id)
+
+        # 会话键带发送人：群聊里多人共用一个 conversation_id，
+        # 只用群 ID 会让 A 的提问污染 B 的上下文。
+        session_key = self._session_key(conversation_id, sender_id)
 
         # ── 6. 调用 QAService 生成回答 ──
         try:
@@ -211,6 +212,7 @@ class BotHandler:
                 question_text=question_text,
                 conversation_id=conversation_id,
                 sender_id=sender_id,
+                session_key=session_key,
             )
 
             # ── 7. 发送回答（@提问人）──
@@ -223,9 +225,15 @@ class BotHandler:
                 answer=answer,
             )
 
-            # ── 8. 记录助手消息到会话 ──
-            assistant_message = Message(role="assistant", content=answer.text)
-            self.session_manager.add_message(conversation_id, assistant_message)
+            # ── 8. 记录本轮问答到会话 ──
+            # 放在回答之后写入：改写器读历史时不包含当前问题，
+            # Prompt 里也就不会出现「历史末条 = 当前问题」的重复。
+            self.session_manager.add_message(
+                session_key, Message(role="user", content=question_text)
+            )
+            self.session_manager.add_message(
+                session_key, Message(role="assistant", content=answer.text)
+            )
 
             latency = time.time() - start_time
             logger.info(
@@ -315,6 +323,23 @@ class BotHandler:
             ]
             for uid in expired:
                 del self._user_last_ask_time[uid]
+
+    @staticmethod
+    def _session_key(conversation_id: str, sender_id: str) -> str:
+        """
+        构造会话键。
+
+        群聊里同一个 conversation_id 有多人提问，会话必须按人隔离，
+        否则 A 的提问会进 B 的上下文。单聊时 sender_id 唯一，等价于群 ID。
+
+        Args:
+            conversation_id: 会话 ID（群或单聊）
+            sender_id: 发送人 ID
+
+        Returns:
+            会话键；缺少发送人时退回群 ID
+        """
+        return f"{conversation_id}:{sender_id}" if sender_id else conversation_id
 
     def _extract_question(self, raw_text: str) -> str:
         """

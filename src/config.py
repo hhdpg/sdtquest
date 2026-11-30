@@ -95,7 +95,9 @@ class Settings(BaseSettings):
 
     # ── 会话 ──
     SESSION_MAX_HISTORY: int = 10           # 最大保留对话轮数
-    SESSION_TTL_SECONDS: int = 300          # 会话超时 (5分钟)
+    # 会话超时。追问往往是「看一眼前面的回答」再接着问，
+    # 5 分钟太短会在正常节奏下丢上下文，取 30 分钟。
+    SESSION_TTL_SECONDS: int = 1800
 
     # ── 限流 ──
     # 同一用户两次提问的最小间隔。仅用于防止误触/刷屏，取值应远小于

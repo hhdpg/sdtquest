@@ -34,6 +34,7 @@ from src.domain.exceptions import (
 from src.domain.models import Answer, Message, Question
 from src.domain.ports import LLMClient, GenerateOptions
 from src.rag.pipeline import RAGPipeline, RAGResult
+from src.rag.query_rewrite import QueryRewriter
 from src.shared.utils import strip_think_tags
 
 
@@ -138,6 +139,7 @@ class QAService:
         standard_temperature: float | None = None,
         flexible_temperature: float | None = None,
         provider_manager: Any | None = None,
+        query_rewriter: QueryRewriter | None = None,
     ):
         """
         初始化问答服务。
@@ -152,6 +154,8 @@ class QAService:
             flexible_temperature: 灵活推理类温度，默认从配置读取
             provider_manager: LLM 供应商管理器（可选）。传入后每次问答取
                 当前 provider 的客户端，实现运行时切换。
+            query_rewriter: 追问改写器（可选）。未提供时按 provider_manager
+                构造默认实例；两者都无则不做改写。
         """
         self.llm = llm
         self.rag_pipeline = rag_pipeline
@@ -159,6 +163,7 @@ class QAService:
         self.question_repo = question_repo
         self.classifier = classifier
         self.session_manager = session_manager
+        self.query_rewriter = query_rewriter or QueryRewriter(provider_manager=provider_manager)
         self.standard_temperature = (
             standard_temperature
             if standard_temperature is not None
@@ -170,11 +175,12 @@ class QAService:
             else settings.LLM_TEMPERATURE_FLEXIBLE
         )
         logger.info(
-            "QAService 初始化 | standard_temp={} | flexible_temp={} | classifier={} | session={}",
+            "QAService 初始化 | standard_temp={} | flexible_temp={} | classifier={} | session={} | rewrite={}",
             self.standard_temperature,
             self.flexible_temperature,
             type(classifier).__name__ if classifier else None,
             type(session_manager).__name__ if session_manager else None,
+            self.query_rewriter.is_enabled(),
         )
 
     async def ask(
@@ -185,6 +191,7 @@ class QAService:
         history: list[Message] | None = None,
         category: QuestionCategory | None = None,
         temperature: float | None = None,
+        session_key: str | None = None,
     ) -> Answer:
         """
         处理用户问题并生成答案。
@@ -206,6 +213,8 @@ class QAService:
             history: 对话历史（可选，优先级高于 session_manager）
             category: 问题分类，如果为 None 则自动分类
             temperature: LLM 生成温度，如果为 None 则根据分类自动选择
+            session_key: 会话键，用于取对话历史。群聊中应按「群+发送人」
+                隔离，由调用方构造；为 None 时退回 conversation_id
 
         Returns:
             Answer: 生成的答案对象，包含答案文本、引用来源、置信度等
@@ -231,9 +240,11 @@ class QAService:
         )
 
         # ── 3. 获取对话历史 ──
+        # session_key 让群聊按人隔离；未提供时退回 conversation_id（单聊/API 调用）
+        key = session_key or conversation_id
         if history is None and self.session_manager is not None:
             try:
-                history = self.session_manager.get_history(conversation_id)
+                history = self.session_manager.get_history(key)
             except Exception as e:
                 logger.warning("获取对话历史失败 | error={}", str(e))
                 history = None
@@ -362,6 +373,9 @@ class QAService:
         """
         执行 RAG 检索。
 
+        有对话历史时先把追问改写成可独立检索的问题，再拿去检索。
+        改写失败会退回原问题，不影响主链路。
+
         Args:
             question: 问题对象
             history: 对话历史
@@ -373,10 +387,13 @@ class QAService:
         Raises:
             KnowledgeNotFoundError: 未找到相关知识
         """
+        search_query = await self.query_rewriter.rewrite(question.text, history)
+
         rag_result = await self.rag_pipeline.query(
             question=question,
             history=history,
             category=category,
+            search_query=search_query,
         )
 
         if not rag_result.documents:

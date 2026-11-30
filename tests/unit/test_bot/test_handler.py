@@ -252,11 +252,11 @@ class TestBotHandler:
     async def test_on_message_session_history_updated(
         self, handler: BotHandler, session_manager: SessionManager
     ) -> None:
-        """测试会话历史被正确更新"""
+        """测试会话历史被正确更新（键为「群+发送人」，防群内串味）"""
         message_data = self._make_message_data(text="@机器人 如何创建订单?")
         await handler.on_message(message_data)
 
-        history = session_manager.get_history("conv_123")
+        history = session_manager.get_history("conv_123:user_456")
         assert len(history) == 2  # user + assistant
         assert history[0].role == "user"
         assert history[0].content == "如何创建订单?"

@@ -25,12 +25,14 @@ class RAGResult:
         documents: 检索到的知识文档
         sources: 引用来源列表
         category: 问题分类
+        search_query: 实际用于检索的查询（追问改写后与 question.text 不同）
     """
     question: Question
     prompt: str
     documents: list[KnowledgeItem]
     sources: list[str]
     category: QuestionCategory | None = None
+    search_query: str = ""
 
 
 class RAGPipeline:
@@ -81,6 +83,7 @@ class RAGPipeline:
         history: list[Message] | None = None,
         category: QuestionCategory | None = None,
         filters: dict[str, Any] | None = None,
+        search_query: str | None = None,
     ) -> RAGResult:
         """
         执行 RAG 检索流程
@@ -90,6 +93,8 @@ class RAGPipeline:
             history: 对话历史
             category: 问题分类
             filters: 检索过滤条件
+            search_query: 实际用于检索的查询文本。追问经改写后由上层传入；
+                为 None 时使用 question.text
 
         Returns:
             RAGResult 对象
@@ -102,7 +107,7 @@ class RAGPipeline:
         try:
             # 执行检索
             documents = await self.retriever.retrieve(
-                query=question.text,
+                query=search_query or question.text,
                 top_k=None,  # 使用默认值
                 threshold=None,
                 category=category,
@@ -126,11 +131,13 @@ class RAGPipeline:
                 documents=documents,
                 sources=sources,
                 category=category,
+                search_query=search_query or question.text,
             )
 
             logger.info(
-                "RAG 流程完成 | docs_found={} | prompt_len={}",
-                len(documents), len(prompt)
+                "RAG 流程完成 | docs_found={} | prompt_len={} | rewritten={}",
+                len(documents), len(prompt),
+                bool(search_query and search_query != question.text),
             )
 
             return result
