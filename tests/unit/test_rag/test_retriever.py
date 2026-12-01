@@ -455,3 +455,75 @@ class TestDenseSimilarityCarried:
 
         assert local._dense_confirm_threshold() == settings.RAG_DENSE_CONFIRM_THRESHOLD
         assert glm._dense_confirm_threshold() == settings.RAG_GLM_DENSE_CONFIRM_THRESHOLD
+
+
+class TestExpandRelated:
+    """related 一跳扩展"""
+
+    def _retriever(self):
+        from unittest.mock import patch
+        with patch("src.rag.retriever.ChromaVectorStore"), \
+             patch("src.rag.retriever.EmbeddingService"):
+            return HybridRetriever()
+
+    def test_expands_related_from_disk_corpus(self):
+        """首卡相关时补关联卡（related 不在向量 metadata，须从磁盘取）"""
+        r = self._retriever()
+        r._corpus = [
+            {"card_id": "head", "title": "主卡", "one_liner": "x", "body": "b",
+             "anchors": ["a1", "a2", "a3"], "module": "m", "type": "task",
+             "related": ["rel1", "rel2"]},
+            {"card_id": "rel1", "title": "关联1", "one_liner": "y", "body": "b",
+             "anchors": ["a"], "module": "m", "type": "task"},
+            {"card_id": "rel2", "title": "关联2", "one_liner": "z", "body": "b",
+             "anchors": ["a"], "module": "m", "type": "task"},
+        ]
+        head = make_item("head", title="主卡")
+        head.relevance = 10.0
+
+        out = r.expand_related([head], limit=1)
+
+        assert [i.id for i in out] == ["head", "rel1"]
+        assert out[1].relevance_source == "related"
+
+    def test_no_expand_when_head_unconfirmed(self):
+        """首卡未确认相关时不扩展，避免放大误差"""
+        r = self._retriever()
+        r._corpus = [{"card_id": "head", "related": ["rel1"]},
+                     {"card_id": "rel1", "title": "t", "one_liner": "", "body": "",
+                      "anchors": [], "module": "", "type": "task"}]
+        head = make_item("head")
+        head.relevance = 0.0
+        head.dense_similarity = 0.0
+
+        assert r.expand_related([head], limit=2) == [head]
+
+
+class TestProtectTopDenseHit:
+    """规则把向量首位压得太靠后时提回第 1"""
+
+    def _retriever(self):
+        from unittest.mock import patch
+        with patch("src.rag.retriever.ChromaVectorStore"), \
+             patch("src.rag.retriever.EmbeddingService"):
+            return HybridRetriever()
+
+    def test_restores_dense_top_when_demoted(self):
+        r = self._retriever()
+        a = make_item("a"); b = make_item("b"); gold = make_item("gold")
+        # 规则把 gold 压到第 3，但它 Dense 0.60 明显高于首卡 a 的 0.45
+        reranked = [a, b, gold]
+        dense_scored = [(gold, 0.60), (a, 0.45)]
+        sims = {"gold": 0.60, "a": 0.45, "b": 0.40}
+
+        out = r._protect_top_dense_hit(reranked, dense_scored, sims)
+
+        assert out[0].id == "gold"
+
+    def test_no_restore_when_margin_small(self):
+        r = self._retriever()
+        a = make_item("a"); gold = make_item("gold")
+        out = r._protect_top_dense_hit(
+            [a, gold], [(gold, 0.46), (a, 0.45)], {"gold": 0.46, "a": 0.45}
+        )
+        assert out[0].id == "a"  # 差异不足阈值，不推翻规则

@@ -231,6 +231,25 @@ class TestSQLiteQuestionRepoConversion:
 class TestEvolutionColumns:
     """未命中分型与反馈字段"""
 
+    def test_save_persists_retrieval_trace(self, db_and_repo):
+        """分阶段 trace 要能落库并读回（诊断「卡在哪步丢」依赖它）"""
+        db, repo = db_and_repo
+        q = make_question(qid="qt1", text="怎么开单")
+        ans = make_answer(aid="at1", qid="qt1")
+        trace = {
+            "dense": [["order-task-create", 0.53]],
+            "rerank": [["order-task-create", 0.0, 0.53]],
+            "status": "success",
+        }
+        ans = ans.model_copy(update={"retrieval_trace": trace})
+        repo.save(q, ans)
+
+        row = db.execute(
+            "SELECT retrieval_trace FROM question_records WHERE id = ?", ("at1",)
+        ).fetchone()
+        assert row["retrieval_trace"] is not None
+        assert json.loads(row["retrieval_trace"])["dense"][0][0] == "order-task-create"
+
     def test_save_persists_no_match_reason(self, db_and_repo):
         _, repo = db_and_repo
         q = make_question(qid="qe1", text="IP被拉黑")

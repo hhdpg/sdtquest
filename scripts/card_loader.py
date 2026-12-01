@@ -100,6 +100,8 @@ def to_knowledge_item(card: dict) -> KnowledgeItem:
     """
     content = f"{card.get('one_liner', '')}\n\n{card.get('body', '')}".strip()
     anchors = [str(a) for a in (card.get("anchors") or [])]
+    related = [str(r) for r in (card.get("related") or []) if r]
+    detail = str(card.get("detail") or "").strip()
 
     return KnowledgeItem(
         id=card["card_id"],
@@ -112,4 +114,6 @@ def to_knowledge_item(card: dict) -> KnowledgeItem:
         source_file="; ".join(str(s) for s in (card.get("source_ref") or [])),
         one_liner=card.get("one_liner"),
         module=card.get("module"),
+        related=related,
+        detail=detail,
     )

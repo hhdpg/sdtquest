@@ -41,13 +41,17 @@ class SQLiteQuestionRepository:
         """
         try:
             sources_json = json.dumps(answer.sources, ensure_ascii=False)
+            trace_json = (
+                json.dumps(answer.retrieval_trace, ensure_ascii=False)
+                if answer.retrieval_trace else None
+            )
 
             self.db.execute(
                 """
                 INSERT OR REPLACE INTO question_records
                 (id, question, answer, category, sender_id, conversation_id,
-                 confidence, status, sources, no_match_reason, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                 confidence, status, sources, no_match_reason, retrieval_trace, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     answer.id,
@@ -60,6 +64,7 @@ class SQLiteQuestionRepository:
                     answer.status.value,
                     sources_json,
                     answer.no_match_reason or None,
+                    trace_json,
                     answer.created_at.isoformat(),
                 ),
             )

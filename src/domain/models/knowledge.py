@@ -48,6 +48,12 @@ class KnowledgeItem(BaseModel):
     relevance_source: str = ""
     # Dense 检索的余弦相似度（0~1）。规则分未确认时用它兜底判断相关度。
     dense_similarity: float = 0.0
+    # 关联卡 id 列表（卡片 schema 的 related）。过去填了 239/239 却不读，
+    # 跨卡问题（「审批通过后多久发出」需要流程卡+规则卡）只能靠碰巧同进 top_k。
+    related: list[str] = Field(default_factory=list)
+    # 详情层：正文超 600 字时，把细节拆到这里，命中后回填进 Prompt。
+    # 为空表示没有额外详情（只用 content/body）。
+    detail: str = ""
     embedding: list[float] | None = None
     created_at: datetime = Field(default_factory=datetime.now)
     updated_at: datetime = Field(default_factory=datetime.now)

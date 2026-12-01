@@ -151,9 +151,11 @@ class DatabaseManager:
         # ── 自我进化相关列（老库平滑升级）──
         # no_match_reason: 未命中分型（refusal=检索命中却拒答 / gap=检索无结果）。
         # feedback: 用户对回答的反馈（resolved=已解决 / useless=没用）。
+        # retrieval_trace: 分阶段检索记录（JSON），用于定位卡在哪一步被丢。
         # 用 ALTER 逐列补齐，已存在则跳过，保证旧数据库无需手动迁移。
         self._ensure_column(conn, "question_records", "no_match_reason", "TEXT")
         self._ensure_column(conn, "question_records", "feedback", "TEXT")
+        self._ensure_column(conn, "question_records", "retrieval_trace", "TEXT")
 
         conn.commit()
         logger.info("数据库表初始化完成")

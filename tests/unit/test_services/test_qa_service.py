@@ -6,12 +6,12 @@
 import pytest
 from unittest.mock import AsyncMock, MagicMock
 
-from src.domain.enums import AnswerStatus, QuestionCategory
+from src.domain.enums import AnswerStatus, KnowledgeType, QuestionCategory
 from src.domain.exceptions import (
     LLMServiceError,
     QuestionProcessingError,
 )
-from src.domain.models import Answer
+from src.domain.models import Answer, KnowledgeItem
 from src.rag.pipeline import RAGPipeline, RAGResult
 from src.services.qa_service import QAService
 
@@ -543,6 +543,61 @@ class TestLowRelevanceStatus:
         assert ans.status == AnswerStatus.SUCCESS
 
 
+class TestNeedsClarification:
+    """缺上下文的指代类提问必须澄清，不能硬检索作答
+
+    实测：真实线上 5 条此类输入（「这是什么报错」「图片里什么提示」）
+    在没截图时 100% 被误确认到某张无关卡，答非所问。
+    """
+
+    @pytest.fixture
+    def svc(self, mock_llm, mock_question_repo):
+        from src.rag.pipeline import RAGPipeline
+        return QAService(llm=mock_llm, rag_pipeline=MagicMock(spec=RAGPipeline),
+                         question_repo=mock_question_repo)
+
+    def _q(self, text, image_context=""):
+        from src.domain.models import Question
+        return Question(text=text, sender_id="u", conversation_id="c",
+                        image_context=image_context)
+
+    @pytest.mark.parametrize("text", [
+        "图片中报的什么问题",
+        "图片中的提示什么",
+        "这是什么报错",
+        "帮忙看下这是什么情况？导不进去数据",
+        "你确定？",
+    ])
+    def test_deictic_without_context_needs_clarify(self, svc, text):
+        assert svc._needs_clarification(self._q(text), None)
+
+    def test_with_image_context_no_clarify(self, svc):
+        """已带截图内容时不澄清，直接按截图作答"""
+        q = self._q("图片中报的什么问题", image_context="报错：请求IP已拉入黑名单")
+        assert svc._needs_clarification(q, None) == ""
+
+    @pytest.mark.parametrize("text", [
+        "怎么下单",
+        "接口下单报月结卡号未校验通过什么原因",
+        "新建运单需要配置些什么",
+        "客户反馈从昨天开始就一直登不上小程序",
+    ])
+    def test_normal_question_no_clarify(self, svc, text):
+        """正常业务提问不能被误判成需要澄清"""
+        assert svc._needs_clarification(self._q(text), None) == ""
+
+    @pytest.mark.asyncio
+    async def test_clarify_short_circuits_retrieval(self, svc, mock_llm):
+        """需要澄清时不触发检索、不调 LLM，并落库为 no_match(clarify)"""
+        ans = await svc.ask("这是什么报错", "c", sender_id="u")
+
+        assert ans.status == AnswerStatus.NO_MATCH
+        assert ans.no_match_reason == "clarify"
+        assert "截图" in ans.text or "报错" in ans.text
+        svc.rag_pipeline.query.assert_not_called()
+        mock_llm.generate.assert_not_called()
+
+
 class TestDenseConfirmedRelevance:
     """规则分=0 但语义已召回相关卡时，不应判成「没资料」
 
@@ -604,3 +659,38 @@ class TestDenseConfirmedRelevance:
         ans = await svc.ask("问题", "c", sender_id="u")
 
         assert ans.status == AnswerStatus.NO_MATCH
+
+
+class TestSimilarTitles:
+    """未命中时展示相近卡标题（R11）"""
+
+    @pytest.fixture
+    def svc(self, mock_llm, mock_question_repo):
+        from src.rag.pipeline import RAGPipeline
+        return QAService(llm=mock_llm, rag_pipeline=MagicMock(spec=RAGPipeline),
+                         question_repo=mock_question_repo)
+
+    def _rag(self, titles):
+        from src.rag.pipeline import RAGResult
+        docs = [KnowledgeItem(id=f"c{i}", type=KnowledgeType.MANUAL,
+                              title=t, content="x") for i, t in enumerate(titles)]
+        return RAGResult(question=MagicMock(), prompt="", documents=docs, sources=[])
+
+    def test_appends_titles(self, svc):
+        ans = Answer(id="a", question_id="q", text="没有资料",
+                     status=AnswerStatus.NO_MATCH)
+        out = svc._attach_similar_titles(ans, self._rag(["卡A", "卡B"]))
+        assert "你是不是想问" in out.text
+        assert "卡A" in out.text and "卡B" in out.text
+
+    def test_no_titles_no_hint(self, svc):
+        ans = Answer(id="a", question_id="q", text="没有资料",
+                     status=AnswerStatus.NO_MATCH)
+        out = svc._attach_similar_titles(ans, self._rag([]))
+        assert "你是不是想问" not in out.text
+
+    def test_limits_to_three(self, svc):
+        ans = Answer(id="a", question_id="q", text="没有资料",
+                     status=AnswerStatus.NO_MATCH)
+        out = svc._attach_similar_titles(ans, self._rag([f"卡{i}" for i in range(6)]))
+        assert out.text.count("- 卡") == 3

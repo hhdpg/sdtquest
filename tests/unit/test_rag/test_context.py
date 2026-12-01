@@ -244,22 +244,37 @@ class TestContextAssemblerKnowledgeContext:
         assert "无相关" in result
 
     def test_build_knowledge_context_with_docs(self, assembler):
-        """测试有文档时"""
+        """测试有文档时：首卡标为「主要依据」"""
         docs = [make_doc(id="1", title="T1", content="C1")]
         result = assembler._build_knowledge_context(docs)
 
-        assert "【文档1】" in result
-        assert "T1" in result
+        assert "【主要依据】T1" in result
         assert "C1" in result
 
     def test_build_knowledge_context_multiple(self, assembler):
-        """测试多文档编号"""
+        """测试多文档分层：首卡主要依据，其余补充资料"""
         docs = [make_doc(id=str(i), title=f"T{i}") for i in range(3)]
         result = assembler._build_knowledge_context(docs)
 
-        assert "【文档1】" in result
-        assert "【文档2】" in result
-        assert "【文档3】" in result
+        assert "【主要依据】T0" in result
+        assert result.count("【补充资料】") == 2
+
+    def test_related_doc_labeled_as_related(self, assembler):
+        """关联扩展进来的卡标为「关联信息」，与补充资料区分"""
+        head = make_doc(id="1", title="主卡")
+        rel = make_doc(id="2", title="关联卡").model_copy(
+            update={"relevance_source": "related"})
+        result = assembler._build_knowledge_context([head, rel])
+
+        assert "【关联信息】关联卡" in result
+
+    def test_detail_appended_to_content(self, assembler):
+        """有 detail 时追加到正文，让生成层拿到未被压缩的细节"""
+        doc = make_doc(id="1", title="T1", content="摘要").model_copy(
+            update={"detail": "细节段落"})
+        result = assembler._build_knowledge_context([doc])
+
+        assert "摘要" in result and "细节段落" in result
 
 
 class TestContextAssemblerHistory:

@@ -124,6 +124,13 @@ class ContextAssembler:
         for i, doc in enumerate(docs, 1):
             raw = doc.content
             content = self._strip_document_header(raw)
+
+            # 详情层：正文被摘要层限长时，detail 提供未被压缩的细节。
+            # 在预算内追加，让生成层拿到完整事实，而不是只看到概述。
+            detail = getattr(doc, "detail", "") or ""
+            if detail and detail not in content:
+                content = f"{content}\n{detail}"
+
             if len(content) > max_doc_chars:
                 content = content[:max_doc_chars] + "\n...(内容过长已截断)"
                 logger.debug(
@@ -131,7 +138,10 @@ class ContextAssembler:
                     doc.title, len(raw),
                 )
 
-            doc_parts = [f"【文档{i}】{doc.title}"]
+            # 主/辅分层：首卡是主要依据，其余为补充/关联。
+            # 小模型在 5~8 张并列卡里容易泛泛总结，明确主次能显著收敛答案。
+            role = self._doc_role(doc, i)
+            doc_parts = [f"【{role}】{doc.title}"]
 
             # 添加页面信息（只给菜单名，不给代码路由：
             # 前端路由如 /adiBus/order 业务人员看不懂，且会被模型照抄进答案）
@@ -167,6 +177,25 @@ class ContextAssembler:
             used += len(block)
 
         return "\n\n".join(parts)
+
+    @staticmethod
+    def _doc_role(doc: KnowledgeItem, index: int) -> str:
+        """
+        标注文档在上下文中的角色，供模型区分主次。
+
+        Args:
+            doc: 知识文档
+            index: 从 1 开始的序号
+
+        Returns:
+            「主要依据」/「补充资料」/「关联信息」
+        """
+        source = getattr(doc, "relevance_source", "")
+        if index == 1:
+            return "主要依据"
+        if source == "related":
+            return "关联信息"
+        return "补充资料"
 
     @staticmethod
     def _usable_entry_path(page_path: str | None) -> str:

@@ -32,6 +32,9 @@ class Answer(BaseModel):
     # 未命中分型：refusal=检索命中却被判没资料；gap=检索无结果。
     # 仅 status=NO_MATCH 时有意义，供自我进化洞察区分「误伤」与「真缺知识」。
     no_match_reason: str = ""
+    # 分阶段检索记录（dense/sparse/rrf/rerank/prompt）。诊断用，
+    # 记录卡在哪一步被丢；不含正文，体积可控。
+    retrieval_trace: dict = Field(default_factory=dict)
     created_at: datetime = Field(default_factory=datetime.now)
 
     def is_successful(self) -> bool:

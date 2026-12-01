@@ -277,6 +277,17 @@ class QAService:
 
         # ── 6. RAG 检索 + LLM 生成 ──
         try:
+            # 指代类提问但缺上下文（「这是什么报错」「图片里什么提示」却
+            # 没带截图/报错原文）：库里上没有报错串，硬检索必然抓一张无关卡
+            # 编答案。这类必须澄清，不能答。实测未加此拦截时，真实集里
+            # 5 条此类输入 100% 被误确认。
+            clarify = self._needs_clarification(question, history)
+            if clarify:
+                logger.info("缺上下文需澄清 | question={}", question_text[:50])
+                answer = self._create_clarify_answer(question, clarify)
+                self._save_record(question, answer)
+                return answer
+
             # RAG 检索
             rag_result = await self._retrieve(question, history, category)
 
@@ -334,7 +345,21 @@ class QAService:
                     )
                     if status == AnswerStatus.NO_MATCH else ""
                 ),
+                # 分阶段检索记录：记录 dense/sparse/rrf/rerank/prompt 各步候选，
+                # 便于事后定位「正确的卡在哪一步被丢」。
+                retrieval_trace=(
+                    rag_result.trace.to_dict() if rag_result.trace else {}
+                ),
             )
+            # 判定结果回填 trace，便于按「最终状态」筛诊断样本
+            if answer.retrieval_trace:
+                answer.retrieval_trace["status"] = status.value
+                answer.retrieval_trace["no_match_reason"] = answer.no_match_reason
+
+            # R11：未命中时展示最接近的卡标题（「你是不是想问…」），
+            # 用户感知的「找不到」往往来自回答空泛，给出相近方向能自助解决。
+            if status == AnswerStatus.NO_MATCH and answer.no_match_reason != "clarify":
+                answer = self._attach_similar_titles(answer, rag_result)
 
         except asyncio.TimeoutError as e:
             logger.error("问题处理超时 | question_id={}", question.id)
@@ -393,6 +418,84 @@ class QAService:
         except Exception as e:
             logger.warning("问题分类失败，使用默认分类 | error={}", str(e))
             return None
+
+    def _needs_clarification(
+        self,
+        question: Question,
+        history: list[Message] | None,
+    ) -> str:
+        """
+        判断问题是否因缺少必要上下文而无法作答，需要先澄清。
+
+        典型场景（真实线上高频）：
+        - 「这是什么报错」「图片里的提示什么」——但没带截图，
+          也没有可复用的最近截图；
+        - 「帮忙看下什么情况」——没提现象。
+
+        返回非空字符串表示需要澄清，内容为缺失的上下文描述。
+
+        Args:
+            question: 问题对象
+            history: 对话历史（能提供上下文时不需要澄清）
+
+        Returns:
+            缺失上下文的描述；无需澄清时返回空字符串
+        """
+        text = (question.text or "").strip()
+        if not text:
+            return ""
+
+        # 已有截图内容 → 不澄清，直接按截图答
+        if getattr(question, "image_context", "").strip():
+            return ""
+
+        # 指代类提问：指向「刚才那张图 / 那个报错」但没有可指代的内容
+        image_refs = ("图片", "截图", "图里", "图中", "看图", "这张图", "上面那张")
+        error_refs = ("这个报错", "这个错误", "这是什么报错", "报的什么错", "报什么错")
+        if any(m in text for m in image_refs):
+            return "请把出问题的截图发出来，或粘贴完整的报错提示原文"
+        if any(m in text for m in error_refs) and len(text) <= 20:
+            return "请粘贴完整的报错提示原文或截图"
+
+        # 「帮忙看下什么情况」这类泛化求助：没说现象，无从检索。
+        # 注意要求同时含「看/什么情况」且整体很短，避免误伤正常提问。
+        vague_help = ("帮忙看下", "帮忙看看", "看下什么情况", "这是怎么回事")
+        if any(m in text for m in vague_help) and len(text) <= 25:
+            return "请补充具体现象：在哪个页面、点了什么操作、看到什么提示"
+
+        # 纯追问/表态（「你确定？」「真的吗」）：没有可检索的业务内容
+        chit_chat = {"你确定？", "你确定", "真的吗", "是吗", "确定吗", "是吗？"}
+        if text.rstrip("？?。.") in {c.rstrip("？?。.") for c in chit_chat}:
+            return "请描述具体的业务问题，我来帮你查"
+
+        return ""
+
+    def _create_clarify_answer(self, question: Question, missing: str) -> Answer:
+        """
+        生成「需要补充信息」的回复（不算未命中，但要引导用户补上下文）。
+
+        Args:
+            question: 问题对象
+            missing: 缺失上下文的描述
+
+        Returns:
+            状态为 NO_MATCH 的澄清 Answer
+        """
+        text = (
+            "要帮你定位这个问题，还需要一点信息：\n"
+            f"- {missing}\n\n"
+            "有了截图或报错原文，我能直接告诉你是什么原因、怎么处理。"
+        )
+        return Answer(
+            id=str(uuid4()),
+            question_id=question.id,
+            text=text,
+            sources=[],
+            confidence=0.0,
+            category=QuestionCategory.GENERAL,
+            status=AnswerStatus.NO_MATCH,
+            no_match_reason="clarify",
+        )
 
     def _get_temperature(self, category: QuestionCategory | None) -> float:
         """
@@ -665,6 +768,39 @@ class QAService:
             return min(base_score, 0.80)
         else:
             return min(base_score, 0.75)
+
+    def _attach_similar_titles(
+        self,
+        answer: Answer,
+        rag_result: RAGResult,
+        limit: int = 3,
+    ) -> Answer:
+        """
+        未命中时在回复里追加「你是不是想问…」的相近卡标题。
+
+        没有候选时不加（避免空指引）；有候选但未确认相关时，
+        候选的 title 本身就是用户问法，列出可让用户换个说法自助命中。
+
+        Args:
+            answer: 原始回答
+            rag_result: 检索结果
+            limit: 最多列出的标题数
+
+        Returns:
+            可能追加了相近标题的 Answer
+        """
+        titles: list[str] = []
+        for doc in rag_result.documents:
+            title = (doc.title or "").strip()
+            if title and title not in titles:
+                titles.append(title)
+            if len(titles) >= limit:
+                break
+        if not titles:
+            return answer
+
+        hint = "\n\n你是不是想问：\n" + "\n".join(f"- {t}" for t in titles)
+        return answer.model_copy(update={"text": answer.text + hint})
 
     def _create_no_match_answer(
         self,

@@ -117,10 +117,22 @@ def validate_card(card: dict, path: Path) -> list[str]:
         errors.append(f"one_liner 过短（当前 {len(one_liner)} 字）")
 
     # 正文长度
+    # body 是「摘要层」：进向量文本、始终进 Prompt，因此仍限 600 字，
+    # 避免单卡稀释语义。超出 600 字的细节应拆到 detail（详情层）——
+    # detail 不进向量文本、只在命中后按需回填 Prompt，不受此限制。
     body = str(card["body"])
-    if not (MIN_BODY_CHARS <= len(body) <= MAX_BODY_CHARS):
+    detail = str(card.get("detail") or "")
+    total = len(body)
+    if detail:
+        total = len(body) + len(detail)
+    if len(body) > MAX_BODY_CHARS:
         errors.append(
-            f"body 长度 {len(body)} 字，应在 {MIN_BODY_CHARS}–{MAX_BODY_CHARS} 之间"
+            f"body 长度 {len(body)} 字，超过摘要层上限 {MAX_BODY_CHARS}；"
+            f"请把细节拆到 detail 字段（detail 不计入此上限）"
+        )
+    if total < MIN_BODY_CHARS:
+        errors.append(
+            f"body+detail 合计 {total} 字，不足 {MIN_BODY_CHARS} 字"
         )
 
     # anchors 数量

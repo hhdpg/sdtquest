@@ -97,6 +97,10 @@ class Settings(BaseSettings):
     # low_relevance，但其 Dense top1 本就不是 gold，不损失答案质量。
     # 完整标定记录见 docs/project-design-knowledge-retrieval.md §3.10。
     RAG_GLM_DENSE_CONFIRM_THRESHOLD: float = 0.59
+    # 重排压制保护：规则重排把「向量首位」压到后面时，只有其 Dense 相似度
+    # 比当前首卡高出这个幅度，才把向量首位提回第 1（避免规则字面偏好误伤）。
+    # 0.03 约为 GLM 上相邻两名相似度差的常见量级，能触发明显误压、放过噪声抖动。
+    RAG_DENSE_PROTECT_MARGIN: float = 0.03
 
     # 上下文长度控制（字符数）：默认值面向本地 9B 的 8k 窗口。
     # GLM 窗口远大于此，用 *_GLM 放宽，避免长卡片被截断丢要点。

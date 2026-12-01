@@ -318,8 +318,22 @@ class CardScorer:
         }
 
     def card_domains(self, card: dict) -> set[str]:
-        """识别卡片所属业务域"""
-        text = self._card_text(card)
+        """
+        识别卡片所属业务域。
+
+        只看 module / title / anchors，不扫正文。
+
+        **为什么不能扫正文**（2026-12-01 实测）：正文里「订单」「工单」
+        「财务」等词几乎无处不在，扫全文会让一张卡平均命中 3.8 个域
+        （POD 卡同时属于订单/供应链/工单/财务），规则7「域无交集才降权」
+        因此几乎永不触发——规则哑火。聚焦到 module/title/anchors 后
+        平均降到 1.6 个域，域隔离才真正生效。
+        """
+        text = " ".join([
+            str(card.get("module", "")),
+            str(card.get("title", "")),
+            " ".join(str(a) for a in (card.get("anchors") or [])),
+        ])
         return {
             name for name, kws in self.config.domains.items()
             if any(kw in text for kw in kws)

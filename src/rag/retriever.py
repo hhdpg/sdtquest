@@ -13,6 +13,7 @@ from src.config import settings
 from src.domain.enums import QuestionCategory
 from src.domain.models import KnowledgeItem
 from src.rag.embedding import EmbeddingService
+from src.rag.trace import RetrievalTrace
 from src.rag.vectorstore import ChromaVectorStore
 
 
@@ -22,6 +23,18 @@ _SPARSE_STOPWORDS: tuple[str, ...] = (
     "如何", "怎么", "怎样", "什么", "哪里", "在哪", "哪个",
     "为什么", "是不是", "能不能", "可以", "请问", "一下",
     "操作", "使用", "需要", "应该", "我要", "我想", "帮我",
+)
+
+# 时间/程度修饰片段：出现在问句开头，对检索无区分度，排序时靠后。
+_TEMPORAL_FRAGMENTS: tuple[str, ...] = (
+    "昨天", "今天", "前天", "刚才", "一直", "开始", "反馈", "辛苦", "帮忙",
+)
+
+# 业务术语高频片段：命中它们的中文 n-gram 更可能是真正的检索锚点。
+_DOMAIN_TERMS: tuple[str, ...] = (
+    "小程序", "黑名单", "加载", "登录", "登不上", "运单", "月结", "账",
+    "审批", "报表", "体积", "重量", "字段", "标签", "权限", "下单",
+    "导出", "导入", "接口", "报错", "支付", "退款", "库存",
 )
 
 
@@ -94,6 +107,7 @@ class HybridRetriever:
         threshold: float | None = None,
         category: QuestionCategory | None = None,
         filters: dict[str, Any] | None = None,
+        trace: "RetrievalTrace | None" = None,
     ) -> list[KnowledgeItem]:
         """
         执行混合检索
@@ -106,6 +120,8 @@ class HybridRetriever:
             threshold: 相似度阈值
             category: 问题分类（用于自动调整策略）
             filters: 元数据过滤条件
+            trace: 分阶段记录对象（可选）。传入后各阶段候选会写入该对象，
+                用于诊断「正确的卡在哪一步被丢掉」，不影响检索结果
 
         Returns:
             按相关性排序的知识条目列表
@@ -119,6 +135,10 @@ class HybridRetriever:
             if threshold is None:
                 threshold = self._get_threshold_by_category(QuestionCategory.GENERAL)
 
+        if trace is not None:
+            trace.query = query
+            trace.category = category.value if category else ""
+
         logger.debug(
             "开始混合检索 | query_len={} | top_k={} | threshold={} | category={}",
             len(query), top_k, threshold, category.value if category else None
@@ -128,10 +148,14 @@ class HybridRetriever:
             # 执行 Dense 检索（取带分数的结果，阈值在余弦相似度量纲上判断）
             dense_scored = await self._dense_retrieve(query, top_k * 2, threshold, filters)
             logger.debug("Dense 检索完成 | found={}", len(dense_scored))
+            if trace is not None:
+                trace.dense = [(it.id, float(sim)) for it, sim in dense_scored]
 
             # 执行 Sparse 检索（关键词字面量匹配）
             sparse_results = await self._sparse_retrieve(query, top_k * 2, filters)
             logger.debug("Sparse 检索完成 | found={}", len(sparse_results))
+            if trace is not None:
+                trace.sparse = [it.id for it in sparse_results]
 
             # Dense 相似度按 card_id 记账：后续候选可能从 Sparse 进入，
             # 更可能被规则重排换序，相关性判定需要的是「这张卡的语义分」，
@@ -141,6 +165,8 @@ class HybridRetriever:
             # RRF 只负责融合排序，不参与阈值判断
             dense_results = [item for item, _ in dense_scored]
             merged = self._rrf_merge(dense_results, sparse_results)
+            if trace is not None:
+                trace.rrf = [it.id for it, _ in merged]
 
             # ── 双路兜底 ──
             # Dense 全被阈值滤掉时不再直接判未命中：若 Sparse 命中的是
@@ -183,6 +209,14 @@ class HybridRetriever:
                     item.relevance_source = "rule"
                 elif item.dense_similarity >= confirm_threshold:
                     item.relevance_source = "dense"
+
+            if trace is not None:
+                trace.rerank = [
+                    (it.id, float(it.relevance), float(it.dense_similarity))
+                    for it in items
+                ]
+                if items:
+                    trace.relevance_source = items[0].relevance_source
 
             logger.info(
                 "混合检索完成 | dense={} | sparse={} | merged={} | final={}",
@@ -276,6 +310,15 @@ class HybridRetriever:
             # 候选顶上来，相关性判定必须按卡自己的语义分判断。
             self._fill_dense_similarity(reranked, dense_sim_by_id or {})
 
+            # ── 重排压制保护 ──
+            # 规则只看字面重合，当它把「向量第 1」压到很靠后、而向量第 1
+            # 语义上明显更相关时，属于规则误伤（实测：「顺店通 这个标签怎么用」
+            # 向量第 1 的正确卡被规则压到第 4）。此时把向量首位提回第 1，
+            # 其余保持规则序，既不推翻规则的整体判断，也不丢最可靠的语义信号。
+            reranked = self._protect_top_dense_hit(
+                reranked, dense_scored, dense_sim_by_id or {}
+            )
+
             logger.debug(
                 "规则重排完成 | before={} | after={} | top_score={:.2f}",
                 items[0].title[:20] if items else "",
@@ -300,6 +343,122 @@ class HybridRetriever:
         """把 Dense 相似度回填到候选上（Sparse-only 候选保持 0）。"""
         for it in items:
             it.dense_similarity = float(dense_sim_by_id.get(it.id, 0.0))
+
+    def expand_related(
+        self,
+        items: list[KnowledgeItem],
+        limit: int = 2,
+    ) -> list[KnowledgeItem]:
+        """
+        按 related 字段做一跳关联扩展。
+
+        一卡一意图的拆分策略下，跨卡问题（「审批通过后多久发出」需要流程卡
+        之外的状态卡）靠「碰巧同进 top_k」不可靠。这里只在首卡已确认相关时，
+        补它的关联卡，且总补充数受限，避免把无关 related 全塞进上下文。
+
+        Args:
+            items: 当前候选（首卡为已确认相关的主卡）
+            limit: 最多补充的关联卡数量
+
+        Returns:
+            主候选 + 关联补充（补充卡排在已有候选之后，去重）
+        """
+        if not items or limit <= 0:
+            return items
+
+        head = items[0]
+        if head.relevance <= 0 and head.dense_similarity < self._dense_confirm_threshold():
+            # 首卡本身未被确认，扩展只会放大误差
+            return items
+
+        # 向量库往返会丢 related/detail（它们不进 metadata），从磁盘全库取。
+        corpus = self._load_corpus()
+        if not corpus:
+            return items
+        by_cid = {c["card_id"]: c for c in corpus}
+
+        head_raw = by_cid.get(head.id) or {}
+        related_ids = list(head_raw.get("related") or head.related or [])
+        if not related_ids:
+            return items
+
+        seen = {it.id for it in items}
+        added: list[KnowledgeItem] = []
+        for cid in related_ids:
+            if len(added) >= limit:
+                break
+            if cid in seen or cid not in by_cid:
+                continue
+            from scripts.card_loader import to_knowledge_item
+
+            try:
+                extra = to_knowledge_item(by_cid[cid])
+            except Exception:
+                continue
+            # 关联卡只作补充，不给规则分（不参与首卡判定）
+            extra.relevance = 0.0
+            extra.relevance_source = "related"
+            added.append(extra)
+            seen.add(cid)
+
+        if added:
+            logger.info(
+                "关联扩展 | 主卡={} | 补充={}",
+                head.id, [it.id for it in added],
+            )
+        return items + added
+
+    def _protect_top_dense_hit(
+        self,
+        reranked: list[KnowledgeItem],
+        dense_scored: list[tuple[KnowledgeItem, float]],
+        dense_sim_by_id: dict[str, float],
+    ) -> list[KnowledgeItem]:
+        """
+        规则重排若把「向量首位」压得太靠后，把它提回第 1。
+
+        触发条件（同时满足才提）：
+        - 向量首位仍在重排结果里（没被挤出候选池）
+        - 它被助则排到第 2 名之后
+        - 它的 Dense 相似度明显高于当前首卡（差值 ≥ 保护阈值），
+          说明语义上它是更可靠的答案，规则压低属于字面偏好误伤
+
+        不触发时原样返回，不干扰规则判断。
+
+        Args:
+            reranked: 规则重排后的候选
+            dense_scored: 带 Dense 分数的原始排序
+            dense_sim_by_id: card_id → Dense 相似度
+
+        Returns:
+            可能调整过首位的候选列表
+        """
+        if len(reranked) < 2 or not dense_scored:
+            return reranked
+
+        top_dense_id = dense_scored[0][0].id
+        top_dense_sim = float(dense_sim_by_id.get(top_dense_id, 0.0))
+        if top_dense_sim <= 0:
+            return reranked
+
+        # 向量首位在重排里的位置
+        pos = next(
+            (i for i, it in enumerate(reranked) if it.id == top_dense_id), None
+        )
+        if pos is None or pos == 0:
+            return reranked
+
+        current_top_sim = float(dense_sim_by_id.get(reranked[0].id, 0.0))
+        # 语义优势要足够明显，避免轻微差异也去推翻规则
+        if top_dense_sim - current_top_sim < settings.RAG_DENSE_PROTECT_MARGIN:
+            return reranked
+
+        protected = [reranked[pos]] + [it for it in reranked if it.id != top_dense_id]
+        logger.info(
+            "重排压制保护：向量首位提回第 1 | card={} | dense@{:.3f} vs 首卡 {:.3f} | 原位置={}",
+            top_dense_id, top_dense_sim, current_top_sim, pos + 1,
+        )
+        return protected
 
     @staticmethod
     def _mark_relevance(items: list[KnowledgeItem], value: float) -> None:
@@ -428,13 +587,23 @@ class HybridRetriever:
 
         中文没有天然词边界，这里用 n-gram 近似：
         先按标点切分，再对中文片段取 2~4 字滑动窗口，
-        同时保留英文/数字连续串。为保证召回率，取前若干个。
+        同时保留英文/数字连续串。
+
+        **为什么不能简单地「取前 N 个」**（2026-12-01 实测）：
+        原实现按生成顺序截断，长问句开头的噪声 n-gram 会占满配额，
+        把关键术语挤掉——
+          「客户在微信点击这个链接显示：请求IP已拉入黑名单」
+          只提取到 'IP' + 一串「客户在微/户在微信…」，'黑名单' 全丢；
+          「客户反馈从昨天开始就一直登不上小程序，一直在加载中」
+          '小程序''加载' 全丢。
+        因此改为「先按区分度排序再截断」：日期/修饰性 4-gram 排后，
+        术语（含 IP/字段名等英文、或与业务术语高度相关的片段）排前。
 
         Args:
             query: 查询文本
 
         Returns:
-            去重后的关键词列表（最多 RAG_SPARSE_MAX_KEYWORDS 个）
+            去重后的关键词列表（按区分度降序，最多 RAG_SPARSE_MAX_KEYWORDS 个）
         """
         # 英文单词/数字串
         latin_tokens = re.findall(r"[A-Za-z][A-Za-z0-9_]+|\d+", query)
@@ -467,8 +636,39 @@ class HybridRetriever:
                 for start in range(seg_len - size + 1):
                     _add(segment[start:start + size])
 
-        # OR 条件过多会拖慢检索，截断到上限
+        # 按区分度重排后再截断，保证业务术语不被前缀噪声挤掉
+        keywords.sort(key=self._keyword_priority)
         return keywords[: settings.RAG_SPARSE_MAX_KEYWORDS]
+
+    def _keyword_priority(self, token: str) -> tuple:
+        """
+        关键词区分度排序（越小越靠前，截断时优先保留）。
+
+        排序依据：
+        1. 含英文/数字的术语（IP、appId、字段名）最优先——它们是精确锚点；
+        2. 命中业务术语词表的中文片段次之；
+        3. 日期/时间类修饰片段靠后（「昨天开始」「一直加载」）
+
+        **只在同一长度档内按类别排序**：长度更长的 n-gram 更具体，
+        必须排在短片段前（「创建订单」优于「创建」），否则会被 2-gram
+        占满配额。因此第一个排序键是「长度降序」，类别只用于同长度内比较。
+
+        Args:
+            token: 关键词
+
+        Returns:
+            排序键
+        """
+        has_latin = bool(re.search(r"[A-Za-z0-9_]", token))
+        is_temporal = any(t in token for t in _TEMPORAL_FRAGMENTS)
+        is_term = any(t in token for t in _DOMAIN_TERMS)
+        # 术语（英文/数字锚点或命中业务术语）整组靠前；组内长片段更具体。
+        # 时间/程度修饰词整组靠后。
+        return (
+            1 if is_temporal and not (has_latin or is_term) else 0,
+            0 if (has_latin or is_term) else 1,
+            -len(token),
+        )
 
     def _count_exact_sparse_hits(
         self,

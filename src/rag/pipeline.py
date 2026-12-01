@@ -12,6 +12,7 @@ from src.domain.enums import QuestionCategory
 from src.domain.models import KnowledgeItem, Message, Question
 from src.rag.context import ContextAssembler
 from src.rag.retriever import HybridRetriever, SimpleRetriever
+from src.rag.trace import RetrievalTrace
 
 
 @dataclass
@@ -33,6 +34,8 @@ class RAGResult:
     sources: list[str]
     category: QuestionCategory | None = None
     search_query: str = ""
+    # 分阶段检索记录（dense/sparse/rrf/rerank/prompt），供诊断与落库
+    trace: "RetrievalTrace | None" = None
 
 
 class RAGPipeline:
@@ -105,6 +108,13 @@ class RAGPipeline:
         )
 
         try:
+            # 分阶段 trace：定位「正确的卡在哪一步被丢」，不影响检索结果
+            trace = RetrievalTrace(
+                query=question.text,
+                search_query=search_query or question.text,
+                category=category.value if category else "",
+            )
+
             # 执行检索
             documents = await self.retriever.retrieve(
                 query=search_query or question.text,
@@ -112,7 +122,13 @@ class RAGPipeline:
                 threshold=None,
                 category=category,
                 filters=filters,
+                trace=trace,
             )
+
+            # related 一跳扩展：主卡确认相关时，补最多 2 张关联卡，
+            # 解决「跨卡问题只答一半」。仅 HybridRetriever 支持。
+            if hasattr(self.retriever, "expand_related"):
+                documents = self.retriever.expand_related(documents, limit=2)
 
             # 组装上下文
             prompt = self.context_assembler.assemble(
@@ -126,6 +142,9 @@ class RAGPipeline:
             # 构建引用来源
             sources = self.context_assembler.format_sources(documents)
 
+            trace.prompt_cards = [d.id for d in documents]
+            trace.prompt_truncated = len(prompt) >= 6000
+
             result = RAGResult(
                 question=question,
                 prompt=prompt,
@@ -133,6 +152,7 @@ class RAGPipeline:
                 sources=sources,
                 category=category,
                 search_query=search_query or question.text,
+                trace=trace,
             )
 
             logger.info(
