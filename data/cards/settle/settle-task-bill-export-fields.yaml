@@ -1,0 +1,40 @@
+card_id: settle-task-bill-export-fields
+type: task
+title: 账单导出时想加「实际重量」字段，导出面板里找不到怎么办？
+one_liner: 账单导出支持勾选「实际重量」「计费重量」「体积」等字段，在导出字段列表里勾上即可；列表里没有就换对应账单类型。
+body: |
+  【先分清导的是哪种账单】
+  账单类的数据在「结算管理」下，和「数据中心 → 我的报表」是两套不同的取数：
+  · **运费/月结账单导出** → 字段来自账单明细，含计费重量、实际重量、体积、包裹数量等
+  · **我的报表** → 字段取决于报表维度，是另一套可选字段
+
+  想让账单里出现「实际重量」，走的是**账单导出**这一套，不是我的报表。
+
+  【怎么加实际重量字段】
+  1. 进入 结算管理 → 订单对账 / 账单明细
+  2. 点【导出】（或账单明细的导出）
+  3. 在 **导出字段勾选** 列表里找到「实际重量」并勾选
+  4. 确认导出
+
+  可勾选的重量类字段有：**计费重量、实际重量、托寄物总体积、包裹数量**，
+  实际重量和计费重量是两个不同字段，按需勾选。
+
+  【为什么搜不到 / 列表里没有】
+  · 勾选面板是分页或需要展开的，先确认滚到底、看全字段列表
+  · 当前账单类型/维度可能不含该字段，换对应的账单明细类型再看
+  · 确实列表里始终没有，联系项目组确认该账单是否带实际重量
+
+  【字段口径】实际重量是运单上回传的实际托寄重量（real_weight_qty），
+  与计费重量（按体积/规则换算后用于计费）不是同一个值，对账时别混用。
+anchors: [实际重量, 计费重量, 账单字段, 导出字段, 账单导出, 拉取账单, 账单明细字段, 重量字段, realWeightQty, 托寄物总体积]
+module: 顺店通
+entry_path: 结算管理 → 订单对账 / 账单明细 → 导出
+roles: [一级组织管理员, 财务, 运营]
+permissions: [结算管理]
+source_ref:
+  - eps-store-core-united-store-be/united-store-manager/src/main/java/com/sf/united/store/manager/vo/FeeDetailVO.java#L67 实际重量 CheckRow
+  - eps-store-core-united-store-be/united-store-resource/src/main/java/com/sf/united/store/resource/pojo/auto/UsBillDetailDo.java#L170 realWeightQty
+owner: "01415465"
+verified_at: 2026-11-30
+expires_at: 2027-05-30
+related: [settle-task-bill-detail, sdt-task-custom-report]

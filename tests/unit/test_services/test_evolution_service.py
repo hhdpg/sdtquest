@@ -19,6 +19,7 @@ def repo() -> MagicMock:
     r = MagicMock()
     r.no_match_breakdown = MagicMock(return_value={})
     r.list_no_match = MagicMock(return_value=[])
+    r.list_useless_feedback = MagicMock(return_value=[])
     return r
 
 
@@ -71,6 +72,24 @@ class TestInsightReport:
         report = service.build_insight_report(days=1)
         assert "已解决" in report
         assert "没用" in report
+
+    def test_success_but_useless_listed(self, service, repo) -> None:
+        """success 但被标「没用」要单独成节
+
+        回归：反馈只统计未命中记录时，「答非所问 / 太简陋」
+        这类问题永远不会出现在洞察报告里。
+        """
+        repo.no_match_breakdown.return_value = {}
+        repo.list_no_match.return_value = []
+        repo.list_useless_feedback.return_value = [
+            {"question": "怎么配置审批", "answer": "去页面看看", "status": "success",
+             "no_match_reason": "", "feedback": "useless", "created_at": "x"},
+        ]
+
+        report = service.build_insight_report(days=1)
+
+        assert "答非所问" in report
+        assert "怎么配置审批" in report
 
 
 class TestTopThemes:

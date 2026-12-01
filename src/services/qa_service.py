@@ -99,9 +99,13 @@ class QAService:
     7. 记录问答日志
 
     不同问题分类使用不同的生成策略:
-    - 标准操作类 (operation_guide): temperature=0.3, 检索阈值>0.8
-    - 灵活推理类 (process_inquiry, anomaly_troubleshoot): temperature=0.7, 检索阈值>0.6
+    - 标准操作类 (operation_guide): temperature=0.3
+    - 灵活推理类 (process_inquiry, anomaly_troubleshoot): temperature=0.3
     - 其他 (general): 使用灵活推理策略
+
+    两类温度默认都是 0.3：业务问答以事实为主，不需要创造性，
+    高温会让小模型把知识库规则「自由发挥」成大致方向。仅保留
+    两个参数是为了允许按场景单独调整。
 
     Attributes:
         llm: LLM 客户端，用于生成答案
@@ -122,7 +126,7 @@ class QAService:
 
     Note:
         - 标准操作类问题使用 temperature=0.3，确保回答准确
-        - 灵活推理类问题使用 temperature=0.7，允许更灵活的推理
+        - 灵活推理类默认同为 0.3（事实问答不需要创造性）
         - 处理时间通常 < 30 秒
 
     See Also:
@@ -290,11 +294,20 @@ class QAService:
                 bool(getattr(question, "image_context", "").strip())
                 and not rag_result.documents
             )
-            status = (
-                AnswerStatus.NO_MATCH
-                if (self._is_refusal(answer_text) and not has_image_only)
-                else AnswerStatus.SUCCESS
-            )
+
+            # 相关性判定：sources 为空、或首卡未经规则确认相关（相关性为 0），
+            # 说明检索没真正命中相关卡，答案可能泛化/答非所问，不能算成功。
+            # 有截图按截图作答属于例外（答案来源不是知识库）。
+            low_relevance = not has_image_only and self._is_low_relevance(rag_result)
+
+            is_refusal = self._is_refusal(answer_text)
+            if is_refusal and not has_image_only:
+                status = AnswerStatus.NO_MATCH
+            elif low_relevance:
+                status = AnswerStatus.NO_MATCH
+            else:
+                status = AnswerStatus.SUCCESS
+
             confidence = (
                 0.0 if status == AnswerStatus.NO_MATCH
                 else self._calculate_confidence(rag_result, category)
@@ -309,9 +322,16 @@ class QAService:
                 confidence=confidence,
                 category=category or QuestionCategory.GENERAL,
                 status=status,
-                # 检索有结果却拒答 → 疑似提示词误伤（可救回）；否则是真缺知识
+                # 未命中分型：
+                # - refusal：检索命中相关卡却被拒答（提示词误伤，可救回）
+                # - low_relevance：检索到候选但未确认相关（换卡/调检索更对症）
+                # - gap：检索完全无结果（真缺知识）
                 no_match_reason=(
-                    ("refusal" if rag_result.documents else "gap")
+                    (
+                        "refusal" if is_refusal
+                        else "low_relevance" if low_relevance
+                        else "gap"
+                    )
                     if status == AnswerStatus.NO_MATCH else ""
                 ),
             )
@@ -378,8 +398,8 @@ class QAService:
         """
         根据问题分类获取生成温度。
 
-        标准操作类使用较低温度（0.3）确保准确性，
-        其他分类使用较高温度（0.7）允许灵活推理。
+        两类默认都是 0.3：业务问答以事实为主，低温避免小模型改写规则；
+        两个参数分开保留，便于按场景单独调高或调低。
 
         Args:
             category: 问题分类
@@ -554,6 +574,62 @@ class QAService:
             )
 
         return result
+
+    def _is_low_relevance(self, rag_result: RAGResult) -> bool:
+        """
+        判断检索结果是否「没有真正命中相关卡」。
+
+        判据（任一成立则视为相关，全部不成立才算低相关）：
+        - 首卡经规则重排确认（relevance > 0）
+        - 首卡经语义确认（dense_similarity ≥ 语义确认阈值）
+        - 首卡来自 Dense 召回且带了相似度（旧数据兼容：无新字段时按 relevance 判）
+
+        为什么不能只看规则分：规则只看 title / one_liner / anchors 的字面重合，
+        用户口语换说法（「货到了没签字咋证明」对 POD 卡）时规则给 0 分，
+        但语义召回其实已经排在第一位。只看规则会把召回正确的卡判成「没资料」。
+
+        Args:
+            rag_result: RAG 检索结果
+
+        Returns:
+            True 表示低相关，不应算成功
+        """
+        if not rag_result.documents or not rag_result.sources:
+            return True
+
+        top = rag_result.documents[0]
+
+        # 检索器已标注来源：rule / dense 都表示「已确认相关」
+        source = getattr(top, "relevance_source", "")
+        if source in ("rule", "dense"):
+            return False
+
+        # 兼容未经检索器标注的候选（如测试直接构造的 KnowledgeItem）
+        if float(getattr(top, "relevance", 0.0)) > 0.0:
+            return False
+
+        dense_sim = float(getattr(top, "dense_similarity", 0.0))
+        if dense_sim > 0.0:
+            return dense_sim < self._dense_confirm_threshold()
+
+        # 两路信号都没有 → 维持旧行为
+        return True
+
+    def _dense_confirm_threshold(self) -> float:
+        """
+        语义确认阈值，按当前 provider 取值。
+
+        Returns:
+            余弦相似度阈值
+        """
+        glm = (
+            self.provider_manager is not None
+            and self.provider_manager.current == "glm"
+        )
+        return (
+            settings.RAG_GLM_DENSE_CONFIRM_THRESHOLD if glm
+            else settings.RAG_DENSE_CONFIRM_THRESHOLD
+        )
 
     def _calculate_confidence(
         self,

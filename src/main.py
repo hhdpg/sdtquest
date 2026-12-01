@@ -118,6 +118,47 @@ def init_infrastructure() -> dict:
 # 服务实例创建
 # ============================================================================
 
+async def _check_index_consistency() -> None:
+    """
+    启动时检查卡片文件数与各 provider 向量集合数是否一致。
+
+    卡片变更后若忘记重建索引，会出现「库里没资料」的假未命中。
+    这里只告警不阻断启动：当前 provider 缺卡才严重，非当前 provider
+    缺卡仅提示（切换 provider 前需补建）。
+    """
+    from pathlib import Path
+
+    try:
+        card_count = len(list(Path("data/cards").rglob("*.yaml")))
+    except Exception as e:
+        logger.warning("索引一致性检查跳过：读取卡片失败 | error={}", str(e))
+        return
+
+    from src.llm.factory import collection_for
+    from src.rag.vectorstore import ChromaVectorStore
+
+    current = settings.LLM_PROVIDER
+    for provider in ("glm", "local"):
+        try:
+            vs = ChromaVectorStore(
+                collection_name=collection_for(provider),
+                persist_dir=settings.CHROMA_PERSIST_DIR,
+            )
+            n = await vs.count()
+        except Exception:
+            logger.warning("索引检查：{} 集合不存在或读取失败", provider)
+            continue
+        if n != card_count:
+            msg = "卡片 {} 张 ≠ {} 集合 {} 条，索引可能未同步（差 {} 条）"
+            args = (card_count, provider, n, card_count - n)
+            if provider == current:
+                logger.error("索引不一致（当前 provider）| " + msg, *args)
+            else:
+                logger.warning("索引不一致（非当前 provider）| " + msg, *args)
+        else:
+            logger.info("索引一致 | provider={} | {} 条", provider, n)
+
+
 def create_services(infra: dict) -> dict:
     """
     创建业务服务实例。
@@ -494,6 +535,9 @@ async def lifespan(app):
 
     # 初始化基础设施
     infra = init_infrastructure()
+
+    # 索引一致性检查（卡片与向量集合是否同步，不同步仅告警不阻断）
+    await _check_index_consistency()
 
     # 创建服务
     services = create_services(infra)

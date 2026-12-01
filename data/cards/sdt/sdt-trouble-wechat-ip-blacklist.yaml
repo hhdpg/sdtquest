@@ -1,0 +1,40 @@
+card_id: sdt-trouble-wechat-ip-blacklist
+type: trouble
+title: 微信里点链接提示「请求IP已拉入黑名单」是什么原因？
+one_liner: 这是微信/小程序网关侧的访问限制，不是顺店通系统本体的报错；要域名/IP 白名单由微信开放平台或网络出口方处理。
+body: |
+  【这个报错是谁报的】
+  「请求IP已拉入黑名单」出现在**微信内打开链接/小程序**时，
+  是**微信侧（或中间网关）对来源 IP 的访问限制**，
+  不是顺店通业务系统返回的提示。
+
+  顺店通系统里和「黑名单」相关的只有业务类限制，都不是这个提示：
+  · **月结卡号黑名单**：下单校验月结卡时用（提示「月结卡号已加入黑名单」）
+  · **电话防骚扰黑名单**：收寄件联系电话校验
+  这两类都发生在下单环节，和「微信打开链接被拦」不是一回事。
+
+  【常见原因】
+  1. 客户所在网络出口 IP 被微信/服务方列入访问黑名单
+  2. 链接域名未在微信开放平台做业务域名/IP 白名单报备
+  3. 用浏览器能开、微信里打不开 → 多半是微信侧域名/安全策略拦截
+
+  【怎么处理】
+  · 先在**手机浏览器**里打开同一链接验证：浏览器能开、微信不能开，基本确定是微信侧限制
+  · 涉及域名/IP 白名单的，找**小程序/公众号的运营方或网络出口管理方**（微信开放平台侧）处理
+  · 若确认是接入顺店通的 H5/接口被网络侧拦，联系项目组协助排查出口 IP
+  · 顺店通系统内部不会把用户登录 IP 拉黑，所以这类问题不需要在系统后台找开关
+
+  【别和这些混淆】微信登录不上、扫码没反应 → 查「微信授权管理」里的绑定状态；
+  下单报「月结卡号黑名单」→ 是月结卡校验，换卡或联系财务。
+anchors: [请求IP已拉入黑名单, IP黑名单, 微信打不开链接, 微信链接被拦, 域名白名单, 小程序访问限制, 请求IP, 拉入黑名单]
+module: 顺店通
+entry_path: 微信内打开链接 / 小程序
+roles: [运营人员, 客服]
+permissions: []
+source_ref:
+  - eps-store-core-united-store-be/united-store-common/src/main/java/com/sf/united/store/common/enums/BspICBUErrorCodeEnum.java#8174 月结卡号黑名单（业务校验，非登录IP）
+  - eps-store-core-united-store-be/united-store-common/src/main/java/com/sf/united/store/common/request/preorder/ContactInfo.java#电话黑名单防骚扰
+owner: "01415465"
+verified_at: 2026-11-30
+expires_at: 2027-05-30
+related: [sdt-task-wechat-binding, sdt-glossary-monitoring-monthly-card]

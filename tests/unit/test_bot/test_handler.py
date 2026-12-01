@@ -584,6 +584,26 @@ class TestDutyIntegration:
         mock_duty.get_duty_for.assert_not_called()
 
     @pytest.mark.asyncio
+    async def test_success_carries_feedback_hint(self, mock_duty: MagicMock) -> None:
+        """成功回答也要带「没用」反馈入口
+
+        success 也可能是答非所问，只有用户标「没用」才能被发现，
+        所以反馈提示不能只挂在未命中回复上。
+        """
+        qa = MagicMock(spec=QAService)
+        qa.ask = AsyncMock(return_value=Answer(
+            id="a1", question_id="q1", text="答案",
+            status=AnswerStatus.SUCCESS, confidence=0.9,
+        ))
+        sender = self._make_sender()
+        handler = self._make_handler(qa, sender, mock_duty)
+
+        await handler.on_message(self._msg("正常问题"))
+
+        text = sender.send_markdown.call_args.kwargs["text"]
+        assert "没用" in text
+
+    @pytest.mark.asyncio
     async def test_registration_intercepted(self, mock_duty: MagicMock) -> None:
         """值班登记消息应拦截，不进入问答"""
         qa = MagicMock(spec=QAService)

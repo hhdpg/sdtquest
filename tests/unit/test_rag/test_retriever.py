@@ -372,3 +372,86 @@ class TestHybridRetrieverWithRealStore:
             "创建订单", category=QuestionCategory.OPERATION_GUIDE
         )
         assert len(results) > 0, "余弦阈值未被正确应用，检索恒为空"
+
+
+class TestSparseFallback:
+    """Dense 空时 Sparse 精确命中的双路兜底"""
+
+    def _item(self, cid, title, content, one_liner=""):
+        from src.domain.models import KnowledgeItem
+        from src.domain.models.knowledge import KnowledgeType
+        return KnowledgeItem(
+            id=cid, type=KnowledgeType.MANUAL, title=title,
+            content=content, one_liner=one_liner,
+        )
+
+    def test_exact_sparse_hits_counts_english_token(self):
+        from src.rag.retriever import HybridRetriever
+        r = HybridRetriever.__new__(HybridRetriever)
+        items = [self._item("c1", "报错", "org.apache.ibatis.executor.BatchExecutorException 处理")]
+        # 查询里带英文标识，文档也含 -> 计为精确命中
+        n = r._count_exact_sparse_hits("ibatis BatchExecutorException 报错", items)
+        assert n >= 1
+
+    def test_only_generic_chinese_not_counted(self):
+        from src.rag.retriever import HybridRetriever
+        r = HybridRetriever.__new__(HybridRetriever)
+        items = [self._item("c1", "订单管理", "订单相关的通用说明")]
+        # 纯 2-3 字泛词，不算精确命中
+        n = r._count_exact_sparse_hits("订单 管理", items)
+        assert n == 0
+
+    def test_no_sparse_results(self):
+        from src.rag.retriever import HybridRetriever
+        r = HybridRetriever.__new__(HybridRetriever)
+        assert r._count_exact_sparse_hits("anything", []) == 0
+
+
+class TestDenseSimilarityCarried:
+    """候选上必须携带 Dense 相似度，供上层做相关性判定
+
+    回归：规则重排按字面给分，口语问法得 0 分；上层若只看规则分，
+    会把 Dense 已排第 1 的正确卡判成「没资料」。
+    """
+
+    @pytest.mark.asyncio
+    async def test_candidates_carry_dense_similarity(self):
+        hit = make_item("dense_hit", title="签收单在哪看")
+        # Dense 返回这张卡，相似度 0.61
+        mock_vs = MagicMock()
+        mock_vs.search_scored = AsyncMock(return_value=[(hit, 0.61)])
+        mock_vs.search_by_keywords = AsyncMock(return_value=[])
+        mock_emb = MagicMock()
+        mock_emb.embed_query = AsyncMock(return_value=[0.1, 0.2])
+
+        with patch("src.rag.retriever.ChromaVectorStore"), \
+             patch("src.rag.retriever.EmbeddingService"):
+            retriever = HybridRetriever(vectorstore=mock_vs, embedding=mock_emb)
+        # 规则重排一律给 0 分，模拟字面不重合
+        retriever._rerank_with_rules = MagicMock(
+            side_effect=lambda q, items, ds, k, dense_sim_by_id=None: (
+                retriever._fill_dense_similarity(items, dense_sim_by_id or {}),
+                items[:k],
+            )[1]
+        )
+
+        result = await retriever.retrieve("货到了没签字咋证明")
+
+        assert result, "Dense 命中却无候选"
+        assert result[0].dense_similarity == pytest.approx(0.61)
+
+    def test_confirm_threshold_by_provider(self):
+        """语义确认阈值按 provider 取值"""
+        from src.config import settings
+
+        class _M:
+            def __init__(self, p):
+                self.current = p
+
+        with patch("src.rag.retriever.ChromaVectorStore"), \
+             patch("src.rag.retriever.EmbeddingService"):
+            local = HybridRetriever(provider_manager=_M("local"))
+            glm = HybridRetriever(provider_manager=_M("glm"))
+
+        assert local._dense_confirm_threshold() == settings.RAG_DENSE_CONFIRM_THRESHOLD
+        assert glm._dense_confirm_threshold() == settings.RAG_GLM_DENSE_CONFIRM_THRESHOLD

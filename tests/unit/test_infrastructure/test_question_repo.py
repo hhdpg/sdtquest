@@ -258,3 +258,29 @@ class TestEvolutionColumns:
         assert repo.find_latest_unresolved(q.sender_id) == "ae3"
         repo.set_feedback("ae3", "resolved")
         assert repo.find_latest_unresolved(q.sender_id) is None
+
+    def test_find_latest_unresolved_covers_success(self, db_and_repo):
+        """success 的回答也要能被反馈定位
+
+        回归：反馈只查 NO_MATCH，导致「status=success 但答得没用」
+        的问题永远落不了库，简陋回答无法被发现。
+        """
+        _, repo = db_and_repo
+        q = make_question(qid="qe4", text="怎么下单")
+        ans = make_answer(aid="ae4", qid="qe4", status=AnswerStatus.SUCCESS)
+        repo.save(q, ans)
+
+        assert repo.find_latest_unresolved(q.sender_id) == "ae4"
+
+    def test_list_useless_feedback_includes_success(self, db_and_repo):
+        """「没用」反馈清单要能带出 success 记录（供洞察报告发现简陋回答）"""
+        _, repo = db_and_repo
+        q = make_question(qid="qe5", text="怎么配置审批")
+        ans = make_answer(aid="ae5", qid="qe5", status=AnswerStatus.SUCCESS)
+        repo.save(q, ans)
+        repo.set_feedback("ae5", "useless")
+
+        items = repo.list_useless_feedback(days=7)
+
+        assert any(i["question"] == "怎么配置审批" and i["status"] == "success"
+                   for i in items)

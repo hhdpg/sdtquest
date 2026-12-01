@@ -67,7 +67,13 @@ class EvolutionService:
         gap = breakdown.get("gap", 0)
         unknown = breakdown.get("unknown", 0)
 
-        if total == 0:
+        # 全量「没用」反馈（含 success 回答）：这是「答得很简陋 / 答非所问」
+        # 的主要发现渠道 —— 状态是 success，但用户并不满意。
+        # 必须在「无未命中」的早退之前取，否则这类问题会被整体吞掉。
+        useless_all = self.question_repo.list_useless_feedback(days=days, limit=500)
+        success_useless = [i for i in useless_all if i.get("status") == "success"]
+
+        if total == 0 and not success_useless:
             return f"# 知识库洞察（近 {days} 天）\n\n近 {days} 天没有未命中的问题，状态良好。"
 
         lines = [f"# 知识库洞察（近 {days} 天，截至 {date.today().isoformat()}）", ""]
@@ -106,6 +112,16 @@ class EvolutionService:
             lines.append("## 用户反馈")
             lines.append(f"- 标记「已解决」：{len(resolved)} 条（可提炼为知识卡）")
             lines.append(f"- 标记「没用」：{len(useless)} 条（需重点跟进）")
+            lines.append("")
+
+        # 全量「没用」反馈（含 success 回答）：这是「答得很简陋 / 答非所问」
+        # 的主要发现渠道 —— 状态是 success，但用户并不满意。
+        if success_useless:
+            lines.append("## 答非所问 / 太简陋（标记「没用」但状态为成功）")
+            lines.append("这些回答没被拒答，但用户认为没用，"
+                         "优先查卡内容是否太薄或召回错卡：")
+            for item in success_useless[:_SAMPLE_LIMIT]:
+                lines.append(f"- {item['question'][:60]}")
             lines.append("")
 
         # 高频问题归类：按问题的前若干字粗聚类，找出反复出现的主题

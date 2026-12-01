@@ -133,19 +133,33 @@ class HybridRetriever:
             sparse_results = await self._sparse_retrieve(query, top_k * 2, filters)
             logger.debug("Sparse 检索完成 | found={}", len(sparse_results))
 
+            # Dense 相似度按 card_id 记账：后续候选可能从 Sparse 进入，
+            # 更可能被规则重排换序，相关性判定需要的是「这张卡的语义分」，
+            # 不是「它在哪一路排第几」。
+            dense_sim_by_id = {item.id: float(sim) for item, sim in dense_scored}
+
             # RRF 只负责融合排序，不参与阈值判断
             dense_results = [item for item, _ in dense_scored]
             merged = self._rrf_merge(dense_results, sparse_results)
 
-            # 若 Dense 无任何命中，则说明语义上也不相关，直接判定未命中；
-            # 否则以 RRF 排序结果取 top_k（阈值已在上一步按余弦相似度过滤）
+            # ── 双路兜底 ──
+            # Dense 全被阈值滤掉时不再直接判未命中：若 Sparse 命中的是
+            # 「高区分度关键词」（精确报错串、英文标识、数字/型号等），说明
+            # 语义模型不擅长但字面精确对上，允许进入重排交给规则打分裁决。
+            # 纯泛词命中（如「订单」「问题」）区分度低，仍直接判未命中，
+            # 避免把无关卡塞进候选。
             if not dense_results:
+                exact_hits = self._count_exact_sparse_hits(query, sparse_results)
+                if exact_hits == 0:
+                    logger.info(
+                        "混合检索未命中 | dense=0 | sparse={} | reason=语义低且无精确关键词",
+                        len(sparse_results),
+                    )
+                    return []
                 logger.info(
-                    "混合检索未命中 | dense=0 | sparse={} | reason=语义相似度低于阈值",
-                    len(sparse_results),
+                    "Dense 空但 Sparse 有精确命中，进入重排 | sparse={} | exact={}",
+                    len(sparse_results), exact_hits,
                 )
-                return []
-
             # 重排需要比最终结果更大的候选池——若先按 top_k 截断，
             # 正确答案可能已被切掉，重排也救不回来。
             # 取 top_k*3（向上取整且至少 10 条）作为重排输入。
@@ -155,7 +169,20 @@ class HybridRetriever:
             # ── 关键词规则重排（九条防误召回规则）──
             # RRF 只看相对排名，无法处理"泛化词误命中""跨域串味"等问题。
             # 这里用 card_scoring 对候选池重新打分，再截断到 top_k。
-            items = self._rerank_with_rules(query, candidates, dense_scored, top_k)
+            items = self._rerank_with_rules(
+                query, candidates, dense_scored, top_k, dense_sim_by_id=dense_sim_by_id
+            )
+
+            # 规则只看 title/one_liner/anchors 的字面重合，口语换说法时会
+            # 判 0，但语义召回（Dense 相似度）可能已经确认相关。这里把
+            # 「语义已确认、规则未确认」的卡标记为 dense 来源，避免上层
+            # 把召回正确的卡误判成「没资料」。
+            confirm_threshold = self._dense_confirm_threshold()
+            for item in items:
+                if item.relevance > 0:
+                    item.relevance_source = "rule"
+                elif item.dense_similarity >= confirm_threshold:
+                    item.relevance_source = "dense"
 
             logger.info(
                 "混合检索完成 | dense={} | sparse={} | merged={} | final={}",
@@ -175,6 +202,7 @@ class HybridRetriever:
         items: list[KnowledgeItem],
         dense_scored: list[tuple[KnowledgeItem, float]],
         top_k: int,
+        dense_sim_by_id: dict[str, float] | None = None,
     ) -> list[KnowledgeItem]:
         """
         用九条关键词规则对候选集重排。
@@ -187,6 +215,7 @@ class HybridRetriever:
             items: 向量/关键词召回后的候选
             dense_scored: 带相似度分数的候选（用于回退）
             top_k: 返回条数
+            dense_sim_by_id: card_id → Dense 相似度（回填到候选上）
 
         Returns:
             重排后的知识条目
@@ -216,12 +245,16 @@ class HybridRetriever:
             ranked = scorer.rank(query, card_dicts, top_k=len(card_dicts))
             if not ranked:
                 # 规则分全部低于阈值：可能是配置缺失或新业务未接入，
-                # 此时信任向量召回，不做干预。
+                # 此时信任向量召回，不做干预。但由于不是规则确认的相关卡，
+                # 首卡相关性标记为 0，交给上层据此判定是否算成功。
                 logger.warning(
                     "规则重排无命中，回退向量排序 | candidates={}",
                     len(items),
                 )
-                return items[:top_k]
+                fallback = items[:top_k]
+                self._mark_relevance(fallback, 0.0)
+                self._fill_dense_similarity(fallback, dense_sim_by_id or {})
+                return fallback
 
             # 按重排后的 card_id 顺序还原 KnowledgeItem
             reranked = [item_by_cid[d["card_id"]] for _, d in ranked
@@ -233,17 +266,46 @@ class HybridRetriever:
                 if it.id not in seen:
                     reranked.append(it)
 
+            # 写入相关性：规则已按分降序且过了阈值，首卡取实际规则分，
+            # 其余候选分递减标记（不参与成功判定，仅首卡有意义）。
+            score_by_cid = {d["card_id"]: s for s, d in ranked}
+            for it in reranked:
+                it.relevance = float(score_by_cid.get(it.id, 0.0))
+
+            # 回填 Dense 相似度：重排换了顺序、也可能把 Sparse 进来的
+            # 候选顶上来，相关性判定必须按卡自己的语义分判断。
+            self._fill_dense_similarity(reranked, dense_sim_by_id or {})
+
             logger.debug(
-                "规则重排完成 | before={} | after={}",
+                "规则重排完成 | before={} | after={} | top_score={:.2f}",
                 items[0].title[:20] if items else "",
                 reranked[0].title[:20] if reranked else "",
+                reranked[0].relevance if reranked else 0.0,
             )
             return reranked[:top_k]
 
         except Exception as e:
             # 重排是增强能力，失败不应影响主检索链路
             logger.warning("规则重排失败，回退向量排序 | error={}", str(e))
-            return items[:top_k]
+            fallback = items[:top_k]
+            self._mark_relevance(fallback, 0.0)
+            self._fill_dense_similarity(fallback, dense_sim_by_id or {})
+            return fallback
+
+    @staticmethod
+    def _fill_dense_similarity(
+        items: list[KnowledgeItem],
+        dense_sim_by_id: dict[str, float],
+    ) -> None:
+        """把 Dense 相似度回填到候选上（Sparse-only 候选保持 0）。"""
+        for it in items:
+            it.dense_similarity = float(dense_sim_by_id.get(it.id, 0.0))
+
+    @staticmethod
+    def _mark_relevance(items: list[KnowledgeItem], value: float) -> None:
+        """把一批候选的相关性统一置为指定值（无规则确认时用 0）。"""
+        for it in items:
+            it.relevance = value
 
     def _get_scorer(self):
         """惰性初始化打分器（配置缺失时抛错会被上层捕获）"""
@@ -408,6 +470,44 @@ class HybridRetriever:
         # OR 条件过多会拖慢检索，截断到上限
         return keywords[: settings.RAG_SPARSE_MAX_KEYWORDS]
 
+    def _count_exact_sparse_hits(
+        self,
+        query: str,
+        sparse_results: list[KnowledgeItem],
+    ) -> int:
+        """
+        统计 Sparse 结果中「高区分度关键词」的命中数量（双路兜底用）。
+
+        区分度定义：从问题里提取的关键词中，长度 >=3 且含英文/数字/下划线，
+        或长度 >=4 的中文串（如完整报错片段、专有名词）。这类词 Dense 常因
+        语义稀释给低分，但字面命中几乎不会误召回。纯泛词（2-3 字中文）不计。
+
+        Args:
+            query: 用户问题
+            sparse_results: Sparse 命中的候选
+
+        Returns:
+            同时满足「在候选中命中」的区分度关键词个数
+        """
+        if not sparse_results:
+            return 0
+
+        keywords = self._extract_keywords(query)
+        distinctive = [
+            k for k in keywords
+            if (bool(re.search(r"[A-Za-z0-9_]", k)) and len(k) >= 3)
+            or (len(k) >= 4 and re.fullmatch(r"[\u4e00-\u9fff]+", k))
+        ]
+        if not distinctive:
+            return 0
+
+        hit = 0
+        for item in sparse_results:
+            doc = f"{item.title} {item.content} {item.one_liner or ''}"
+            if any(k in doc for k in distinctive):
+                hit += 1
+        return hit
+
     @staticmethod
     def _is_meaningful_keyword(token: str) -> bool:
         """
@@ -526,6 +626,21 @@ class HybridRetriever:
         return (
             self.provider_manager is not None
             and self.provider_manager.current == "glm"
+        )
+
+    def _dense_confirm_threshold(self) -> float:
+        """
+        语义确认阈值：Dense 相似度达到该值即认为召回了相关卡。
+
+        规则重排只看字面重合，口语换说法时会给 0 分；此时用 Dense
+        相似度兜底判断相关性。阈值按 provider 分别标定（分布不同）。
+
+        Returns:
+            当前 provider 下用于「语义确认」的余弦相似度阈值
+        """
+        return (
+            settings.RAG_GLM_DENSE_CONFIRM_THRESHOLD if self._using_glm()
+            else settings.RAG_DENSE_CONFIRM_THRESHOLD
         )
 
 

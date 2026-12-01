@@ -313,7 +313,10 @@ class SQLiteQuestionRepository:
         self, sender_id: str, days: int = 1,
     ) -> str | None:
         """
-        查某用户最近的未命中且尚无反馈的记录 ID（供「已解决」反馈定位）。
+        查某用户最近一条尚无反馈的记录 ID（供「已解决 / 没用」反馈定位）。
+
+        不限定 status：success 的回答同样可能「答非所问 / 太简陋」，
+        用户回「没用」时必须能落到那条记录上，否则这类问题永远不可见。
 
         Args:
             sender_id: 提问人 ID
@@ -328,10 +331,16 @@ class SQLiteQuestionRepository:
                 """
                 SELECT id FROM question_records
                 WHERE sender_id = ? AND created_at >= ?
-                  AND status = ? AND feedback IS NULL
+                  AND feedback IS NULL
+                  AND status IN (?, ?)
                 ORDER BY created_at DESC LIMIT 1
                 """,
-                (sender_id, cutoff.isoformat(), AnswerStatus.NO_MATCH.value),
+                (
+                    sender_id,
+                    cutoff.isoformat(),
+                    AnswerStatus.SUCCESS.value,
+                    AnswerStatus.NO_MATCH.value,
+                ),
             )
             row = cursor.fetchone()
             return row["id"] if row else None
@@ -405,6 +414,45 @@ class SQLiteQuestionRepository:
             ]
         except Exception as e:
             logger.error("列出未命中记录失败 | error={}", str(e))
+            return []
+
+    def list_useless_feedback(
+        self, days: int = 7, limit: int = 200,
+    ) -> list[dict]:
+        """
+        列出被标记为「没用」的记录（不限 status）。
+
+        success 但被用户标「没用」是「简陋 / 答非所问」的唯一发现渠道，
+        只看未命中的话，这类问题永远不会进洞察报告。
+
+        Args:
+            days: 最近 N 天
+            limit: 最大条数
+
+        Returns:
+            [{question, answer, status, no_match_reason, feedback, created_at}]
+        """
+        try:
+            cutoff = datetime.now() - timedelta(days=days)
+            rows = self.db.execute(
+                "SELECT question, answer, status, no_match_reason, feedback, created_at "
+                "FROM question_records WHERE created_at >= ? AND feedback = ? "
+                "ORDER BY created_at DESC LIMIT ?",
+                (cutoff.isoformat(), "useless", limit),
+            ).fetchall()
+            return [
+                {
+                    "question": row["question"],
+                    "answer": row["answer"],
+                    "status": row["status"],
+                    "no_match_reason": row["no_match_reason"],
+                    "feedback": row["feedback"],
+                    "created_at": row["created_at"],
+                }
+                for row in rows
+            ]
+        except Exception as e:
+            logger.error("列出无用反馈记录失败 | error={}", str(e))
             return []
 
     def save_daily_summary(

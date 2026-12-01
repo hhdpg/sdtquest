@@ -218,6 +218,44 @@ class TestSearchByKeywords:
         miss = await store.search_by_keywords(["创建"], top_k=5, filters={"type": "button"})
         assert miss == []
 
+    @pytest.mark.asyncio
+    async def test_keyword_ordering_not_truncated_by_insert_order(
+        self, store: ChromaVectorStore
+    ):
+        """回归：get 按存储序返回，top_k 截断会丢掉真正的命中卡
+
+        历史现象：搜「体积」时 Chroma 按 card_id 字典序返回，
+        目标卡排在 10 名之后被截掉。现在先放大召回，再按字段加权重排。
+        """
+        # 一批不含目标词、但 id 字典序更靠前的卡（模拟 adi-* 卡）
+        noise = [
+            make_item(f"a{i:02d}-noise", f"无关卡片{i}", "订单 打印 报表")
+            for i in range(20)
+        ]
+        target = make_item("zz-target", "自定义报表", "报表取数可以选体积字段")
+        await store.add_with_embeddings(
+            noise + [target],
+            [vec([1.0, 0.0, 0.0])] * (len(noise) + 1),
+        )
+
+        results = await store.search_by_keywords(["体积"], top_k=5)
+
+        assert results, "目标卡被存储序截断"
+        assert results[0].id == "zz-target"
+
+    @pytest.mark.asyncio
+    async def test_keyword_orders_by_field_weight(self, store: ChromaVectorStore):
+        """同一关键词：标题命中 > 正文命中"""
+        in_body = make_item("k-body", "其他说明", "体积在报表里配置")
+        in_title = make_item("k-title", "体积怎么填", "在订单里填写")
+        await store.add_with_embeddings(
+            [in_body, in_title], [vec([1.0, 0.0, 0.0])] * 2
+        )
+
+        results = await store.search_by_keywords(["体积"], top_k=2)
+
+        assert [r.id for r in results] == ["k-title", "k-body"]
+
 
 class TestDeleteAndClear:
     """删除与清空测试"""

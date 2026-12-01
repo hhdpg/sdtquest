@@ -39,6 +39,15 @@ class KnowledgeItem(BaseModel):
     # 检索重排需要原始 one_liner（不能用 content 首句还原，句号会被吞掉）。
     one_liner: str | None = None
     module: str | None = None
+    # 规则重排给出的相关性分（供上层判断「检索是否真的命中相关卡」）。
+    # 0 表示未经过规则重排或规则未给出有效分。
+    relevance: float = 0.0
+    # 由哪一路召回确认相关：dense=语义相似度过线，rule=规则重排过线。
+    # 规则只看 title/one_liner/anchors 的字面重合，用户口语换说法时
+    # 会出现「语义召回对了、规则判 0」的误杀，因此两者不能混为一谈。
+    relevance_source: str = ""
+    # Dense 检索的余弦相似度（0~1）。规则分未确认时用它兜底判断相关度。
+    dense_similarity: float = 0.0
     embedding: list[float] | None = None
     created_at: datetime = Field(default_factory=datetime.now)
     updated_at: datetime = Field(default_factory=datetime.now)

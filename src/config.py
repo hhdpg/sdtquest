@@ -84,6 +84,20 @@ class Settings(BaseSettings):
     RAG_THRESHOLD_GLM_FLEXIBLE: float = 0.54
     RAG_THRESHOLD_GLM_GENERAL: float = 0.54
     RAG_SPARSE_MAX_KEYWORDS: int = 8         # 关键词检索最多使用的 n-gram 数
+    # 语义确认阈值：规则重排未给分时，Dense 相似度达到此值即认为「召回相关卡」。
+    # 标定依据（本地 bge-m3，178 条人工同域集 + 10 条域外负样本）：
+    #   gold 卡相似度 min 0.429 / p1 0.477；域外问题 top1 最高 0.467。
+    # 取 0.48 落在两者之间：能救回「语义召回对了但规则判 0」的口语问法，
+    # 又不会把「股票行情」这类域外问题当成命中。
+    RAG_DENSE_CONFIRM_THRESHOLD: float = 0.48
+    # GLM embedding-3 分布整体偏高。2026-12-01 在 knowledge_base_glm（239 条）上实测：
+    #   正样本 178 集 gold 相似度 min 0.531 / p1 0.559 / p5 0.598；
+    #   负样本（域外问题）top1 最大 0.583（打印机卡纸），完全无关的最高 0.512。
+    # 两者有交集，取 0.59 压住全部负样本；口语问法若 gold sim 仅 0.565 会被判
+    # low_relevance，但其 Dense top1 本就不是 gold，不损失答案质量。
+    # 完整标定记录见 docs/project-design-knowledge-retrieval.md §3.10。
+    RAG_GLM_DENSE_CONFIRM_THRESHOLD: float = 0.59
+
     # 上下文长度控制（字符数）：默认值面向本地 9B 的 8k 窗口。
     # GLM 窗口远大于此，用 *_GLM 放宽，避免长卡片被截断丢要点。
     RAG_MAX_DOC_CHARS: int = 1500            # 单篇知识文档最大字符数
@@ -92,8 +106,10 @@ class Settings(BaseSettings):
     RAG_MAX_CONTEXT_CHARS_GLM: int = 12000
 
     # ── 生成参数 ──
+    # 业务问答以事实为主，不需要创造性；统一低温，避免小模型把
+    # 知识库里的规则「自由发挥」成大致方向。
     LLM_TEMPERATURE_STANDARD: float = 0.3
-    LLM_TEMPERATURE_FLEXIBLE: float = 0.7
+    LLM_TEMPERATURE_FLEXIBLE: float = 0.3
     LLM_MAX_TOKENS: int = 2048
     LLM_CONTEXT_WINDOW: int = 8192
 

@@ -33,6 +33,9 @@ class TestQAPipelineIntegration:
                 content="在订单管理页面点击「新建订单」按钮。",
                 page_name="订单管理",
                 page_path="/order",
+                # 规则重排确认相关（成功判定要求首卡被确认，见 _is_low_relevance）
+                relevance=8.0,
+                relevance_source="rule",
             ),
         ]
         rag_result = RAGResult(

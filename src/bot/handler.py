@@ -714,7 +714,10 @@ class BotHandler:
         at_names: list[str],
     ) -> Answer:
         """
-        当回答未命中知识时，把今日值班人加入 @ 列表并追加提示文案。
+        未命中时 @ 今日值班人；所有回答统一追加反馈提示。
+
+        反馈提示必须覆盖全部回复：success 也可能「答非所问 / 太简陋」，
+        这类问题只有靠用户标「没用」才能被发现（见 evolution_service）。
 
         Args:
             answer: 原始回答
@@ -722,28 +725,31 @@ class BotHandler:
             at_names: 待 @ 的姓名列表（原地追加）
 
         Returns:
-            追加了值班提示的 Answer（原对象无匹配时原样返回）
+            追加了值班提示 / 反馈提示的 Answer
         """
-        if answer.status != AnswerStatus.NO_MATCH:
-            return answer
-
         extra = ""
 
-        # 值班人 @（服务缺失时跳过，但仍追加反馈提示）
-        if self.duty_service:
-            from src.services.duty_service import today_in_tz
+        if answer.status == AnswerStatus.NO_MATCH:
+            # 值班人 @（服务缺失时跳过，但仍追加反馈提示）
+            if self.duty_service:
+                from src.services.duty_service import today_in_tz
 
-            duty = self.duty_service.get_duty_for(today_in_tz())
-            if duty and duty.get("staff_id"):
-                if duty["staff_id"] not in at_ids:
-                    at_ids.append(duty["staff_id"])
-                    at_names.append(duty.get("nick") or duty["staff_id"])
-                nick = duty.get("nick") or "值班人"
-                date_str = today_in_tz().strftime("%m-%d")
-                extra += f"\n\n已 @ {nick}（{date_str} 今日值班）协助处理。"
+                duty = self.duty_service.get_duty_for(today_in_tz())
+                if duty and duty.get("staff_id"):
+                    if duty["staff_id"] not in at_ids:
+                        at_ids.append(duty["staff_id"])
+                        at_names.append(duty.get("nick") or duty["staff_id"])
+                    nick = duty.get("nick") or "值班人"
+                    date_str = today_in_tz().strftime("%m-%d")
+                    extra += f"\n\n已 @ {nick}（{date_str} 今日值班）协助处理。"
 
-        # 反馈提示：让用户主动标注是否解决，作为自我进化的正样本来源
-        extra += "\n\n值班人回复后，如果问题解决了，请 @我 回复「已解决」；没解决可以回复「没用」。"
+            extra += (
+                "\n\n如果这个回答解决了你的问题，请 @我 回复「已解决」；"
+                "没解决可以回复「没用」。"
+            )
+        elif answer.status == AnswerStatus.SUCCESS:
+            # 成功回答只加一行轻量提示，不打扰阅读
+            extra += "\n\n如果没解决问题，可以 @我 回复「没用」。"
 
         if not extra:
             return answer

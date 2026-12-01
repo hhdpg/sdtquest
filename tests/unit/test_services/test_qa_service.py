@@ -98,11 +98,12 @@ class TestQAServiceAsk:
     @pytest.mark.asyncio
     async def test_ask_success(self, service, mock_llm, sample_knowledge_items):
         """测试成功问答流程"""
-        # 准备 RAG 结果
+        # 准备 RAG 结果（首卡带规则确认的相关性，代表真正命中相关卡）
+        docs = [d.model_copy(update={"relevance": 8.0}) for d in sample_knowledge_items]
         rag_result = RAGResult(
             question=MagicMock(),
             prompt="test prompt",
-            documents=sample_knowledge_items,
+            documents=docs,
             sources=["订单管理"],
             category=QuestionCategory.OPERATION_GUIDE,
         )
@@ -200,11 +201,12 @@ class TestQAServiceAsk:
     async def test_ask_without_classifier(self, mock_llm, mock_question_repo, sample_knowledge_items):
         """测试没有分类器时正常处理"""
         pipeline = MagicMock(spec=RAGPipeline)
+        docs = [d.model_copy(update={"relevance": 8.0}) for d in sample_knowledge_items]
         rag_result = RAGResult(
             question=MagicMock(),
             prompt="test",
-            documents=sample_knowledge_items,
-            sources=[],
+            documents=docs,
+            sources=["来源"],
             category=None,
         )
         pipeline.query = AsyncMock(return_value=rag_result)
@@ -400,28 +402,38 @@ class TestQAServiceTemperature:
 
     def test_operation_guide_temperature(self, service):
         """测试操作指南使用标准温度"""
+        from src.config import settings
+
         temp = service._get_temperature(QuestionCategory.OPERATION_GUIDE)
-        assert temp == 0.3
+        assert temp == settings.LLM_TEMPERATURE_STANDARD
 
     def test_process_inquiry_temperature(self, service):
         """测试流程咨询使用灵活温度"""
+        from src.config import settings
+
         temp = service._get_temperature(QuestionCategory.PROCESS_INQUIRY)
-        assert temp == 0.7
+        assert temp == settings.LLM_TEMPERATURE_FLEXIBLE
 
     def test_anomaly_temperature(self, service):
         """测试异常排查使用灵活温度"""
+        from src.config import settings
+
         temp = service._get_temperature(QuestionCategory.ANOMALY_TROUBLESHOOT)
-        assert temp == 0.7
+        assert temp == settings.LLM_TEMPERATURE_FLEXIBLE
 
     def test_general_temperature(self, service):
         """测试其他分类使用灵活温度"""
+        from src.config import settings
+
         temp = service._get_temperature(QuestionCategory.GENERAL)
-        assert temp == 0.7
+        assert temp == settings.LLM_TEMPERATURE_FLEXIBLE
 
     def test_none_temperature(self, service):
         """测试 None 分类使用灵活温度"""
+        from src.config import settings
+
         temp = service._get_temperature(None)
-        assert temp == 0.7
+        assert temp == settings.LLM_TEMPERATURE_FLEXIBLE
 
 
 class TestRefusalDetection:
@@ -480,3 +492,115 @@ class TestImageOnlyFlow:
 
         result = await service._retrieve(q, None, None)
         assert result is rag
+
+
+class TestLowRelevanceStatus:
+    """检索未真正命中相关卡时不算 success"""
+
+    @pytest.fixture
+    def service(self, mock_llm, mock_question_repo, sample_knowledge_items):
+        pipeline = MagicMock(spec=RAGPipeline)
+        return QAService(llm=mock_llm, rag_pipeline=pipeline,
+                         question_repo=mock_question_repo), sample_knowledge_items
+
+    @pytest.mark.asyncio
+    async def test_zero_relevance_marks_no_match(self, service, mock_llm):
+        svc, items = service
+        # 首卡 relevance=0（规则未确认相关）
+        docs = [d.model_copy(update={"relevance": 0.0}) for d in items]
+        rag = RAGResult(question=MagicMock(), prompt="p", documents=docs,
+                        sources=["某卡"], category=QuestionCategory.GENERAL)
+        svc.rag_pipeline.query = AsyncMock(return_value=rag)
+        mock_llm.generate = AsyncMock(return_value="泛泛的答案")
+
+        ans = await svc.ask("没真正命中的问题", "c", sender_id="u")
+        assert ans.status == AnswerStatus.NO_MATCH
+        assert ans.no_match_reason == "low_relevance"
+        assert ans.confidence == 0.0
+
+    @pytest.mark.asyncio
+    async def test_empty_sources_marks_no_match(self, service, mock_llm):
+        svc, items = service
+        docs = [d.model_copy(update={"relevance": 8.0}) for d in items]
+        rag = RAGResult(question=MagicMock(), prompt="p", documents=docs,
+                        sources=[], category=QuestionCategory.GENERAL)
+        svc.rag_pipeline.query = AsyncMock(return_value=rag)
+        mock_llm.generate = AsyncMock(return_value="答案")
+
+        ans = await svc.ask("问题", "c", sender_id="u")
+        assert ans.status == AnswerStatus.NO_MATCH
+
+    @pytest.mark.asyncio
+    async def test_positive_relevance_success(self, service, mock_llm):
+        svc, items = service
+        docs = [d.model_copy(update={"relevance": 8.0}) for d in items]
+        rag = RAGResult(question=MagicMock(), prompt="p", documents=docs,
+                        sources=["相关卡"], category=QuestionCategory.GENERAL)
+        svc.rag_pipeline.query = AsyncMock(return_value=rag)
+        mock_llm.generate = AsyncMock(return_value="答案")
+
+        ans = await svc.ask("问题", "c", sender_id="u")
+        assert ans.status == AnswerStatus.SUCCESS
+
+
+class TestDenseConfirmedRelevance:
+    """规则分=0 但语义已召回相关卡时，不应判成「没资料」
+
+    回归：口语问法（「货到了没签字咋证明」对 POD 卡）与卡片
+    title/one_liner/anchors 无字面重合，规则给 0 分，但 Dense 把
+    正确卡排在第 1。旧逻辑只看规则分 → 判 NO_MATCH。
+    """
+
+    @pytest.fixture
+    def service(self, mock_llm, mock_question_repo, sample_knowledge_items):
+        pipeline = MagicMock(spec=RAGPipeline)
+        return QAService(llm=mock_llm, rag_pipeline=pipeline,
+                         question_repo=mock_question_repo), sample_knowledge_items
+
+    def _rag(self, items, **top):
+        docs = [items[0].model_copy(update=top)] + items[1:]
+        return RAGResult(question=MagicMock(), prompt="p", documents=docs,
+                         sources=["某卡"], category=QuestionCategory.GENERAL)
+
+    @pytest.mark.asyncio
+    async def test_dense_confirmed_success(self, service, mock_llm):
+        """规则 0 分、但 Dense 相似度过线 → SUCCESS"""
+        from src.config import settings
+
+        svc, items = service
+        rag = self._rag(items, relevance=0.0,
+                        dense_similarity=settings.RAG_DENSE_CONFIRM_THRESHOLD + 0.05)
+        svc.rag_pipeline.query = AsyncMock(return_value=rag)
+        mock_llm.generate = AsyncMock(return_value="POD 就是签收单……")
+
+        ans = await svc.ask("货到了没签字咋证明", "c", sender_id="u")
+
+        assert ans.status == AnswerStatus.SUCCESS
+
+    @pytest.mark.asyncio
+    async def test_dense_below_threshold_still_no_match(self, service, mock_llm):
+        """规则 0 分、且 Dense 也未过线 → NO_MATCH"""
+        from src.config import settings
+
+        svc, items = service
+        rag = self._rag(items, relevance=0.0,
+                        dense_similarity=settings.RAG_DENSE_CONFIRM_THRESHOLD - 0.05)
+        svc.rag_pipeline.query = AsyncMock(return_value=rag)
+        mock_llm.generate = AsyncMock(return_value="泛泛的答案")
+
+        ans = await svc.ask("股票行情怎么看", "c", sender_id="u")
+
+        assert ans.status == AnswerStatus.NO_MATCH
+        assert ans.no_match_reason == "low_relevance"
+
+    @pytest.mark.asyncio
+    async def test_no_signal_at_all_stays_no_match(self, service, mock_llm):
+        """规则 0 分且无 Dense 分数（旧数据）→ 维持旧行为 NO_MATCH"""
+        svc, items = service
+        rag = self._rag(items, relevance=0.0, dense_similarity=0.0)
+        svc.rag_pipeline.query = AsyncMock(return_value=rag)
+        mock_llm.generate = AsyncMock(return_value="泛泛的答案")
+
+        ans = await svc.ask("问题", "c", sender_id="u")
+
+        assert ans.status == AnswerStatus.NO_MATCH

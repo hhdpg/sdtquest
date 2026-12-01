@@ -997,7 +997,7 @@ class Settings(BaseSettings):
 
     # ── 生成参数 ──
     LLM_TEMPERATURE_STANDARD: float = 0.3
-    LLM_TEMPERATURE_FLEXIBLE: float = 0.7
+    LLM_TEMPERATURE_FLEXIBLE: float = 0.3   # 事实问答统一低温，与标准类一致
     LLM_MAX_TOKENS: int = 2048
     LLM_CONTEXT_WINDOW: int = 8192
 
