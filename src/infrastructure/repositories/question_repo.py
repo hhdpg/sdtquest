@@ -336,13 +336,16 @@ class SQLiteQuestionRepository:
             return False
 
     def find_latest_unresolved(
-        self, sender_id: str, days: int = 1,
+        self, sender_id: str, days: int = 3,
     ) -> str | None:
         """
         查某用户最近一条尚无反馈的记录 ID（供「已解决 / 没用」反馈定位）。
 
         不限定 status：success 的回答同样可能「答非所问 / 太简陋」，
         用户回「没用」时必须能落到那条记录上，否则这类问题永远不可见。
+
+        窗口取 3 天：用户常在隔天才想起给反馈，1 天太窄会让反馈落空
+        （钉钉群消息在次日回看时才标「没用」很常见）。
 
         Args:
             sender_id: 提问人 ID
@@ -482,6 +485,47 @@ class SQLiteQuestionRepository:
         except Exception as e:
             logger.error("列出无用反馈记录失败 | error={}", str(e))
             return []
+
+    def feedback_stats(self, days: int = 7) -> dict[str, int]:
+        """
+        统计真实用户反馈（已解决 / 没用 / 无反馈）。
+
+        置信度只是检索侧信号，与正确率无关；用户反馈才是唯一接近真相的
+        质量指标。日报以反馈为「真实满意度」口径，置信度仅作辅助。
+
+        Args:
+            days: 最近 N 天
+
+        Returns:
+            {"resolved": n, "useless": n, "with_feedback": n, "total": n}
+        """
+        try:
+            cutoff = datetime.now() - timedelta(days=days)
+            rows = self.db.execute(
+                """
+                SELECT COALESCE(feedback, '') AS fb, COUNT(*) AS n
+                FROM question_records
+                WHERE created_at >= ? AND is_synthetic = 0
+                GROUP BY fb
+                """,
+                (cutoff.isoformat(),),
+            ).fetchall()
+            stats: dict[str, int] = {}
+            total = 0
+            for row in rows:
+                stats[row["fb"]] = row["n"]
+                total += row["n"]
+            resolved = stats.get("resolved", 0)
+            useless = stats.get("useless", 0)
+            return {
+                "resolved": resolved,
+                "useless": useless,
+                "with_feedback": resolved + useless,
+                "total": total,
+            }
+        except Exception as e:
+            logger.error("统计用户反馈失败 | error={}", str(e))
+            return {"resolved": 0, "useless": 0, "with_feedback": 0, "total": 0}
 
     def save_daily_summary(
         self,

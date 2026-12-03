@@ -35,8 +35,28 @@ from src.domain.models import Answer, Message, Question
 from src.domain.ports import LLMClient, GenerateOptions
 from src.rag.pipeline import RAGPipeline, RAGResult
 from src.rag.query_rewrite import QueryRewriter
+from src.rag.thresholds import dense_confirm_threshold
 from src.shared.constants import REFUSAL_MARKERS
 from src.shared.utils import strip_think_tags
+
+
+def _safe_float(value: Any) -> float:
+    """
+    把可能缺失/非数值的字段转成 float，异常时返回 0.0。
+
+    测试常用 MagicMock 构造 KnowledgeItem，其属性会返回 Mock 而非数字，
+    这里兜底避免比较时抛 TypeError。
+
+    Args:
+        value: 原始值
+
+    Returns:
+        可比较的浮点数
+    """
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return 0.0
 
 
 # ============================================================================
@@ -818,24 +838,12 @@ class QAService:
         """
         语义确认阈值，按当前 **embedding** provider 取值。
 
-        与对话 provider 解耦：对话可能走 GLM、embedding 走本地 bge-m3，
-        阈值必须跟 embedding 走（两个向量空间量纲不同）。
+        委托 `src.rag.thresholds` 单点实现，避免与 HybridRetriever 重复。
 
         Returns:
             余弦相似度阈值
         """
-        if self.provider_manager is None:
-            glm = False
-        else:
-            # 优先 embedding_provider；老的/测试 mock 只设 current 时回退
-            emb = getattr(self.provider_manager, "embedding_provider", None)
-            if emb is None:
-                emb = getattr(self.provider_manager, "current", "")
-            glm = emb == "glm"
-        return (
-            settings.RAG_GLM_DENSE_CONFIRM_THRESHOLD if glm
-            else settings.RAG_DENSE_CONFIRM_THRESHOLD
-        )
+        return dense_confirm_threshold(self.provider_manager)
 
     def _calculate_confidence(
         self,
@@ -843,9 +851,17 @@ class QAService:
         category: QuestionCategory | None,
     ) -> float:
         """
-        根据检索结果计算回答置信度。
+        根据检索确认强度计算回答置信度。
 
-        基于检索到的文档数量、分类阈值等因素综合计算。
+        旧实现按「命中了几篇文档」线性加分，与答案正确率无关——命中 3 篇
+        无关卡比命中 1 篇精确卡的「置信度」还高，进日报会误导管理判断。
+
+        新口径只反映「检索是否真的确认了相关卡」：
+        - 规则确认（字面锚点命中）= 0.85，最高置信
+        - 语义确认（Dense 相似度过阈值）：以阈值处为 0.6，线性升到 1.0 处 0.95
+        - 多张已确认卡相互佐证：每多一张 +0.03，最多 +0.10
+        - 无任何确认信号：0.5（不判 0，检索有候选但弱相关，由上层的
+          low_relevance 判定是否降级为 NO_MATCH）
 
         Args:
             rag_result: RAG 检索结果
@@ -854,23 +870,43 @@ class QAService:
         Returns:
             置信度值 (0.0-1.0)
         """
-        doc_count = len(rag_result.documents)
-
-        if doc_count == 0:
+        docs = rag_result.documents
+        if not docs:
             return 0.0
 
-        # 基础分：根据文档数量（1个文档 0.6, 3个以上 0.9）
-        base_score = min(0.6 + (doc_count - 1) * 0.1, 0.9)
+        top = docs[0]
+        source = getattr(top, "relevance_source", "") or ""
+        relevance = _safe_float(getattr(top, "relevance", 0.0))
+        dense_sim = _safe_float(getattr(top, "dense_similarity", 0.0))
 
-        # 根据分类调整：标准操作类要求更高，置信度略低
-        if category == QuestionCategory.OPERATION_GUIDE:
-            return min(base_score, 0.85)
-        elif category == QuestionCategory.PROCESS_INQUIRY:
-            return base_score
-        elif category == QuestionCategory.ANOMALY_TROUBLESHOOT:
-            return min(base_score, 0.80)
+        if source == "rule" or (not source and relevance > 0.0):
+            base = 0.85
+        elif source == "dense" or dense_sim > 0.0:
+            threshold = self._dense_confirm_threshold()
+            span = max(1.0 - threshold, 1e-6)
+            # 阈值处 0.6，相似度到 1.0 时 0.95
+            ratio = min(max((dense_sim - threshold) / span, 0.0), 1.0)
+            base = 0.6 + 0.35 * ratio
         else:
-            return min(base_score, 0.75)
+            base = 0.5
+
+        # 相互佐证：多张已确认卡同时命中，答案更可信
+        confirmed = 0
+        for doc in docs:
+            doc_source = getattr(doc, "relevance_source", "") or ""
+            if doc_source in ("rule", "dense"):
+                confirmed += 1
+        if confirmed > 1:
+            base += min(0.03 * (confirmed - 1), 0.10)
+
+        base = min(base, 0.95)
+
+        # 分类上限：需要精确口径的场景不给满置信
+        if category == QuestionCategory.OPERATION_GUIDE:
+            return min(base, 0.90)
+        if category == QuestionCategory.ANOMALY_TROUBLESHOOT:
+            return min(base, 0.85)
+        return base
 
     def _attach_similar_titles(
         self,

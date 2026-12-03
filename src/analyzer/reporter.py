@@ -199,7 +199,7 @@ class ReportGenerator:
         lines.append("|------|------|")
         lines.append(f"| 问题总数 | {summary.total} |")
         lines.append(f"| 活跃用户 | {summary.active_users} |")
-        lines.append(f"| 平均置信度 | {summary.avg_confidence:.1%} |")
+        lines.append(f"| 检索确认强度 | {summary.avg_confidence:.1%} |")
         lines.append(f"| 成功回答率 | {summary.success_rate:.1%} |")
         lines.append("")
 
@@ -309,11 +309,11 @@ class ReportGenerator:
                 "建议分析这些问题并补充相关知识"
             )
 
-        # 置信度低
+        # 检索确认强度偏低（confidence 现为检索确认信号，非正确率）
         if summary.avg_confidence < 0.6:
             suggestions.append(
-                f"平均置信度为 {summary.avg_confidence:.0%}，"
-                "建议优化检索策略或改进 Prompt 模板"
+                f"检索确认强度偏低（平均 {summary.avg_confidence:.0%}），"
+                "建议检查相关卡片锚点/问法覆盖，或复核检索阈值"
             )
 
         # 高频问题重复

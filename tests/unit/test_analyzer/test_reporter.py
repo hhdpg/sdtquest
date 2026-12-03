@@ -123,7 +123,7 @@ class TestReportGenerator:
         assert "概览" in report
         assert "问题总数" in report
         assert "活跃用户" in report
-        assert "平均置信度" in report
+        assert "检索确认强度" in report
         assert "成功回答率" in report
 
     @pytest.mark.asyncio

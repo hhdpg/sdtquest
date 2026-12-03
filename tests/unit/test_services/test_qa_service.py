@@ -318,7 +318,11 @@ class TestQAServiceAsk:
 
 
 class TestQAServiceConfidence:
-    """置信度计算测试"""
+    """置信度计算测试
+
+    新口径衡量「检索是否真的确认了相关卡」：规则确认 > 语义确认，
+    不再按命中文档数线性加分。
+    """
 
     @pytest.fixture
     def service(self, mock_llm, mock_question_repo):
@@ -329,35 +333,62 @@ class TestQAServiceConfidence:
             question_repo=mock_question_repo,
         )
 
+    @staticmethod
+    def _doc(source="", relevance=0.0, dense=0.0):
+        d = MagicMock()
+        d.relevance_source = source
+        d.relevance = relevance
+        d.dense_similarity = dense
+        return d
+
     def test_calculate_confidence_zero_docs(self, service):
         """测试 0 文档置信度为 0"""
         rag_result = MagicMock(documents=[])
         conf = service._calculate_confidence(rag_result, None)
         assert conf == 0.0
 
-    def test_calculate_confidence_one_doc(self, service):
-        """测试 1 文档置信度"""
-        rag_result = MagicMock(documents=[MagicMock()])
-        conf = service._calculate_confidence(rag_result, QuestionCategory.GENERAL)
-        assert conf == 0.6
+    def test_rule_confirmed_is_high(self, service):
+        """规则确认比语义确认更可信"""
+        rule = MagicMock(documents=[self._doc(source="rule", relevance=2.0)])
+        dense = MagicMock(documents=[self._doc(source="dense", dense=0.55)])
+        assert service._calculate_confidence(rule, None) > \
+            service._calculate_confidence(dense, None)
 
-    def test_calculate_confidence_many_docs(self, service):
-        """测试多文档置信度"""
-        rag_result = MagicMock(documents=[MagicMock()] * 5)
+    def test_confidence_ignores_doc_count_alone(self, service):
+        """多篇未确认的相关度不再靠数量刷高置信度"""
+        docs = [self._doc() for _ in range(5)]
+        rag_result = MagicMock(documents=docs)
         conf = service._calculate_confidence(rag_result, QuestionCategory.GENERAL)
-        assert conf == 0.75  # min(0.6 + 4*0.1, 0.75)
+        assert conf == 0.5
+
+    def test_dense_threshold_floor(self, service):
+        """语义确认在阈值处约 0.6"""
+        threshold = service._dense_confirm_threshold()
+        rag_result = MagicMock(documents=[self._doc(source="dense", dense=threshold)])
+        conf = service._calculate_confidence(rag_result, QuestionCategory.GENERAL)
+        assert 0.58 <= conf <= 0.62
+
+    def test_dense_similarity_scales(self, service):
+        """相似度越高置信度越高（但封顶）"""
+        threshold = service._dense_confirm_threshold()
+        low = MagicMock(documents=[self._doc(source="dense", dense=threshold + 0.01)])
+        high = MagicMock(documents=[self._doc(source="dense", dense=0.99)])
+        c_low = service._calculate_confidence(low, QuestionCategory.GENERAL)
+        c_high = service._calculate_confidence(high, QuestionCategory.GENERAL)
+        assert c_high > c_low
+        assert c_high <= 0.95
 
     def test_calculate_confidence_operation_guide(self, service):
-        """测试操作指南类置信度上限"""
-        rag_result = MagicMock(documents=[MagicMock()] * 10)
+        """测试操作指南类置信度上限 0.90"""
+        rag_result = MagicMock(documents=[self._doc(source="rule", relevance=9.0)])
         conf = service._calculate_confidence(rag_result, QuestionCategory.OPERATION_GUIDE)
-        assert conf <= 0.85
+        assert conf <= 0.90
 
     def test_calculate_confidence_anomaly(self, service):
-        """测试异常排查置信度上限"""
-        rag_result = MagicMock(documents=[MagicMock()] * 10)
+        """测试异常排查类置信度上限 0.85"""
+        rag_result = MagicMock(documents=[self._doc(source="rule", relevance=9.0)])
         conf = service._calculate_confidence(rag_result, QuestionCategory.ANOMALY_TROUBLESHOOT)
-        assert conf <= 0.80
+        assert conf <= 0.85
 
 
 class TestQAServicePostProcess:

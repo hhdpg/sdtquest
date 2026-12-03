@@ -47,8 +47,12 @@ class SummaryResponse(BaseModel):
     total: int = Field(..., description="问题总数")
     days: int = Field(..., description="统计天数")
     by_category: dict[str, int] = Field(default_factory=dict, description="各分类问题数量")
-    avg_confidence: float = Field(default=0.0, description="平均置信度")
+    avg_confidence: float = Field(default=0.0, description="平均置信度（检索侧信号，仅供参考）")
     success_rate: float = Field(default=0.0, description="成功回答比例")
+    satisfaction_rate: float = Field(
+        default=0.0, description="用户满意度（已解决 / 有反馈），真实质量指标"
+    )
+    feedback_count: int = Field(default=0, description="带用户反馈的记录数")
 
 
 class TopQuestionItem(BaseModel):
@@ -136,6 +140,8 @@ async def get_summary(
         by_category=summary["by_category"],
         avg_confidence=summary["avg_confidence"],
         success_rate=summary["success_rate"],
+        satisfaction_rate=summary.get("satisfaction_rate", 0.0),
+        feedback_count=summary.get("feedback_count", 0),
     )
 
 

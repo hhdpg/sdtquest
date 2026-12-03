@@ -107,6 +107,17 @@ class AnalyticsService:
             )
             success_rate = success_count / len(records) if records else 0.0
 
+            # 真实用户反馈：唯一接近真相的质量指标（已解决/没用）。
+            # 置信度是检索侧信号，与正确率无关，只作辅助。
+            feedback = {"resolved": 0, "useless": 0, "with_feedback": 0, "total": 0}
+            if hasattr(self.question_repo, "feedback_stats"):
+                feedback = self.question_repo.feedback_stats(days=days)
+            with_feedback = feedback.get("with_feedback", 0)
+            satisfaction = (
+                feedback.get("resolved", 0) / with_feedback
+                if with_feedback > 0 else 0.0
+            )
+
             summary = {
                 "total": len(records),
                 "days": days,
@@ -115,6 +126,8 @@ class AnalyticsService:
                 },
                 "avg_confidence": round(avg_confidence, 3),
                 "success_rate": round(success_rate, 3),
+                "satisfaction_rate": round(satisfaction, 3),
+                "feedback_count": with_feedback,
             }
 
             logger.info(
@@ -380,10 +393,19 @@ class AnalyticsService:
         else:
             lines.append("暂无数据")
 
+        feedback_count = summary.get("feedback_count", 0)
+        if feedback_count > 0:
+            satisfaction_line = (
+                f"**用户满意度**: {summary.get('satisfaction_rate', 0):.2%}"
+                f"（{feedback_count} 条反馈）"
+            )
+        else:
+            satisfaction_line = "**用户满意度**: 暂无反馈数据"
+
         lines.extend([
             "",
-            f"**平均置信度**: {summary.get('avg_confidence', 0):.2%}",
-            f"**成功回答率**: {summary.get('success_rate', 0):.2%}",
+            satisfaction_line,
+            f"**成功回答率（旧口径，仅供参考）**: {summary.get('success_rate', 0):.2%}",
             "",
             "## 高频问题 TOP 5",
             "",

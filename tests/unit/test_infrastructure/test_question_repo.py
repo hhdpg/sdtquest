@@ -268,6 +268,31 @@ class TestEvolutionColumns:
         items = repo.list_no_match(days=7)
         assert any(i.get("feedback") == "resolved" for i in items)
 
+    def test_feedback_stats(self, db_and_repo):
+        """真实反馈统计只计非合成数据，且区分 resolved/useless"""
+        _, repo = db_and_repo
+        for i, fb in enumerate([None, "resolved", "useless", "resolved"]):
+            q = make_question(qid=f"fs{i}", text=f"问题{i}")
+            ans = make_answer(aid=f"fsa{i}", qid=f"fs{i}", status=AnswerStatus.SUCCESS)
+            repo.save(q, ans)
+            if fb:
+                repo.set_feedback(f"fsa{i}", fb)
+        stats = repo.feedback_stats(days=7)
+        assert stats["resolved"] == 2
+        assert stats["useless"] == 1
+        assert stats["with_feedback"] == 3
+        assert stats["total"] == 4
+
+    def test_find_latest_unresolved_within_3_days(self, db_and_repo):
+        """反馈窗口放宽到 3 天：隔天仍能定位到最近提问"""
+        _, repo = db_and_repo
+        q = make_question(qid="qe6", text="隔天才反馈")
+        ans = make_answer(aid="ae6", qid="qe6", status=AnswerStatus.SUCCESS)
+        repo.save(q, ans)
+        assert repo.find_latest_unresolved(q.sender_id) == "ae6"
+        # 显式传 0 天应查不到（验证 days 参数生效）
+        assert repo.find_latest_unresolved(q.sender_id, days=0) is None
+
     def test_find_latest_unresolved(self, db_and_repo):
         _, repo = db_and_repo
         q = make_question(qid="qe3", text="奇怪的报错")

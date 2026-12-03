@@ -863,6 +863,27 @@ class TestFeedback:
         assert not handler._looks_like_feedback("这个问题解决了吗")
         assert not handler._looks_like_feedback("怎么下单")
 
+    def test_looks_like_feedback_tolerates_modifiers(self) -> None:
+        """带修饰/标点的反馈也要识别（「已解决，谢谢」「没啥用」）"""
+        handler = BotHandler(
+            qa_service=MagicMock(spec=QAService), sender=self._sender(),
+            session_manager=SessionManager(), rate_limit_seconds=0,
+        )
+        assert handler._looks_like_feedback("已解决，谢谢")
+        assert handler._looks_like_feedback("解决了!")
+        assert handler._looks_like_feedback("没用啊")
+        assert handler._looks_like_feedback("不好用")
+        assert handler._looks_like_feedback("没有用")
+        assert handler._looks_like_feedback("没啥用")
+
+    def test_looks_like_feedback_rejects_long_sentence(self) -> None:
+        """长句即使含反馈词也不当反馈"""
+        handler = BotHandler(
+            qa_service=MagicMock(spec=QAService), sender=self._sender(),
+            session_manager=SessionManager(), rate_limit_seconds=0,
+        )
+        assert not handler._looks_like_feedback("之前那个问题还是没有解决怎么办")
+
     @pytest.mark.asyncio
     async def test_feedback_marks_resolved(self) -> None:
         qa = MagicMock(spec=QAService)
@@ -900,3 +921,21 @@ class TestFeedback:
         await handler.on_message(self._msg("没用"))
 
         repo.set_feedback.assert_called_once_with("rec-2", "useless")
+
+    @pytest.mark.asyncio
+    async def test_feedback_no_x_yong_marks_useless(self) -> None:
+        """「没有用」含正向词「有用」，必须判为负面（回归）"""
+        qa = MagicMock(spec=QAService)
+        qa.ask = AsyncMock()
+        repo = MagicMock()
+        repo.find_latest_unresolved = MagicMock(return_value="rec-3")
+        repo.set_feedback = MagicMock(return_value=True)
+        qa.question_repo = repo
+        handler = BotHandler(
+            qa_service=qa, sender=self._sender(), session_manager=SessionManager(),
+            rate_limit_seconds=0,
+        )
+
+        await handler.on_message(self._msg("没有用"))
+
+        repo.set_feedback.assert_called_once_with("rec-3", "useless")

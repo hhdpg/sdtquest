@@ -13,6 +13,7 @@ from src.config import settings
 from src.domain.enums import QuestionCategory
 from src.domain.models import KnowledgeItem
 from src.rag.embedding import EmbeddingService
+from src.rag.thresholds import dense_confirm_threshold, is_glm_embedding
 from src.rag.trace import RetrievalTrace
 from src.rag.vectorstore import ChromaVectorStore
 
@@ -1031,35 +1032,23 @@ class HybridRetriever:
         """
         当前检索是否走 GLM embedding。
 
-        注意：这里判断的是 **embedding** provider，不是对话 provider——
-        二者可能混搭（对话 GLM + embedding 本地 bge-m3），阈值必须跟
-        embedding 走，否则用错量纲会误裁候选。
+        委托 `src.rag.thresholds` 单点实现，避免与 QAService 重复判定。
 
         Returns:
             True 表示当前 embedding provider 为 glm
         """
-        if self.provider_manager is None:
-            return False
-        # 优先 embedding_provider；老的/测试 mock 只设 current 时回退
-        emb = getattr(self.provider_manager, "embedding_provider", None)
-        if emb is None:
-            emb = getattr(self.provider_manager, "current", "")
-        return emb == "glm"
+        return is_glm_embedding(self.provider_manager)
 
     def _dense_confirm_threshold(self) -> float:
         """
         语义确认阈值：Dense 相似度达到该值即认为召回了相关卡。
 
-        规则重排只看字面重合，口语换说法时会给 0 分；此时用 Dense
-        相似度兜底判断相关性。阈值按 provider 分别标定（分布不同）。
+        委托 `src.rag.thresholds` 单点实现，避免与 QAService 重复。
 
         Returns:
             当前 provider 下用于「语义确认」的余弦相似度阈值
         """
-        return (
-            settings.RAG_GLM_DENSE_CONFIRM_THRESHOLD if self._using_glm()
-            else settings.RAG_DENSE_CONFIRM_THRESHOLD
-        )
+        return dense_confirm_threshold(self.provider_manager)
 
 
 class SimpleRetriever:
