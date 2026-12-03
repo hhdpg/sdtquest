@@ -226,6 +226,10 @@ class HybridRetriever:
             # detail 块搬回去。
             items = self._hydrate_from_corpus(items)
 
+            # 过期卡不参与作答：expires_at 已过的知识不再命中，
+            # 避免把过时口径当现行规则答给用户。
+            items = self._drop_expired(items)
+
             if trace is not None:
                 trace.rerank = [
                     (it.id, float(it.relevance), float(it.dense_similarity))
@@ -469,6 +473,42 @@ class HybridRetriever:
             hydrated.append(new)
 
         return hydrated
+
+    def _drop_expired(self, items: list[KnowledgeItem]) -> list[KnowledgeItem]:
+        """
+        过滤掉已过期的知识卡。
+
+        卡片 expires_at（YYYY-MM-DD）声明知识有效期；过期卡的规则可能已
+        变更，继续作答会输出过时口径。今日及之前有效，早于今天视为过期。
+        从每个条目的 source_file/原始卡取 expires_at——向量库 metadata 带
+        了该字段，但磁盘回填后以原始卡为准。
+
+        Args:
+            items: 已回填的候选
+
+        Returns:
+            过滤后的候选（过期卡被剔除）
+        """
+        if not items:
+            return items
+        corpus = self._load_corpus() or []
+        expires_by_cid = {
+            c.get("card_id"): str(c.get("expires_at") or "") for c in corpus
+        }
+        if not any(expires_by_cid.values()):
+            return items
+
+        from datetime import date
+
+        today = date.today().isoformat()
+        kept: list[KnowledgeItem] = []
+        for it in items:
+            exp = expires_by_cid.get(it.id, "")
+            if exp and exp < today:
+                logger.info("过期卡已剔除 | card={} | expires_at={}", it.id, exp)
+                continue
+            kept.append(it)
+        return kept
 
     def expand_related(
         self,

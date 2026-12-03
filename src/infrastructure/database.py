@@ -156,6 +156,19 @@ class DatabaseManager:
         self._ensure_column(conn, "question_records", "no_match_reason", "TEXT")
         self._ensure_column(conn, "question_records", "feedback", "TEXT")
         self._ensure_column(conn, "question_records", "retrieval_trace", "TEXT")
+        # is_synthetic: 1 表示测试/种子数据（seed_classifier / api_debug），
+        # 统计、日报、洞察一律排除，避免污染真实指标。
+        self._ensure_column(conn, "question_records", "is_synthetic", "INTEGER DEFAULT 0")
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_questions_synthetic "
+            "ON question_records(is_synthetic)"
+        )
+        # 回填历史数据：已有的种子/调试发送人记录标记为合成数据。
+        # 幂等：已经标记过的不受影响，避免统计口径突变。
+        conn.execute(
+            "UPDATE question_records SET is_synthetic = 1 "
+            "WHERE is_synthetic = 0 AND sender_id IN ('seed_classifier', 'api_debug')"
+        )
 
         conn.commit()
         logger.info("数据库表初始化完成")

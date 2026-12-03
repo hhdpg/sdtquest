@@ -49,15 +49,28 @@ class AnalyticsService:
         '# 智能问答日报 - 2026-06-18\\n...'
     """
 
-    def __init__(self, question_repo: Any):
+    def __init__(
+        self,
+        question_repo: Any,
+        sender: Any = None,
+        report_groups: list[str] | None = None,
+    ):
         """
         初始化分析汇总服务。
 
         Args:
             question_repo: 问题仓储实例
+            sender: 消息发送器（DingTalkMessageSender，可选，用于推送日报）
+            report_groups: 日报推送目标群 openConversationId 列表（可选）
         """
         self.question_repo = question_repo
-        logger.info("AnalyticsService 初始化")
+        self.sender = sender
+        self.report_groups = list(report_groups or [])
+        logger.info(
+            "AnalyticsService 初始化 | push_enabled={} | groups={}",
+            bool(sender and self.report_groups),
+            len(self.report_groups),
+        )
 
     async def get_summary(
         self,
@@ -239,15 +252,39 @@ class AnalyticsService:
                 summary["total"],
             )
 
-            # 可选：推送到钉钉（需要 DingTalkClient，目前仅生成文本）
+            # 可选：推送到钉钉（配置了 sender 与目标群时真正发送）
             if push_to_dingtalk:
-                logger.info("日报推送功能待集成（需要 DingTalkClient）")
+                await self._push_report(report, days)
 
             return report
 
         except Exception as e:
             logger.error("生成日报失败 | error={}", str(e))
             return f"# 日报生成失败\n\n错误信息: {e}"
+
+    async def _push_report(self, report: str, days: int) -> None:
+        """
+        把日报推送到配置的钉钉群。
+
+        未配置 sender 或群时仅记录日志、不报错（保持向后兼容）。
+        单个群失败不阻断其它群。
+
+        Args:
+            report: Markdown 日报内容
+            days: 统计天数（用于标题）
+        """
+        if self.sender is None or not self.report_groups:
+            logger.info("日报推送跳过：未配置发送器或目标群")
+            return
+        title = "智能问答日报" if days == 1 else f"智能问答周报（近 {days} 天）"
+        for group_id in self.report_groups:
+            try:
+                await self.sender.send_markdown(
+                    conversation_id=group_id, title=title, text=report,
+                )
+                logger.info("日报已推送 | group={}", group_id[:20])
+            except Exception as e:
+                logger.error("日报推送失败 | group={} | error={}", group_id[:20], str(e))
 
     async def save_daily_summary(
         self,

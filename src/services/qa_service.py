@@ -43,6 +43,27 @@ from src.shared.utils import strip_think_tags
 # 可选依赖的 Protocol 定义
 # ============================================================================
 
+def _usable_entry(page_path: str | None) -> str:
+    """
+    判断 page_path 能否给业务人员看。
+
+    知识卡填的是中文菜单层级（如「订单管理 → 新建订单」）可直接展示；
+    代码解析来的 URL/前端路由业务人员看不懂，过滤掉。
+
+    Args:
+        page_path: 知识条目的 page_path
+
+    Returns:
+        可展示的菜单路径；不可用时返回空串
+    """
+    if not page_path:
+        return ""
+    value = page_path.strip()
+    if not value or value.startswith(("/", "http://", "https://")):
+        return ""
+    return value
+
+
 class Classifier(Protocol):
     """问题分类器接口（可选依赖）
 
@@ -292,8 +313,28 @@ class QAService:
             # RAG 检索
             rag_result = await self._retrieve(question, history, category)
 
-            # LLM 生成
-            answer_text = await self._generate(rag_result.prompt, category, effective_temperature)
+            # LLM 生成。模型不可用（限流/OOM/超时）时降级：直接把检索到的
+            # 知识卡原文 + 来源返回给用户，而不是一句「服务繁忙」让人空手而归。
+            degraded = False
+            try:
+                answer_text = await self._generate(rag_result.prompt, category, effective_temperature)
+            except (LLMServiceError, asyncio.TimeoutError) as e:
+                logger.error(
+                    "LLM 生成失败，降级返回检索原文 | question_id={} | error={}",
+                    question.id, str(e),
+                )
+                answer = self._build_degrade_answer(question, rag_result, category)
+                degraded = True
+
+            if degraded:
+                # 已构造降级回答，跳过正常后处理，直接进入落库
+                self._save_record(question, answer)
+                latency = time.time() - start_time
+                logger.info(
+                    "问答完成（降级）| status={} | latency={:.1f}s | sources={}",
+                    answer.status.value, latency, len(answer.sources),
+                )
+                return answer
 
             # 后处理
             answer_text = self._post_process(answer_text, rag_result)
@@ -496,6 +537,60 @@ class QAService:
             category=QuestionCategory.GENERAL,
             status=AnswerStatus.NO_MATCH,
             no_match_reason="clarify",
+        )
+
+    def _build_degrade_answer(
+        self,
+        question: Question,
+        rag_result: RAGResult,
+        category: QuestionCategory | None,
+    ) -> Answer:
+        """
+        LLM 不可用时，把检索到的知识卡原文直接返回给用户。
+
+        比「服务繁忙」更有用：用户至少能拿到正确卡片里的原文和入口，
+        自己对照操作。多卡时按「主要依据」先列首卡，其余作补充简列。
+
+        Args:
+            question: 问题对象
+            rag_result: 已完成的检索结果
+            category: 问题分类
+
+        Returns:
+            状态为 SUCCESS、带来源的降级 Answer
+        """
+        docs = rag_result.documents or []
+        head = docs[0]
+
+        lines = ["⚠️ 智能解答暂时不可用，先把知识库里最相关的内容给你：", ""]
+        lines.append(f"【{head.title}】")
+        if head.one_liner:
+            lines.append(head.one_liner.strip())
+        body = (head.content or "").strip()
+        if body:
+            lines.append(body)
+        # 命中的 detail 块优先补进来（长知识的细节在这）
+        for part in (head.detail_hits or []):
+            if part and part not in body:
+                lines.append(part)
+        entry = _usable_entry(head.page_path)
+        if entry:
+            lines.append(f"\n入口: {entry}")
+
+        # 其余候选只列标题，帮用户定位
+        others = [d.title.strip() for d in docs[1:3] if d.title and d.title.strip()]
+        if others:
+            lines.append("\n其他相关：" + "、".join(others))
+
+        return Answer(
+            id=str(uuid4()),
+            question_id=question.id,
+            text="\n".join(lines).strip(),
+            sources=rag_result.sources,
+            confidence=0.0,
+            category=category or QuestionCategory.GENERAL,
+            status=AnswerStatus.SUCCESS,
+            no_match_reason="",
         )
 
     def _get_temperature(self, category: QuestionCategory | None) -> float:

@@ -14,6 +14,24 @@ from src.domain.models import Answer, Question
 from src.infrastructure.database import DatabaseManager, get_db_manager
 
 
+# 测试/种子数据的发送人标识：这些记录不计入统计、日报、洞察。
+# seed_classifier 是分类器种子样本；api_debug 是 /api/chat 调试调用。
+SYNTHETIC_SENDER_IDS: frozenset[str] = frozenset({"seed_classifier", "api_debug"})
+
+
+def _is_synthetic_sender(sender_id: str) -> int:
+    """
+    判断发送人是否为合成数据，返回入库用的 0/1 标记。
+
+    Args:
+        sender_id: 发送人 ID
+
+    Returns:
+        1 表示测试/种子数据，0 表示真实用户
+    """
+    return 1 if (sender_id or "").strip() in SYNTHETIC_SENDER_IDS else 0
+
+
 class SQLiteQuestionRepository:
     """
     SQLite 问题仓储
@@ -50,8 +68,9 @@ class SQLiteQuestionRepository:
                 """
                 INSERT OR REPLACE INTO question_records
                 (id, question, answer, category, sender_id, conversation_id,
-                 confidence, status, sources, no_match_reason, retrieval_trace, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                 confidence, status, sources, no_match_reason, retrieval_trace,
+                 is_synthetic, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     answer.id,
@@ -65,6 +84,7 @@ class SQLiteQuestionRepository:
                     sources_json,
                     answer.no_match_reason or None,
                     trace_json,
+                    _is_synthetic_sender(question.sender_id),
                     answer.created_at.isoformat(),
                 ),
             )
@@ -121,7 +141,7 @@ class SQLiteQuestionRepository:
             cursor = self.db.execute(
                 """
                 SELECT * FROM question_records
-                WHERE created_at >= ?
+                WHERE created_at >= ? AND is_synthetic = 0
                 ORDER BY created_at DESC
                 LIMIT ?
                 """,
@@ -157,7 +177,7 @@ class SQLiteQuestionRepository:
                 """
                 SELECT category, COUNT(*) as count
                 FROM question_records
-                WHERE created_at >= ?
+                WHERE created_at >= ? AND is_synthetic = 0
                 GROUP BY category
                 """,
                 (cutoff.isoformat(),),
@@ -199,7 +219,7 @@ class SQLiteQuestionRepository:
             cursor = self.db.execute(
                 """
                 SELECT * FROM question_records
-                WHERE created_at >= ? AND status IN (?, ?)
+                WHERE created_at >= ? AND status IN (?, ?) AND is_synthetic = 0
                 ORDER BY created_at DESC
                 LIMIT ?
                 """,
@@ -250,7 +270,7 @@ class SQLiteQuestionRepository:
                 """
                 SELECT question, COUNT(*) as count
                 FROM question_records
-                WHERE created_at >= ?
+                WHERE created_at >= ? AND is_synthetic = 0
                 GROUP BY question
                 ORDER BY count DESC
                 LIMIT ?
@@ -279,12 +299,13 @@ class SQLiteQuestionRepository:
             if days:
                 cutoff = datetime.now() - timedelta(days=days)
                 cursor = self.db.execute(
-                    "SELECT COUNT(*) FROM question_records WHERE created_at >= ?",
+                    "SELECT COUNT(*) FROM question_records "
+                    "WHERE created_at >= ? AND is_synthetic = 0",
                     (cutoff.isoformat(),),
                 )
             else:
                 cursor = self.db.execute(
-                    "SELECT COUNT(*) FROM question_records"
+                    "SELECT COUNT(*) FROM question_records WHERE is_synthetic = 0"
                 )
 
             return cursor.fetchone()[0]
@@ -369,7 +390,7 @@ class SQLiteQuestionRepository:
                 """
                 SELECT COALESCE(no_match_reason, 'unknown') AS reason, COUNT(*) AS n
                 FROM question_records
-                WHERE created_at >= ? AND status = ?
+                WHERE created_at >= ? AND status = ? AND is_synthetic = 0
                 GROUP BY reason
                 """,
                 (cutoff.isoformat(), AnswerStatus.NO_MATCH.value),
@@ -397,7 +418,8 @@ class SQLiteQuestionRepository:
             cutoff = datetime.now() - timedelta(days=days)
             sql = (
                 "SELECT question, answer, no_match_reason, feedback, created_at "
-                "FROM question_records WHERE created_at >= ? AND status = ?"
+                "FROM question_records "
+                "WHERE created_at >= ? AND status = ? AND is_synthetic = 0"
             )
             params: list = [cutoff.isoformat(), AnswerStatus.NO_MATCH.value]
             if reason:
@@ -441,7 +463,8 @@ class SQLiteQuestionRepository:
             cutoff = datetime.now() - timedelta(days=days)
             rows = self.db.execute(
                 "SELECT question, answer, status, no_match_reason, feedback, created_at "
-                "FROM question_records WHERE created_at >= ? AND feedback = ? "
+                "FROM question_records "
+                "WHERE created_at >= ? AND feedback = ? AND is_synthetic = 0 "
                 "ORDER BY created_at DESC LIMIT ?",
                 (cutoff.isoformat(), "useless", limit),
             ).fetchall()

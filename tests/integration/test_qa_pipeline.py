@@ -155,8 +155,9 @@ class TestQAPipelineIntegration:
 
         answer = await service.ask("问题", "conv_1")
 
-        # 应该返回 ERROR 状态而不是抛出异常
-        assert answer.status == AnswerStatus.ERROR
+        # LLM 故障但有检索结果 → 降级返回知识卡原文，而非抛异常
+        assert answer.status == AnswerStatus.SUCCESS
+        assert "C" in answer.text  # 卡正文被返回
         # 应该仍然记录了问答日志
         mock_repo.save.assert_called_once()
 

@@ -169,6 +169,11 @@ class Settings(BaseSettings):
     # 可选：只允许这些 staffId 登记排班；留空 = 群内任何人可登记
     DUTY_ADMIN_STAFF_IDS: str = ""
 
+    # ── 日报推送 ──
+    # 每日凌晨定时生成日报并推送到这些群（逗号分隔 openConversationId）。
+    # 留空则只生成不入群（日报仍写入日志）。
+    REPORT_NOTIFY_GROUPS: str = ""
+
     model_config = {
         "env_file": ".env",
         "env_file_encoding": "utf-8",

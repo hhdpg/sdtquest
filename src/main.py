@@ -252,7 +252,6 @@ def create_services(infra: dict) -> dict:
         question_repo=infra["question_repo"],
     )
     logger.info("AnalyticsService 初始化完成")
-
     # ── DutyService（值班排班，表在 init_infrastructure 中已建好）──
     from src.services.duty_service import DutyService
 
@@ -346,6 +345,17 @@ async def start_dingtalk_bot(services: dict, infra: dict) -> tuple[object | None
         # 定时值班通知需要发送器，写回 services 供 setup_scheduler 使用
         services["sender"] = sender
 
+        # 日报推送：征用同一发送器与目标群，注入 AnalyticsService
+        from src.services.duty_service import split_ids as _split
+
+        analytics_service = services.get("analytics_service")
+        if analytics_service is not None:
+            report_groups = _split(settings.REPORT_NOTIFY_GROUPS)
+            analytics_service.sender = sender
+            analytics_service.report_groups = report_groups
+            if report_groups:
+                logger.info("日报推送已启用 | groups={}", len(report_groups))
+
         # ── 创建 BotRouter ──
         bot_router = BotRouter(
             handler=handler,
@@ -401,13 +411,18 @@ def setup_scheduler(services: dict) -> object | None:
 
         scheduler = AsyncIOScheduler()
 
-        # 每日凌晨 2:00 生成并保存日报
+        # 每日凌晨 2:00 生成日报；配置了推送群时同时推送到群
         scheduler.add_job(
             services["analytics_service"].generate_daily_report,
             "cron",
             hour=2,
             minute=0,
-            kwargs={"days": 1, "push_to_dingtalk": False},
+            kwargs={
+                "days": 1,
+                "push_to_dingtalk": bool(
+                    getattr(services.get("analytics_service"), "report_groups", None)
+                ),
+            },
             id="daily_report",
             name="每日日报生成",
             replace_existing=True,

@@ -162,20 +162,23 @@ class TestQAServiceAsk:
 
     @pytest.mark.asyncio
     async def test_ask_llm_error_returns_error_answer(self, service, mock_llm, sample_knowledge_items):
-        """测试 LLM 错误时返回错误状态答案"""
+        """测试 LLM 错误但有检索结果时，降级返回知识卡原文而非「服务繁忙」"""
         rag_result = RAGResult(
             question=MagicMock(),
             prompt="test",
             documents=sample_knowledge_items,
-            sources=[],
+            sources=["来源1"],
             category=QuestionCategory.GENERAL,
         )
         service.rag_pipeline.query = AsyncMock(return_value=rag_result)
         mock_llm.generate = AsyncMock(side_effect=LLMServiceError("LLM 挂了"))
 
         answer = await service.ask("问题", "conv_1")
-        assert answer.status == AnswerStatus.ERROR
-        assert "繁忙" in answer.text or "稍后" in answer.text
+        # 降级：状态仍为 SUCCESS，正文包含检索到的卡内容，且不是「服务繁忙」
+        assert answer.status == AnswerStatus.SUCCESS
+        assert "繁忙" not in answer.text
+        assert "暂时不可用" in answer.text
+        assert answer.sources == ["来源1"]
 
     @pytest.mark.asyncio
     async def test_ask_uses_category_temperature(self, service, mock_llm, sample_knowledge_items):
