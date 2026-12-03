@@ -66,9 +66,10 @@ class SessionManager(Protocol):
     """会话管理器接口（可选依赖）
 
     用于维护对话上下文历史。实现类可以来自 bot/session.py。
+    方法为异步：生产后端是 Redis，需 await。
     """
 
-    def get_history(self, conversation_id: str) -> list[Message]:
+    async def get_history(self, conversation_id: str) -> list[Message]:
         """
         获取指定会话的对话历史
 
@@ -252,7 +253,7 @@ class QAService:
         key = session_key or conversation_id
         if history is None and self.session_manager is not None:
             try:
-                history = self.session_manager.get_history(key)
+                history = await self.session_manager.get_history(key)
             except Exception as e:
                 logger.warning("获取对话历史失败 | error={}", str(e))
                 history = None

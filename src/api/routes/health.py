@@ -56,6 +56,12 @@ async def detailed_health_check(request: Request) -> dict:
         "llm": await _check_llm(provider),
     }
 
+    # Redis 为可选组件：仅在启用时纳入健康判定
+    infra = getattr(request.app.state, "infra", None) or {}
+    redis_client = infra.get("redis_client") if hasattr(infra, "get") else None
+    if settings.REDIS_ENABLED:
+        checks["redis"] = await _check_redis(redis_client)
+
     # 总体状态：所有组件都正常时为 "ok"，否则为 "degraded"
     all_ok = all(c["status"] == "ok" for c in checks.values())
 
@@ -98,6 +104,26 @@ def _check_chromadb() -> dict[str, str]:
         return {"status": "ok", "path": str(chroma_path), "note": "ChromaDB 目录不存在，将在首次使用时创建"}
     except Exception as e:
         return {"status": "error", "error": str(e)}
+
+
+async def _check_redis(client) -> dict[str, str]:
+    """
+    检查 Redis 集群连通性。
+
+    Args:
+        client: RedisCluster 实例或 None
+
+    Returns:
+        组件状态字典
+    """
+    if client is None:
+        # 启用但未建成：说明配置有误，运行时已回退内存
+        return {"status": "degraded", "detail": "未建立连接，运行时已回退内存"}
+    try:
+        ok = await client.ping()
+        return {"status": "ok" if ok else "error", "backend": "redis"}
+    except Exception as e:
+        return {"status": "error", "backend": "redis", "error": str(e)}
 
 
 async def _check_llm(provider: str) -> dict[str, str]:

@@ -175,7 +175,7 @@ class TestBotHandler:
     @pytest.mark.asyncio
     async def test_is_rate_limited_after_interval(self, handler: BotHandler) -> None:
         """测试间隔后不限流"""
-        handler._user_last_ask_time["user_1"] = time.time() - 10  # 10 秒前
+        handler.rate_limiter._last["user_1"] = time.time() - 10  # 10 秒前
         result = await handler._is_rate_limited("user_1")
         assert result is False
 
@@ -256,7 +256,7 @@ class TestBotHandler:
         message_data = self._make_message_data(text="@机器人 如何创建订单?")
         await handler.on_message(message_data)
 
-        history = session_manager.get_history("conv_123:user_456")
+        history = await session_manager.get_history("conv_123:user_456")
         assert len(history) == 2  # user + assistant
         assert history[0].role == "user"
         assert history[0].content == "如何创建订单?"

@@ -16,13 +16,13 @@
     >>> await handler.on_message(message_data)
 """
 
-import asyncio
 import re
 import time
 from typing import TYPE_CHECKING, Any
 
 from loguru import logger
 
+from src.bot.runtime_state import ImageContextCache, MessageDeduper, RateLimiter
 from src.bot.sender import DingTalkMessageSender
 from src.bot.session import SessionManager
 from src.config import settings
@@ -78,6 +78,9 @@ class BotHandler:
         duty_service: "DutyService | None" = None,
         duty_admin_ids: list[str] | None = None,
         vision_service: "VisionService | None" = None,
+        deduper: "MessageDeduper | None" = None,
+        rate_limiter: "RateLimiter | None" = None,
+        image_cache: "ImageContextCache | None" = None,
     ):
         """
         初始化消息处理器。
@@ -85,12 +88,15 @@ class BotHandler:
         Args:
             qa_service: QAService 实例
             sender: DingTalkMessageSender 实例
-            session_manager: SessionManager 实例
+            session_manager: SessionManager 实例 (async)
             rate_limit_seconds: 同一用户限流间隔（秒），默认从配置读取
             max_question_length: 最大问题长度
             duty_service: 值班排班服务（可选，缺失则关闭值班相关功能）
             duty_admin_ids: 允许登记值班的 staffId 列表；为空表示不限制
             vision_service: 截图识别服务（可选，缺失则不处理图片消息）
+            deduper: 消息去重器（可选，缺省用内存）
+            rate_limiter: 限流器（可选，缺省用内存）
+            image_cache: 截图缓存（可选，缺省用内存）
         """
         self.qa_service = qa_service
         self.sender = sender
@@ -104,21 +110,17 @@ class BotHandler:
         self.duty_admin_ids: set[str] = set(duty_admin_ids or [])
         self.vision_service = vision_service
 
-        # 去重: 记录已处理的消息 ID（防止重复处理）
-        self._processed_message_ids: set[str] = set()
-        self._processed_ids_lock = asyncio.Lock()
-
-        # 限流: 记录每个用户最后一次提问的时间
-        self._user_last_ask_time: dict[str, float] = {}
-        self._rate_limit_lock = asyncio.Lock()
-
-        # 每个会话最近一次的截图识别内容，支持「先发图、再追问图里写了什么」
-        self._recent_image: dict[str, tuple[str, float]] = {}
+        # 运行时状态：去重 / 限流 / 截图缓存（Redis 优先，内存回退）
+        self.deduper = deduper or MessageDeduper()
+        self.rate_limiter = rate_limiter or RateLimiter(interval_seconds=self.rate_limit_seconds)
+        self.image_cache = image_cache or ImageContextCache()
 
         logger.info(
-            "BotHandler 初始化 | rate_limit={}s | max_length={}",
+            "BotHandler 初始化 | rate_limit={}s | max_length={} | state_backend={}",
             self.rate_limit_seconds,
             self.max_question_length,
+            "redis" if getattr(deduper, "_redis", None) is not None
+            or getattr(session_manager, "_redis", None) is not None else "memory",
         )
 
     async def on_message(self, message_data: dict[str, Any]) -> None:
@@ -236,14 +238,14 @@ class BotHandler:
             image_context = vision
             # 记住本轮截图内容：用户常常先发图、再单独发一句「图片里报的什么问题」
             session_key = self._session_key(conversation_id, sender_id)
-            self._remember_image(session_key, vision)
+            await self._remember_image(session_key, vision)
             # 纯图消息没有文字，补一个占位问题（Question.text 要求非空）
             if not question_text:
                 question_text = "请根据我发送的截图，告诉我这是什么情况、该怎么处理。"
         elif self._refers_to_image(question_text):
             # 本条只发了文字但提到「图片/截图」：复用该会话最近一次截图内容
             session_key = self._session_key(conversation_id, sender_id)
-            cached = self._recall_image(session_key)
+            cached = await self._recall_image(session_key)
             if cached:
                 image_context = cached
                 logger.info("复用最近截图上下文 | text={}", question_text[:50])
@@ -303,10 +305,10 @@ class BotHandler:
             # ── 8. 记录本轮问答到会话 ──
             # 放在回答之后写入：改写器读历史时不包含当前问题，
             # Prompt 里也就不会出现「历史末条 = 当前问题」的重复。
-            self.session_manager.add_message(
+            await self.session_manager.add_message(
                 session_key, Message(role="user", content=question_text)
             )
-            self.session_manager.add_message(
+            await self.session_manager.add_message(
                 session_key, Message(role="assistant", content=answer.text)
             )
 
@@ -343,7 +345,7 @@ class BotHandler:
 
     async def _is_duplicate(self, message_id: str) -> bool:
         """
-        检查消息是否重复。
+        检查消息是否重复（去重器，Redis/内存自动选择）。
 
         Args:
             message_id: 消息 ID
@@ -351,19 +353,7 @@ class BotHandler:
         Returns:
             True 表示重复，False 表示新消息
         """
-        async with self._processed_ids_lock:
-            if message_id in self._processed_message_ids:
-                return True
-            self._processed_message_ids.add(message_id)
-
-            # 防止集合无限增长，保留最近 1000 条
-            if len(self._processed_message_ids) > 1000:
-                # 清除一半（简单策略）
-                to_remove = list(self._processed_message_ids)[:500]
-                for mid in to_remove:
-                    self._processed_message_ids.discard(mid)
-
-            return False
+        return await self.deduper.is_duplicate(message_id)
 
     async def _is_rate_limited(self, sender_id: str) -> bool:
         """
@@ -375,10 +365,7 @@ class BotHandler:
         Returns:
             True 表示被限流，False 表示可以处理
         """
-        async with self._rate_limit_lock:
-            last_time = self._user_last_ask_time.get(sender_id, 0)
-            elapsed = time.time() - last_time
-            return elapsed < self.rate_limit_seconds
+        return await self.rate_limiter.is_limited(sender_id)
 
     async def _update_rate_limit(self, sender_id: str) -> None:
         """
@@ -387,17 +374,7 @@ class BotHandler:
         Args:
             sender_id: 用户 ID
         """
-        async with self._rate_limit_lock:
-            self._user_last_ask_time[sender_id] = time.time()
-
-            # 防止字典无限增长，清理超过 10 分钟的记录
-            now = time.time()
-            expired = [
-                uid for uid, ts in self._user_last_ask_time.items()
-                if now - ts > 600
-            ]
-            for uid in expired:
-                del self._user_last_ask_time[uid]
+        await self.rate_limiter.touch(sender_id)
 
     @staticmethod
     def _session_key(conversation_id: str, sender_id: str) -> str:
@@ -545,25 +522,13 @@ class BotHandler:
         markers = ("图片", "截图", "图里", "图中", "看图", "这张图", "上面那张")
         return any(m in text for m in markers)
 
-    def _remember_image(self, session_key: str, context: str) -> None:
+    async def _remember_image(self, session_key: str, context: str) -> None:
         """缓存会话最近一次的截图识别内容（10 分钟有效）。"""
-        self._recent_image[session_key] = (context, time.time())
-        # 防止无限增长
-        if len(self._recent_image) > 500:
-            now = time.time()
-            for k in [k for k, (_, ts) in self._recent_image.items() if now - ts > 600]:
-                self._recent_image.pop(k, None)
+        await self.image_cache.remember(session_key, context)
 
-    def _recall_image(self, session_key: str) -> str:
-        """取会话最近一次截图内容；超过 10 分钟视为过期返回空串。"""
-        item = self._recent_image.get(session_key)
-        if not item:
-            return ""
-        context, ts = item
-        if time.time() - ts > 600:
-            self._recent_image.pop(session_key, None)
-            return ""
-        return context
+    async def _recall_image(self, session_key: str) -> str:
+        """取会话最近一次截图内容；过期返回空串。"""
+        return await self.image_cache.recall(session_key)
 
     def _looks_like_feedback(self, text: str) -> bool:
         """

@@ -121,6 +121,20 @@ class Settings(BaseSettings):
     LLM_MAX_TOKENS: int = 2048
     LLM_CONTEXT_WINDOW: int = 8192
 
+    # ── Redis（运行时状态外置：会话/去重/限流/截图缓存）──
+    # 生产建议开启，使重启/多副本不丢上下文、不重复作答。
+    # 未启用或连接失败时自动回退到进程内存（单机可用，多副本不安全）。
+    REDIS_ENABLED: bool = False
+    # 逗号分隔的集群节点，host:port
+    REDIS_NODES: str = ""
+    REDIS_PASSWORD: str = ""
+    # 连接/读写超时（毫秒）
+    REDIS_TIMEOUT_MS: int = 5000
+    # 连接池上限
+    REDIS_POOL_SIZE: int = 64
+    # key 统一前缀，便于多环境共用集群时隔离
+    REDIS_KEY_PREFIX: str = "sdtqa"
+
     # ── 数据库 ──
     ANALYTICS_DB_PATH: str = "./data/analytics.db"
 

@@ -10,7 +10,6 @@
 
 from loguru import logger
 
-from src.config import settings
 from src.domain.exceptions import LLMServiceError
 
 

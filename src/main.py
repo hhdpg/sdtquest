@@ -106,11 +106,17 @@ def init_infrastructure() -> dict:
     vectorstore = ChromaVectorStore()
     logger.info("ChromaDB 初始化完成 | persist_dir={}", settings.CHROMA_PERSIST_DIR)
 
+    # ── Redis 集群（运行时状态外置；未启用/失败时为 None，回退内存）──
+    from src.infrastructure.redis_client import create_redis_cluster
+
+    redis_client = create_redis_cluster()
+
     return {
         "db_manager": db_manager,
         "question_repo": question_repo,
         "knowledge_repo": knowledge_repo,
         "vectorstore": vectorstore,
+        "redis_client": redis_client,
     }
 
 
@@ -311,21 +317,30 @@ async def start_dingtalk_bot(services: dict, infra: dict) -> tuple[object | None
         # ── 创建 Bot 组件 ──
         dingtalk_client = DingTalkClient()
         sender = DingTalkMessageSender(client=dingtalk_client)
-        session_manager = SessionManager()
+
+        # 会话与运行时状态：有 Redis 走集群（多副本共享），否则内存
+        redis_client = infra.get("redis_client")
+        session_manager = SessionManager(redis_client=redis_client)
 
         # 注入 SessionManager 到 QAService
         services["qa_service"].session_manager = session_manager
 
         # ── 创建 BotHandler ──
         from src.services.duty_service import split_ids
+        from src.bot.runtime_state import ImageContextCache, MessageDeduper, RateLimiter
 
+        rate_limit_seconds = settings.RATE_LIMIT_PER_USER
         handler = BotHandler(
             qa_service=services["qa_service"],
             sender=sender,
             session_manager=session_manager,
+            rate_limit_seconds=rate_limit_seconds,
             duty_service=services.get("duty_service"),
             duty_admin_ids=split_ids(settings.DUTY_ADMIN_STAFF_IDS),
             vision_service=services.get("vision_service"),
+            deduper=MessageDeduper(redis_client=redis_client),
+            rate_limiter=RateLimiter(redis_client=redis_client, interval_seconds=rate_limit_seconds),
+            image_cache=ImageContextCache(redis_client=redis_client),
         )
 
         # 定时值班通知需要发送器，写回 services 供 setup_scheduler 使用
@@ -593,6 +608,11 @@ async def lifespan(app):
     db_manager = infra.get("db_manager")
     if db_manager is not None:
         db_manager.close()
+
+    # 关闭 Redis
+    from src.infrastructure.redis_client import close_redis_cluster
+
+    await close_redis_cluster(infra.get("redis_client"))
 
     logger.info("应用已关闭")
 

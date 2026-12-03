@@ -29,6 +29,8 @@ dependencies = [
     "loguru>=0.7",
     "apscheduler>=3.10",
     "numpy>=1.26",
+    # 运行时状态外置（会话/去重/限流/截图缓存）
+    "redis>=5.0",
 ]
 
 [project.optional-dependencies]

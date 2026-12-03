@@ -1,21 +1,16 @@
 """会话管理模块。
 
-本模块实现了 Bot 层的会话上下文管理功能，负责维护每个会话的对话历史，
-支持 LRU 淘汰过期会话，确保线程安全。
+维护每个会话的对话历史，支持多轮问答上下文。
 
-主要类:
-- SessionManager: 会话管理器，维护多轮对话上下文
+两种后端：
+- **Redis**（生产）：会话按 key 存 list，TTL 自动过期，重启/多副本不丢上下文。
+- **进程内存**（开发/单机）：LRU + TTL，行为与历史版本一致。
 
-典型用法:
-    >>> from src.bot.session import SessionManager
-    >>> manager = SessionManager(max_history=10, ttl_seconds=300)
-    >>> manager.add_message("conv_123", user_message)
-    >>> history = manager.get_history("conv_123")
+Redis 连接异常时自动回退内存，保证问答主流程不中断。
 """
 
-import threading
+import json
 from datetime import datetime
-from typing import Any
 
 from loguru import logger
 
@@ -25,25 +20,13 @@ from src.domain.models import Conversation, Message
 
 class SessionManager:
     """
-    会话管理器。
-
-    维护每个会话的对话历史，支持:
-    - LRU 淘汰: 超出最大会话数时，淘汰最久未活跃的会话
-    - TTL 过期: 超过 TTL 时间的会话自动清理
-    - 线程安全: 支持多线程/异步环境下的并发访问
+    会话管理器（Redis 优先，内存回退）。
 
     Attributes:
         max_history: 每个会话最大保留的对话轮数
-        ttl_seconds: 会话超时时间（秒），默认 300（5 分钟）
-        max_sessions: 最大会话数量，超出时 LRU 淘汰
-
-    Example:
-        >>> manager = SessionManager(max_history=10, ttl_seconds=300)
-        >>> msg = Message(role="user", content="如何创建订单?")
-        >>> manager.add_message("conv_123", msg)
-        >>> history = manager.get_history("conv_123")
-        >>> len(history)
-        1
+        ttl_seconds: 会话超时时间（秒）
+        max_sessions: 内存后端最大会话数（Redis 后端由 TTL 控制）
+        redis_client: 异步 Redis 客户端；为 None 时使用内存
     """
 
     def __init__(
@@ -51,6 +34,8 @@ class SessionManager:
         max_history: int | None = None,
         ttl_seconds: int | None = None,
         max_sessions: int = 1000,
+        redis_client=None,
+        key_prefix: str | None = None,
     ):
         """
         初始化会话管理器。
@@ -58,228 +43,199 @@ class SessionManager:
         Args:
             max_history: 每个会话最大保留的对话轮数，默认从配置读取
             ttl_seconds: 会话超时时间（秒），默认从配置读取
-            max_sessions: 最大会话数量，超出时 LRU 淘汰
+            max_sessions: 内存后端最大会话数，超出时 LRU 淘汰
+            redis_client: 异步 Redis 客户端；提供时走 Redis 后端
+            key_prefix: Redis key 前缀，默认取配置
         """
-        self.max_history: int = max_history if max_history is not None else settings.SESSION_MAX_HISTORY
-        self.ttl_seconds: int = ttl_seconds if ttl_seconds is not None else settings.SESSION_TTL_SECONDS
+        self.max_history: int = (
+            max_history if max_history is not None else settings.SESSION_MAX_HISTORY
+        )
+        self.ttl_seconds: int = (
+            ttl_seconds if ttl_seconds is not None else settings.SESSION_TTL_SECONDS
+        )
         self.max_sessions: int = max_sessions
+        self._redis = redis_client
+        self._prefix = key_prefix or settings.REDIS_KEY_PREFIX
 
+        # 内存后端状态
         self._conversations: dict[str, Conversation] = {}
-        self._lock = threading.Lock()
 
         logger.info(
-            "SessionManager 初始化 | max_history={} | ttl={}s | max_sessions={}",
+            "SessionManager 初始化 | backend={} | max_history={} | ttl={}s | max_sessions={}",
+            "redis" if self._redis is not None else "memory",
             self.max_history,
             self.ttl_seconds,
             self.max_sessions,
         )
 
-    def get_history(self, conversation_id: str) -> list[Message]:
+    # ── 公共接口（异步）──────────────────────────────────
+    async def get_history(self, conversation_id: str) -> list[Message]:
         """
-        获取指定会话的对话历史。
-
-        如果会话不存在或已过期，返回空列表。
+        获取指定会话的最近对话历史。
 
         Args:
             conversation_id: 会话 ID
 
         Returns:
-            消息列表，按时间正序排列
+            消息列表，按时间正序；不存在或过期返回空列表
         """
-        with self._lock:
-            conversation = self._conversations.get(conversation_id)
+        if self._redis is not None:
+            try:
+                return await self._redis_get(conversation_id)
+            except Exception as e:
+                logger.warning("Redis 读会话失败，回退内存 | error={}", str(e))
+        return self._mem_get(conversation_id)
 
-            if conversation is None:
-                logger.debug("会话不存在 | conversation_id={}", conversation_id[:20])
-                return []
-
-            # 检查是否过期
-            if conversation.is_expired(self.ttl_seconds):
-                logger.info(
-                    "会话已过期，清除 | conversation_id={} | last_active={}",
-                    conversation_id[:20],
-                    conversation.last_active,
-                )
-                del self._conversations[conversation_id]
-                return []
-
-            # 更新活跃时间（访问也算活跃）
-            conversation.last_active = datetime.now()
-
-            messages = conversation.get_recent_messages(self.max_history)
-            logger.debug(
-                "获取对话历史 | conversation_id={} | message_count={}",
-                conversation_id[:20],
-                len(messages),
-            )
-            return messages
-
-    def add_message(self, conversation_id: str, message: Message) -> None:
+    async def add_message(self, conversation_id: str, message: Message) -> None:
         """
-        添加消息到指定会话。
-
-        如果会话不存在，则创建新会话。如果超出最大会话数，
-        则淘汰最久未活跃的会话（LRU）。
+        添加一条消息到会话。
 
         Args:
             conversation_id: 会话 ID
             message: 消息对象
         """
-        with self._lock:
-            # 检查会话是否存在，不存在则创建
-            if conversation_id not in self._conversations:
-                self._create_conversation(conversation_id)
+        if self._redis is not None:
+            try:
+                await self._redis_add(conversation_id, message)
+                return
+            except Exception as e:
+                logger.warning("Redis 写会话失败，回退内存 | error={}", str(e))
+        self._mem_add(conversation_id, message)
 
-            conversation = self._conversations[conversation_id]
+    async def clear(self, conversation_id: str) -> None:
+        """清空指定会话历史。"""
+        if self._redis is not None:
+            try:
+                await self._redis.delete(self._key(conversation_id))
+            except Exception as e:
+                logger.warning("Redis 清会话失败 | error={}", str(e))
+        self._conversations.pop(conversation_id, None)
 
-            # 检查是否过期，过期则重置
-            if conversation.is_expired(self.ttl_seconds):
-                logger.info(
-                    "会话已过期，重新创建 | conversation_id={}",
-                    conversation_id[:20],
-                )
-                self._conversations[conversation_id] = Conversation(id=conversation_id)
-                conversation = self._conversations[conversation_id]
+    async def remove(self, conversation_id: str) -> None:
+        """移除指定会话。"""
+        await self.clear(conversation_id)
 
-            # 添加消息
-            conversation.add_message(message)
-
-            # 限制消息数量（保留最近的 N 条）
-            if len(conversation.messages) > self.max_history * 2:
-                conversation.messages = conversation.messages[-self.max_history:]
-
-            logger.debug(
-                "消息已添加 | conversation_id={} | role={} | total={}",
-                conversation_id[:20],
-                message.role,
-                conversation.message_count(),
-            )
-
-    def clear(self, conversation_id: str) -> None:
+    async def cleanup_expired(self) -> int:
         """
-        清空指定会话的历史。
-
-        Args:
-            conversation_id: 会话 ID
-        """
-        with self._lock:
-            if conversation_id in self._conversations:
-                self._conversations[conversation_id].clear()
-                logger.info("会话已清空 | conversation_id={}", conversation_id[:20])
-            else:
-                logger.debug("会话不存在，无需清空 | conversation_id={}", conversation_id[:20])
-
-    def remove(self, conversation_id: str) -> None:
-        """
-        移除指定会话。
-
-        Args:
-            conversation_id: 会话 ID
-        """
-        with self._lock:
-            if conversation_id in self._conversations:
-                del self._conversations[conversation_id]
-                logger.info("会话已移除 | conversation_id={}", conversation_id[:20])
-
-    def cleanup_expired(self) -> int:
-        """
-        清理所有过期的会话。
+        清理过期会话（仅内存后端需要；Redis 由 TTL 自动过期）。
 
         Returns:
             被清理的会话数量
         """
-        with self._lock:
-            expired_ids = [
-                conv_id
-                for conv_id, conv in self._conversations.items()
-                if conv.is_expired(self.ttl_seconds)
-            ]
-
-            for conv_id in expired_ids:
-                del self._conversations[conv_id]
-
-            if expired_ids:
-                logger.info("清理过期会话 | count={} | remaining={}", len(expired_ids), len(self._conversations))
-
-            return len(expired_ids)
+        if self._redis is not None:
+            return 0
+        now = datetime.now()
+        expired = [
+            cid for cid, conv in self._conversations.items()
+            if (now - conv.last_active).total_seconds() > self.ttl_seconds
+        ]
+        for cid in expired:
+            del self._conversations[cid]
+        if expired:
+            logger.info(
+                "清理过期会话 | count={} | remaining={}",
+                len(expired), len(self._conversations),
+            )
+        return len(expired)
 
     @property
     def active_count(self) -> int:
-        """
-        当前活跃的会话数量。
-
-        Returns:
-            活跃会话数
-        """
-        with self._lock:
-            return len(self._conversations)
+        """当前内存后端的活跃会话数（Redis 后端不精确统计，返回 0）。"""
+        if self._redis is not None:
+            return 0
+        return len(self._conversations)
 
     @property
     def session_ids(self) -> list[str]:
-        """
-        当前所有活跃会话的 ID 列表。
+        """当前内存后端的会话 ID 列表（Redis 后端返回空列表）。"""
+        if self._redis is not None:
+            return []
+        return list(self._conversations.keys())
 
-        Returns:
-            会话 ID 列表
-        """
-        with self._lock:
-            return list(self._conversations.keys())
+    def get_stats(self) -> dict:
+        """获取会话管理器统计信息。"""
+        total_messages = sum(
+            conv.message_count() for conv in self._conversations.values()
+        )
+        return {
+            "backend": "redis" if self._redis is not None else "memory",
+            "active_sessions": len(self._conversations),
+            "max_sessions": self.max_sessions,
+            "max_history": self.max_history,
+            "ttl_seconds": self.ttl_seconds,
+            "total_messages": total_messages,
+        }
+
+    # ── Redis 后端 ──────────────────────────────────────
+    def _key(self, conversation_id: str) -> str:
+        """会话在 Redis 中的 key（带全局前缀）。"""
+        return f"{self._prefix}:sess:{conversation_id}"
+
+    async def _redis_get(self, conversation_id: str) -> list[Message]:
+        """从 Redis 读取最近消息并续期 TTL。"""
+        key = self._key(conversation_id)
+        raw = await self._redis.lrange(key, -self.max_history, -1)
+        if raw:
+            await self._redis.expire(key, self.ttl_seconds)
+        messages: list[Message] = []
+        for item in raw:
+            try:
+                data = json.loads(item)
+                messages.append(Message(
+                    role=data["role"],
+                    content=data["content"],
+                    timestamp=datetime.fromisoformat(data["timestamp"])
+                    if data.get("timestamp") else datetime.now(),
+                ))
+            except (json.JSONDecodeError, KeyError, ValueError) as e:
+                logger.warning("会话消息解析失败，跳过 | error={}", str(e))
+        return messages
+
+    async def _redis_add(self, conversation_id: str, message: Message) -> None:
+        """追加消息到 Redis list，裁剪长度并续期。"""
+        key = self._key(conversation_id)
+        payload = json.dumps({
+            "role": message.role,
+            "content": message.content,
+            "timestamp": message.timestamp.isoformat(),
+        }, ensure_ascii=False)
+        await self._redis.rpush(key, payload)
+        await self._redis.ltrim(key, -self.max_history * 2, -1)
+        await self._redis.expire(key, self.ttl_seconds)
+
+    # ── 内存后端 ────────────────────────────────────────
+    def _mem_get(self, conversation_id: str) -> list[Message]:
+        """内存后端读取历史。"""
+        conversation = self._conversations.get(conversation_id)
+        if conversation is None:
+            return []
+        if conversation.is_expired(self.ttl_seconds):
+            del self._conversations[conversation_id]
+            return []
+        conversation.last_active = datetime.now()
+        return conversation.get_recent_messages(self.max_history)
+
+    def _mem_add(self, conversation_id: str, message: Message) -> None:
+        """内存后端追加消息，含 LRU 淘汰与过期重建。"""
+        if conversation_id not in self._conversations:
+            self._create_conversation(conversation_id)
+        conversation = self._conversations[conversation_id]
+
+        if conversation.is_expired(self.ttl_seconds):
+            self._conversations[conversation_id] = Conversation(id=conversation_id)
+            conversation = self._conversations[conversation_id]
+
+        conversation.add_message(message)
+        if len(conversation.messages) > self.max_history * 2:
+            conversation.messages = conversation.messages[-self.max_history:]
 
     def _create_conversation(self, conversation_id: str) -> None:
-        """
-        创建新会话（内部方法，需在锁内调用）。
-
-        如果超出最大会话数，先淘汰最久未活跃的会话。
-
-        Args:
-            conversation_id: 会话 ID
-        """
-        # LRU 淘汰: 超出最大会话数时，淘汰最久未活跃的
+        """创建新会话，超出上限时 LRU 淘汰。"""
         if len(self._conversations) >= self.max_sessions:
-            self._evict_lru()
-
-        self._conversations[conversation_id] = Conversation(id=conversation_id)
-        logger.debug(
-            "创建新会话 | conversation_id={} | total={}",
-            conversation_id[:20],
-            len(self._conversations),
-        )
-
-    def _evict_lru(self) -> None:
-        """
-        淘汰最久未活跃的会话（内部方法，需在锁内调用）。
-        """
-        if not self._conversations:
-            return
-
-        # 找到最久未活跃的会话
-        oldest_id = min(
-            self._conversations,
-            key=lambda cid: self._conversations[cid].last_active,
-        )
-
-        del self._conversations[oldest_id]
-        logger.info(
-            "LRU 淘汰会话 | conversation_id={} | remaining={}",
-            oldest_id[:20],
-            len(self._conversations),
-        )
-
-    def get_stats(self) -> dict[str, Any]:
-        """
-        获取会话管理器统计信息。
-
-        Returns:
-            包含活跃会话数、最大历史数等信息的字典
-        """
-        with self._lock:
-            total_messages = sum(
-                conv.message_count() for conv in self._conversations.values()
+            oldest_id = min(
+                self._conversations,
+                key=lambda cid: self._conversations[cid].last_active,
             )
-            return {
-                "active_sessions": len(self._conversations),
-                "max_sessions": self.max_sessions,
-                "max_history": self.max_history,
-                "ttl_seconds": self.ttl_seconds,
-                "total_messages": total_messages,
-            }
+            del self._conversations[oldest_id]
+            logger.info("LRU 淘汰会话 | conversation_id={}", oldest_id[:20])
+        self._conversations[conversation_id] = Conversation(id=conversation_id)
