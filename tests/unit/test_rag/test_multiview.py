@@ -3,7 +3,7 @@
 import pytest
 
 from src.domain.models import CardView, KnowledgeItem
-from src.rag.chunking import Chunk, chunk_text
+from src.rag.chunking import chunk_text
 from src.rag.retriever import HybridRetriever
 
 
@@ -95,7 +95,6 @@ class TestAggregateDenseByCard:
         ids = [it.id for it, _ in ranked]
         assert sorted(ids) == ["a", "b"]
         # a 保留最高分 0.62
-        a = next(it for it, _ in ranked if it.id == "a")
         sim = next(s for it, s in ranked if it.id == "a")
         assert sim == pytest.approx(0.62)
 

@@ -19,7 +19,6 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 
 from loguru import logger
 
-from src.rag.card_scoring import card_to_dict
 from src.rag.embedding import EmbeddingService
 from src.rag.retriever import HybridRetriever
 from src.rag.vectorstore import ChromaVectorStore

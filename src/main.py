@@ -195,21 +195,29 @@ async def _check_index_consistency() -> dict:
 
         result[provider] = {
             "consistent": consistent,
+            "in_use": is_current,
             "reason": reason,
             "indexed": n,
             "cards": card_count,
             "fingerprint": current_fp,
         }
 
-        if not consistent:
-            log = logger.error if is_current else logger.warning
-            log(
-                "索引与卡片不一致（{}provider）| provider={} | reason={} | "
+        if is_current and not consistent:
+            # 当前生效 provider 不一致 → error，需立即修复
+            logger.error(
+                "索引与卡片不一致（当前 provider）| provider={} | reason={} | "
                 "修复: make build-index provider={}",
-                "当前 " if is_current else "非当前 ",
                 provider, reason, provider,
             )
-        else:
+        elif not is_current and not consistent:
+            # 非当前 provider 未构建/不一致：只是信息提示，不影响问答
+            # （当前检索配置不依赖它，如 embedding=local 时 glm 未建库属正常）
+            logger.info(
+                "非当前 provider 索引未就绪（不影响问答）| provider={} | "
+                "如需启用: make build-index provider={}",
+                provider, provider,
+            )
+        elif consistent:
             logger.info(
                 "索引一致 | provider={} | {} 向量 / {} 卡 | fp={}",
                 provider, n, card_count, current_fp,

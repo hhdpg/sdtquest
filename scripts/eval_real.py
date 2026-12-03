@@ -55,8 +55,9 @@ async def run(provider: str, verbose: bool) -> tuple[int, int, int, int]:
         ok += hit
         mark = "✅" if hit else ("🟡" if rank else "❌")
         if verbose or not hit:
-            print(f"  {mark} {c.question[:40]:<42} → {top1}"
-                  f"{'' if hit else f'  (gold {c.gold_card} @{rank or '未召回'})'}")
+            rank_label = rank or "未召回"
+            suffix = "" if hit else f"  (gold {c.gold_card} @{rank_label})"
+            print(f"  {mark} {c.question[:40]:<42} → {top1}{suffix}")
     print(f"  ── Top-1 命中 {ok}/{len(cases)}")
 
     # 不可答样本：理想情况下应当判 low_relevance / 澄清。

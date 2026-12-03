@@ -7,8 +7,6 @@
 """
 
 from src.llm.prompts.qa import (
-    QA_NO_KNOWLEDGE_PROMPT,
-    QA_STANDARD_PROMPT,
     QA_SYSTEM_PROMPT,
     build_qa_prompt,
 )
