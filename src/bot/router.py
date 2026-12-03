@@ -20,6 +20,7 @@ from typing import Any
 from loguru import logger
 
 from src.bot.handler import BotHandler
+from src.config import settings
 from src.domain.exceptions import DingTalkAPIError
 from src.infrastructure.external.dingtalk_client import DingTalkClient
 
@@ -69,6 +70,13 @@ class BotRouter:
         self._running = False
         self._stream_client: Any = None
         self._reconnect_count = 0
+
+        # 后台处理队列：回调收到即 ack，业务处理异步执行，避免 LLM 慢导致重投。
+        # 用「按会话串行」保证同一会话的追问顺序不乱。
+        self._queue: asyncio.Queue[dict[str, Any]] | None = None
+        self._worker_tasks: list[asyncio.Task] = []
+        self._session_locks: dict[str, asyncio.Lock] = {}
+        self._loop: asyncio.AbstractEventLoop | None = None
 
         logger.info(
             "BotRouter 初始化 | max_reconnect={} | base_delay={}s",
@@ -124,20 +132,21 @@ class BotRouter:
                 业务字段（conversationId/senderId/text 等）封装在其 data 中，
                 需用 ChatbotMessage.from_dict(callback.data) 解析。
 
-                无论处理成功与否都返回 ACK 避免钉钉重试。
+                收到即入队并 ack：业务处理放到后台 worker，避免 LLM 回答慢
+                导致 SDK 迟迟不 ack、平台重投消息（重复作答）。
+                解析失败或无有效内容时也直接 ack，不阻塞连接。
                 """
                 try:
                     message_data = router_ref._parse_callback(callback)
-                    await router_ref.handler.on_message(message_data)
-                    return AckMessage.STATUS_OK, "OK"
+                    router_ref._submit(message_data)
                 except Exception as e:
                     logger.exception(
-                        "Stream 消息处理异常 | error={} | msg_id={}",
+                        "Stream 消息入队异常 | error={} | msg_id={}",
                         str(e),
                         getattr(getattr(callback, "headers", None), "message_id", "N/A"),
                     )
-                    # 即使处理失败也返回 OK，避免钉钉反复重试
-                    return AckMessage.STATUS_OK, "OK"
+                # 无论处理成功与否都立即 ACK 避免钉钉重试
+                return AckMessage.STATUS_OK, "OK"
 
         # 配置 credential 和 handler
         credential = Credential(self.client.app_key, self.client.app_secret)
@@ -152,8 +161,116 @@ class BotRouter:
 
         logger.info("🚀 启动钉钉 Stream 连接...")
 
+        # 先起后台 worker，再建立连接
+        self._start_workers()
+
         # 启动连接（带重连机制）
         await self._start_with_reconnect()
+
+    # ── 后台处理队列 ────────────────────────────────────
+    def _start_workers(self) -> None:
+        """创建队列与后台 worker（按会话串行的并发处理）。"""
+        if self._worker_tasks:
+            return
+        # 记录主事件循环：SDK 的 start_forever 在独立线程跑，回调不在本循环，
+        # 投递消息必须走 call_soon_threadsafe，否则跨线程操作 Queue 不安全。
+        self._loop = asyncio.get_running_loop()
+        self._queue = asyncio.Queue(maxsize=settings.BOT_QUEUE_SIZE)
+        for i in range(max(settings.BOT_WORKERS, 1)):
+            task = asyncio.create_task(self._worker_loop(i))
+            self._worker_tasks.append(task)
+        logger.info(
+            "后台处理队列已启动 | workers={} | queue_size={}",
+            len(self._worker_tasks), settings.BOT_QUEUE_SIZE,
+        )
+
+    def _submit(self, message_data: dict[str, Any]) -> None:
+        """
+        把消息放入后台队列（线程安全，不阻塞回调）。
+
+        无有效内容的消息直接丢弃（不占队列），队列满时丢弃并告警——
+        丢弃优于阻塞回调导致 SDK 无法 ack。
+
+        Args:
+            message_data: 解析后的消息数据
+        """
+        if not message_data or (
+            not message_data.get("text") and not message_data.get("image_codes")
+        ):
+            return
+        if self._queue is None:
+            # worker 未启动（如单测直接调用 process），异步兜底处理
+            logger.warning("后台队列未启动，退回异步兜底处理")
+            asyncio.create_task(self.handler.on_message(message_data))
+            return
+
+        self._loop.call_soon_threadsafe(self._enqueue, message_data)
+
+    def _enqueue(self, message_data: dict[str, Any]) -> None:
+        """在主事件循环内真正入队（被 call_soon_threadsafe 调用）。"""
+        if self._queue is None:
+            return
+        try:
+            self._queue.put_nowait(message_data)
+        except asyncio.QueueFull:
+            logger.error(
+                "处理队列已满，丢弃消息 | queue_size={} | msg_id={}",
+                settings.BOT_QUEUE_SIZE,
+                str(message_data.get("message_id", ""))[:20],
+            )
+
+    async def _worker_loop(self, worker_id: int) -> None:
+        """从队列取消息，按会话加锁串行处理。"""
+        while self._running and self._queue is not None:
+            try:
+                message_data = await self._queue.get()
+            except asyncio.CancelledError:
+                break
+            try:
+                await self._handle_one(message_data)
+            except Exception as e:
+                logger.exception(
+                    "后台处理消息异常 | worker={} | error={}",
+                    worker_id, str(e),
+                )
+            finally:
+                self._queue.task_done()
+
+    async def _handle_one(self, message_data: dict[str, Any]) -> None:
+        """
+        处理单条消息，同一会话按顺序串行（避免追问交叉）。
+
+        Args:
+            message_data: 消息数据
+        """
+        key = self._session_lock_key(message_data)
+        lock = self._session_locks.get(key)
+        if lock is None:
+            lock = asyncio.Lock()
+            self._session_locks[key] = lock
+        async with lock:
+            await self.handler.on_message(message_data)
+        # 锁在队列空闲时清理，避免无限增长
+        if not lock.locked() and len(self._session_locks) > 2000:
+            self._session_locks.pop(key, None)
+
+    @staticmethod
+    def _session_lock_key(message_data: dict[str, Any]) -> str:
+        """会话串行键：群 + 发送人（群聊按人隔离，与 handler 会话键一致）。"""
+        conv = message_data.get("conversation_id", "")
+        sender = message_data.get("sender_id", "")
+        return f"{conv}:{sender}" if sender else conv
+
+    async def _stop_workers(self) -> None:
+        """停止后台 worker 并排空队列引用。"""
+        for task in self._worker_tasks:
+            task.cancel()
+        if self._worker_tasks:
+            await asyncio.gather(*self._worker_tasks, return_exceptions=True)
+        self._worker_tasks.clear()
+        self._queue = None
+        self._session_locks.clear()
+        logger.info("后台处理队列已停止")
 
     async def _start_with_reconnect(self) -> None:
         """
@@ -186,7 +303,14 @@ class BotRouter:
                     os.environ[k] = v
 
     async def _reconnect_loop(self) -> None:
-        """实际的 Stream 重连循环"""
+        """
+        实际的 Stream 重连循环。
+
+        直接在**当前事件循环**运行 SDK 的 async start()，而不是
+        start_forever（它内部 asyncio.run() 会另起一个事件循环，导致
+        主循环/Redis 客户端/SQLite 连接被跨 loop 使用，停机也杀不掉）。
+        start() 在连接断开后返回，由本循环负责退避重连。
+        """
         while self._running:
             try:
                 logger.info(
@@ -194,16 +318,17 @@ class BotRouter:
                     self._reconnect_count + 1,
                 )
 
-                # start_forever 是阻塞调用，使用 asyncio.to_thread 在线程池中运行，
-                # 避免阻塞 asyncio 事件循环导致 FastAPI 等其他协outine 无法执行。
-                await asyncio.to_thread(self._stream_client.start_forever)
+                # SDK 的 start() 是协程，直接 await；连接关闭时它正常返回
+                await self._stream_client.start()
 
-                # 如果正常退出
                 if not self._running:
                     break
 
                 logger.warning("Stream 连接断开")
 
+            except asyncio.CancelledError:
+                logger.info("Stream 连接任务被取消")
+                break
             except Exception as e:
                 if not self._running:
                     break
@@ -241,10 +366,13 @@ class BotRouter:
 
     async def stop(self) -> None:
         """
-        优雅关闭 Stream 连接。
+        优雅关闭 Stream 连接与后台 worker。
         """
         logger.info("正在关闭 Stream 连接...")
         self._running = False
+
+        # 停止后台 worker
+        await self._stop_workers()
 
         # 尝试关闭 stream client
         if self._stream_client is not None:

@@ -7,6 +7,8 @@
 - 配置校验
 """
 
+import asyncio
+
 import pytest
 from unittest.mock import AsyncMock, MagicMock
 
@@ -333,6 +335,110 @@ class TestBotRouter:
         question = handler._extract_question("@机器人  怎么下单")
 
         assert question == "怎么下单"
+
+
+class TestBackgroundQueue:
+    """后台处理队列：收到即 ack、业务异步处理、按会话串行。"""
+
+    @pytest.fixture
+    def handler(self) -> MagicMock:
+        h = MagicMock(spec=BotHandler)
+        h.on_message = AsyncMock()
+        return h
+
+    @pytest.fixture
+    def router(self, handler: MagicMock) -> BotRouter:
+        client = MagicMock(spec=DingTalkClient)
+        client.app_key = "k"
+        client.app_secret = "s"
+        return BotRouter(handler=handler, client=client)
+
+    def _msg(self, mid="m1", conv="c1", sender="u1", text="怎么下单") -> dict:
+        return {
+            "conversation_id": conv, "sender_id": sender,
+            "text": text, "message_id": mid, "image_codes": [],
+        }
+
+    @pytest.mark.asyncio
+    async def test_submit_runs_handler_async(self, router: BotRouter, handler: MagicMock) -> None:
+        """入队的消息会被后台 worker 处理"""
+        router._running = True
+        router._start_workers()
+        try:
+            router._submit(self._msg())
+            # call_soon_threadsafe 需让出一次循环才真正入队
+            await asyncio.sleep(0.05)
+            await router._queue.join()
+            handler.on_message.assert_awaited_once()
+            assert handler.on_message.call_args[0][0]["message_id"] == "m1"
+        finally:
+            await router._stop_workers()
+
+    @pytest.mark.asyncio
+    async def test_empty_message_dropped(self, router: BotRouter, handler: MagicMock) -> None:
+        """无文本且无图片的消息不占队列、不处理"""
+        router._running = True
+        router._start_workers()
+        try:
+            router._submit({"conversation_id": "c", "text": "", "image_codes": []})
+            assert router._queue.empty()
+            handler.on_message.assert_not_awaited()
+        finally:
+            await router._stop_workers()
+
+    @pytest.mark.asyncio
+    async def test_handler_error_does_not_break_worker(
+        self, router: BotRouter, handler: MagicMock
+    ) -> None:
+        """单条消息处理抛错，worker 继续处理后续消息"""
+        handler.on_message = AsyncMock(side_effect=[RuntimeError("boom"), None])
+        router._running = True
+        router._start_workers()
+        try:
+            router._submit(self._msg(mid="m1"))
+            router._submit(self._msg(mid="m2"))
+            await asyncio.sleep(0.05)
+            await router._queue.join()
+            assert handler.on_message.await_count == 2
+        finally:
+            await router._stop_workers()
+
+    @pytest.mark.asyncio
+    async def test_same_session_serialized(
+        self, router: BotRouter, handler: MagicMock
+    ) -> None:
+        """同一会话的消息按提交顺序串行处理（不交叉）"""
+        order: list[str] = []
+        active = {"n": 0, "max": 0}
+
+        async def fake(msg):
+            active["n"] += 1
+            active["max"] = max(active["max"], active["n"])
+            await asyncio.sleep(0.01)
+            order.append(msg["message_id"])
+            active["n"] -= 1
+
+        handler.on_message = AsyncMock(side_effect=fake)
+        router._running = True
+        router._start_workers()
+        try:
+            for i in range(3):
+                router._submit(self._msg(mid=f"m{i}"))
+            await asyncio.sleep(0.05)
+            await router._queue.join()
+            assert order == ["m0", "m1", "m2"]
+            assert active["max"] == 1  # 同会话内不并发
+        finally:
+            await router._stop_workers()
+
+    @pytest.mark.asyncio
+    async def test_stop_workers_idempotent(self, router: BotRouter) -> None:
+        """重复停止不报错"""
+        router._running = True
+        router._start_workers()
+        await router._stop_workers()
+        await router._stop_workers()
+        assert router._queue is None
 
 
 class TestExtractImageCodes:

@@ -589,15 +589,20 @@ async def lifespan(app):
     if bot_router is not None:
         await bot_router.stop()
 
-    # 等待 bot 后台任务结束（stop() 会触发 disconnect，使 start_forever 返回）
+    # 等待 bot 后台任务结束。SDK 的 start() 内部是 while True 重连循环，
+    # 仅置 _running=False 不会让它退出，需取消任务（取消会被 _reconnect_loop 捕获）。
     if bot_task is not None:
+        await asyncio.sleep(0)  # 给 _running=False 一次生效机会
+        if not bot_task.done():
+            bot_task.cancel()
         try:
             await asyncio.wait_for(bot_task, timeout=5.0)
+        except asyncio.CancelledError:
+            logger.info("钉钉机器人任务已取消")
         except asyncio.TimeoutError:
-            logger.warning("钉钉机器人任务未在 5s 内结束，取消中...")
-            bot_task.cancel()
+            logger.warning("钉钉机器人任务未在 5s 内结束")
         except Exception as e:
-            # 异常已由 done_callback 记录，此处忽略 CancelledError 等
+            # 异常已由 done_callback 记录，此处忽略
             logger.debug("等待 bot 任务结束 | result={}", type(e).__name__)
 
     # 关闭调度器

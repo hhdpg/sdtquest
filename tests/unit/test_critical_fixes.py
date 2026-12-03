@@ -1,7 +1,7 @@
 """严重问题修复的回归测试模块。
 
 覆盖本次修复的三个严重问题:
-1. bot/router.py: asyncio.to_thread 包装阻塞调用
+1. bot/router.py: Stream 在主事件循环直接 await start()（去掉双 loop）
 2. main.py: asyncio.Task done_callback 异常捕获
 3. infrastructure/database.py: SQLite WAL 模式与 busy_timeout
 """
@@ -20,12 +20,12 @@ from src.infrastructure.external.dingtalk_client import DingTalkClient
 
 
 # ============================================================================
-# Fix #1: bot/router.py — asyncio.to_thread 包装阻塞调用
+# Fix #1: bot/router.py — 单事件循环（直接 await start）
 # ============================================================================
 
 
-class TestRouterBlockingFix:
-    """验证 start_forever 不再阻塞 asyncio 事件循环。"""
+class TestRouterSingleLoopFix:
+    """验证 Stream 在主事件循环直接 await start()，不再另起线程/事件循环。"""
 
     @pytest.fixture
     def mock_handler(self) -> MagicMock:
@@ -41,149 +41,92 @@ class TestRouterBlockingFix:
         return client
 
     @pytest.mark.asyncio
-    async def test_start_forever_runs_in_thread(
-        self,
-        mock_handler: MagicMock,
-        mock_client: MagicMock,
+    async def test_runs_start_in_current_loop(
+        self, mock_handler: MagicMock, mock_client: MagicMock
     ) -> None:
-        """start_forever 必须通过 asyncio.to_thread 在线程池中执行，而非直接调用。
-
-        验证方式: 在真实 asyncio.to_thread 下，start_forever 的调用不会阻塞
-        事件循环（其他协程仍能执行）。
-        """
+        """应在当前事件循环 await start()，而非 to_thread/start_forever。"""
         router = BotRouter(
-            handler=mock_handler,
-            client=mock_client,
-            max_reconnect_attempts=0,
-            base_reconnect_delay=0.01,
+            handler=mock_handler, client=mock_client,
+            max_reconnect_attempts=0, base_reconnect_delay=0.01,
         )
         router._running = True
 
-        call_count = 0
+        loop_ids: list[int] = []
+
+        async def fake_start() -> None:
+            loop_ids.append(id(asyncio.get_running_loop()))
+            router._running = False  # 一次后停止，避免无限重连
+
         mock_stream_client = MagicMock()
-
-        def start_forever_side_effect() -> None:
-            nonlocal call_count
-            call_count += 1
-            router._running = False
-
-        mock_stream_client.start_forever.side_effect = start_forever_side_effect
+        mock_stream_client.start = AsyncMock(side_effect=fake_start)
         router._stream_client = mock_stream_client
 
-        # 记录原始 asyncio.to_thread 引用，验证它被调用
-        original_to_thread = asyncio.to_thread
-        calls_log: list = []
+        await router._start_with_reconnect()
 
-        async def spy_to_thread(func, *args, **kwargs):
-            calls_log.append((func, args, kwargs))
-            return await original_to_thread(func, *args, **kwargs)
-
-        with patch("src.bot.router.asyncio.to_thread", side_effect=spy_to_thread):
-            await router._start_with_reconnect()
-
-        # 验证 asyncio.to_thread 被调用，且传入的是 start_forever
-        assert len(calls_log) >= 1, "asyncio.to_thread 应至少被调用一次"
-        called_func = calls_log[0][0]
-        assert called_func is mock_stream_client.start_forever, (
-            f"asyncio.to_thread 应接收 start_forever，实际接收 {called_func}"
-        )
-        assert call_count >= 1, "start_forever 应被实际执行至少一次"
+        mock_stream_client.start.assert_awaited()
+        # 运行在同一个 loop（与测试协程一致）
+        assert loop_ids and loop_ids[0] == id(asyncio.get_running_loop())
 
     @pytest.mark.asyncio
-    async def test_event_loop_not_blocked_by_start_forever(
-        self,
-        mock_handler: MagicMock,
-        mock_client: MagicMock,
+    async def test_event_loop_not_blocked(
+        self, mock_handler: MagicMock, mock_client: MagicMock
     ) -> None:
-        """即使 start_forever 耗时 100ms，事件循环中其他协程仍应能执行。
-
-        通过同时运行一个计数器协程来验证事件循环未被冻结:
-        - 计数器协程每 10ms tick 一次
-        - 若事件循环被阻塞，计数器会停留在 0 或极少
-        - 若不阻塞，计数器应能达到 5+ 次
-        """
+        """start() 内部 await 期间，其他协程仍可执行（单 loop 协作式）。"""
         router = BotRouter(
-            handler=mock_handler,
-            client=mock_client,
-            max_reconnect_attempts=0,
-            base_reconnect_delay=0.01,
+            handler=mock_handler, client=mock_client,
+            max_reconnect_attempts=0, base_reconnect_delay=0.01,
         )
         router._running = True
 
-        # start_forever 模拟: 阻塞 100ms 后设置 _running=False
-        mock_stream_client = MagicMock()
-
-        def blocking_start_forever() -> None:
-            import time
-            # 使用 time.sleep 模拟真正的阻塞（非 async sleep）
-            time.sleep(0.1)
+        async def slow_start() -> None:
+            await asyncio.sleep(0.1)
             router._running = False
 
-        mock_stream_client.start_forever.side_effect = blocking_start_forever
+        mock_stream_client = MagicMock()
+        mock_stream_client.start = AsyncMock(side_effect=slow_start)
         router._stream_client = mock_stream_client
 
-        # 计数器协程: 每 10ms tick 一次
-        tick_count = 0
+        tick = 0
 
         async def counter() -> None:
-            nonlocal tick_count
-            while router._running or tick_count < 20:
-                tick_count += 1
+            nonlocal tick
+            while router._running:
+                tick += 1
                 await asyncio.sleep(0.01)
-                if tick_count >= 20:
-                    break
 
-        # 并发运行 counter 和 router
         counter_task = asyncio.create_task(counter())
-        router_task = asyncio.create_task(router._start_with_reconnect())
-
-        # 设置总超时，防止测试卡死
-        try:
-            await asyncio.wait_for(
-                asyncio.gather(router_task, counter_task, return_exceptions=True),
-                timeout=3.0,
-            )
-        except asyncio.TimeoutError:
-            router._running = False
-            pytest.fail("事件循环可能被阻塞，测试超时")
-
-        # 若事件循环未被阻塞，counter 应至少 tick 5 次（100ms / 10ms = 10 次左右）
-        assert tick_count >= 3, (
-            f"事件循环可能被阻塞: counter 仅 tick {tick_count} 次 (期望 >= 3)"
+        await asyncio.wait_for(
+            asyncio.gather(router._start_with_reconnect(), counter_task,
+                           return_exceptions=True),
+            timeout=3.0,
         )
+        assert tick >= 3, f"事件循环疑似被阻塞: tick={tick}"
 
     @pytest.mark.asyncio
-    async def test_reconnect_after_start_forever_returns(
-        self,
-        mock_handler: MagicMock,
-        mock_client: MagicMock,
+    async def test_reconnect_after_start_returns(
+        self, mock_handler: MagicMock, mock_client: MagicMock
     ) -> None:
-        """start_forever 返回后应正确进入重连逻辑，并通过 asyncio.to_thread 再次调用。"""
+        """start() 返回后应进入重连并再次调用。"""
         router = BotRouter(
-            handler=mock_handler,
-            client=mock_client,
-            max_reconnect_attempts=2,
-            base_reconnect_delay=0.01,
+            handler=mock_handler, client=mock_client,
+            max_reconnect_attempts=2, base_reconnect_delay=0.01,
         )
         router._running = True
-
         call_count = 0
-        mock_stream_client = MagicMock()
 
-        def start_forever_impl() -> None:
+        async def fake_start() -> None:
             nonlocal call_count
             call_count += 1
             if call_count >= 2:
                 router._running = False
 
-        mock_stream_client.start_forever.side_effect = start_forever_impl
+        mock_stream_client = MagicMock()
+        mock_stream_client.start = AsyncMock(side_effect=fake_start)
         router._stream_client = mock_stream_client
 
-        # 跳过实际 sleep
         with patch("src.bot.router.asyncio.sleep", new_callable=AsyncMock):
             await router._start_with_reconnect()
 
-        # start_forever 应被调用 2 次（第一次返回后进入重连，第二次后停止）
         assert call_count == 2, f"期望调用 2 次，实际 {call_count} 次"
 
 
