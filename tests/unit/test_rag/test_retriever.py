@@ -467,13 +467,10 @@ class TestExpandRelated:
         with patch("src.rag.retriever.ChromaVectorStore"), \
              patch("src.rag.retriever.EmbeddingService"):
             r = HybridRetriever()
-        # 预热 mtime 缓存：测试直接注入 _corpus，需让其被视为「已加载最新」，
-        # 否则 _load_corpus 会按目录 mtime 判定过期并从磁盘重载，覆盖测试数据。
+        # 预热签名缓存：测试直接注入 _corpus，需让其被视为「已加载最新」，
+        # 否则 _load_corpus 会按卡片签名判定过期并从磁盘重载，覆盖测试数据。
         from pathlib import Path
-        try:
-            r._corpus_mtime = Path("data/cards").stat().st_mtime
-        except OSError:
-            r._corpus_mtime = 0.0
+        r._corpus_sig = r._corpus_signature(Path("data/cards"))
         return r
 
     def test_expands_related_from_disk_corpus(self):
@@ -520,7 +517,9 @@ class TestProtectTopDenseHit:
 
     def test_restores_dense_top_when_demoted(self):
         r = self._retriever()
-        a = make_item("a"); b = make_item("b"); gold = make_item("gold")
+        a = make_item("a")
+        b = make_item("b")
+        gold = make_item("gold")
         # 规则把 gold 压到第 3，但它 Dense 0.60 明显高于首卡 a 的 0.45
         reranked = [a, b, gold]
         dense_scored = [(gold, 0.60), (a, 0.45)]
@@ -532,7 +531,8 @@ class TestProtectTopDenseHit:
 
     def test_no_restore_when_margin_small(self):
         r = self._retriever()
-        a = make_item("a"); gold = make_item("gold")
+        a = make_item("a")
+        gold = make_item("gold")
         out = r._protect_top_dense_hit(
             [a, gold], [(gold, 0.46), (a, 0.45)], {"gold": 0.46, "a": 0.45}
         )

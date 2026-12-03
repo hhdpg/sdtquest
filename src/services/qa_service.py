@@ -564,8 +564,8 @@ class QAService:
 
         lines = ["⚠️ 智能解答暂时不可用，先把知识库里最相关的内容给你：", ""]
         lines.append(f"【{head.title}】")
-        if head.one_liner:
-            lines.append(head.one_liner.strip())
+        # content 由 to_knowledge_item 拼成「one_liner + body」，已包含一句话结论，
+        # 不再单独追加 one_liner，避免重复。
         body = (head.content or "").strip()
         if body:
             lines.append(body)

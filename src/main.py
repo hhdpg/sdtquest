@@ -412,20 +412,21 @@ async def start_dingtalk_bot(services: dict, infra: dict) -> tuple[object | None
             client=dingtalk_client,
         )
 
-        # 在后台任务中启动 Stream 连接
+        # 启动 Stream：start() 内部起守护线程跑 SDK 连接，随即返回。
+        # 真正的连接生命周期在守护线程里（SDK start_forever 自带重连）。
         bot_task = asyncio.create_task(bot_router.start())
 
         def _on_bot_task_done(task: asyncio.Task) -> None:
-            """Bot 后台任务完成回调，捕获并记录异常，避免静默吞掉错误"""
+            """Bot 启动任务完成回调，捕获并记录异常，避免静默吞掉错误"""
             if task.cancelled():
-                logger.info("钉钉机器人任务已取消")
+                logger.info("钉钉机器人启动任务已取消")
             elif task.exception() is not None:
                 logger.error(
-                    "钉钉机器人后台任务异常 | error={}",
+                    "钉钉机器人启动失败 | error={}",
                     task.exception(),
                 )
             else:
-                logger.warning("钉钉机器人 Stream 任务已结束（非预期）")
+                logger.info("钉钉机器人连接已在守护线程运行")
 
         bot_task.add_done_callback(_on_bot_task_done)
         logger.info("钉钉机器人已在后台启动")
@@ -651,24 +652,19 @@ async def lifespan(app):
     # ── 关闭阶段 ──
     logger.info("🛑 正在关闭应用...")
 
-    # 关闭钉钉机器人
+    # 关闭钉钉机器人：stop() 会先停后台 worker，再通知连接线程收尾
     if bot_router is not None:
         await bot_router.stop()
 
-    # 等待 bot 后台任务结束。SDK 的 start() 内部是 while True 重连循环，
-    # 仅置 _running=False 不会让它退出，需取消任务（取消会被 _reconnect_loop 捕获）。
-    if bot_task is not None:
-        await asyncio.sleep(0)  # 给 _running=False 一次生效机会
-        if not bot_task.done():
-            bot_task.cancel()
+    # 启动任务（bot_task）只负责起守护线程，通常早已完成；这里只兜底等待。
+    if bot_task is not None and not bot_task.done():
         try:
             await asyncio.wait_for(bot_task, timeout=5.0)
         except asyncio.CancelledError:
-            logger.info("钉钉机器人任务已取消")
+            logger.info("钉钉机器人启动任务已取消")
         except asyncio.TimeoutError:
-            logger.warning("钉钉机器人任务未在 5s 内结束")
+            logger.warning("钉钉机器人启动任务未在 5s 内结束")
         except Exception as e:
-            # 异常已由 done_callback 记录，此处忽略
             logger.debug("等待 bot 任务结束 | result={}", type(e).__name__)
 
     # 关闭调度器

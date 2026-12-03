@@ -15,6 +15,7 @@
 
 import asyncio
 import os
+import threading
 from typing import Any
 
 from loguru import logger
@@ -77,6 +78,7 @@ class BotRouter:
         self._worker_tasks: list[asyncio.Task] = []
         self._session_locks: dict[str, asyncio.Lock] = {}
         self._loop: asyncio.AbstractEventLoop | None = None
+        self._conn_thread: threading.Thread | None = None
 
         logger.info(
             "BotRouter 初始化 | max_reconnect={} | base_delay={}s",
@@ -198,10 +200,13 @@ class BotRouter:
             not message_data.get("text") and not message_data.get("image_codes")
         ):
             return
-        if self._queue is None:
-            # worker 未启动（如单测直接调用 process），异步兜底处理
-            logger.warning("后台队列未启动，退回异步兜底处理")
-            asyncio.create_task(self.handler.on_message(message_data))
+        if self._queue is None or self._loop is None:
+            # 队列未启动或已停止（启动前/关闭中）。回调运行在 SDK 守护线程，
+            # 这里不能 create_task（会跑在错误的事件循环）；直接丢弃并告警。
+            logger.warning(
+                "后台队列不可用，丢弃消息 | msg_id={}",
+                str(message_data.get("message_id", ""))[:20],
+            )
             return
 
         self._loop.call_soon_threadsafe(self._enqueue, message_data)
@@ -274,17 +279,21 @@ class BotRouter:
 
     async def _start_with_reconnect(self) -> None:
         """
-        带自动重连的 Stream 连接启动。
+        启动 Stream 连接。
 
-        使用指数退避策略: 延迟 = base_delay * 2^reconnect_count，
-        最大不超过 300 秒（5 分钟）。
+        **传输层放在守护线程里跑 SDK 的阻塞循环**，业务回调经
+        ``call_soon_threadsafe`` 回到主事件循环的队列——这样：
+        - SDK 的 ``open_connection()`` 用的是无超时的阻塞 ``requests.post``，
+          放主循环会卡死 FastAPI 与后台 worker，必须在独立线程；
+        - 业务处理（RAG/LLM/Redis）仍在主循环，不会跨 loop 使用单例；
+        - 守护线程不阻塞进程退出。
 
-        注意: dingtalk-stream SDK 内部用 requests/websockets，会读取
-        HTTP_PROXY/HTTPS_PROXY 环境变量。桌面端注入的代理端口在重启后会变化，
-        导致旧进程连死端口而静默失联。这里在连接期间临时清除代理变量，
-        强制 SDK 直连钉钉（国内服务，无需代理）。
+        SDK 的 ``start_forever`` 自带无限重连 + 3s 退避，内部 ``asyncio.run``
+        的事件循环只承载 WebSocket 收发与我们的入队回调，安全。
+
+        注意: SDK 会读取 HTTP(S)_PROXY，桌面端注入的代理端口重启后会失联。
+        这里在连接线程运行期间清除代理变量，强制直连钉钉（国内服务）。
         """
-        # 临时清除代理环境变量（仅影响本进程内 SDK 的 requests 调用）
         proxy_vars = (
             "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY",
             "http_proxy", "https_proxy", "all_proxy",
@@ -294,75 +303,23 @@ class BotRouter:
         if removed:
             logger.info("Stream 连接期间禁用代理 | vars={}", removed)
 
-        try:
-            await self._reconnect_loop()
-        finally:
-            # 恢复原有环境变量，避免影响其他组件
-            for k, v in saved_proxies.items():
-                if v is not None:
-                    os.environ[k] = v
-
-    async def _reconnect_loop(self) -> None:
-        """
-        实际的 Stream 重连循环。
-
-        直接在**当前事件循环**运行 SDK 的 async start()，而不是
-        start_forever（它内部 asyncio.run() 会另起一个事件循环，导致
-        主循环/Redis 客户端/SQLite 连接被跨 loop 使用，停机也杀不掉）。
-        start() 在连接断开后返回，由本循环负责退避重连。
-        """
-        while self._running:
+        def _run() -> None:
             try:
-                logger.info(
-                    "建立 Stream 连接 | attempt={}",
-                    self._reconnect_count + 1,
-                )
-
-                # SDK 的 start() 是协程，直接 await；连接关闭时它正常返回
-                await self._stream_client.start()
-
-                if not self._running:
-                    break
-
-                logger.warning("Stream 连接断开")
-
-            except asyncio.CancelledError:
-                logger.info("Stream 连接任务被取消")
-                break
+                # 阻塞调用：SDK 内部 while True 自动重连
+                self._stream_client.start_forever()
             except Exception as e:
-                if not self._running:
-                    break
+                logger.error("Stream 连接线程异常退出 | error={}", str(e))
+            finally:
+                # 线程内恢复代理变量
+                for k, v in saved_proxies.items():
+                    if v is not None:
+                        os.environ[k] = v
 
-                logger.error(
-                    "Stream 连接异常 | error={} | reconnect_count={}",
-                    str(e),
-                    self._reconnect_count,
-                )
-
-            # 检查是否超过最大重连次数
-            self._reconnect_count += 1
-            if (
-                self.max_reconnect_attempts > 0
-                and self._reconnect_count > self.max_reconnect_attempts
-            ):
-                logger.error(
-                    "超过最大重连次数 | max={}",
-                    self.max_reconnect_attempts,
-                )
-                self._running = False
-                break
-
-            # 指数退避
-            delay = min(
-                self.base_reconnect_delay * (2 ** (self._reconnect_count - 1)),
-                300.0,
-            )
-            logger.info(
-                "等待重连 | delay={:.1f}s | attempt={}",
-                delay,
-                self._reconnect_count,
-            )
-            await asyncio.sleep(delay)
+        logger.info("🚀 启动钉钉 Stream 连接线程（守护线程）...")
+        self._conn_thread = threading.Thread(
+            target=_run, name="dingtalk-stream", daemon=True
+        )
+        self._conn_thread.start()
 
     async def stop(self) -> None:
         """
@@ -374,7 +331,7 @@ class BotRouter:
         # 停止后台 worker
         await self._stop_workers()
 
-        # 尝试关闭 stream client
+        # 尝试关闭 stream client（守护线程会在 websocket 关闭/连接失败后自行结束）
         if self._stream_client is not None:
             try:
                 # dingtalk-stream 的 client 可能没有显式的 close 方法
@@ -386,6 +343,10 @@ class BotRouter:
                 logger.warning("关闭 Stream 客户端异常 | error={}", str(e))
 
         self._stream_client = None
+        if self._conn_thread is not None:
+            # 守护线程不阻塞进程退出；这里只等一个短窗口让其自然收尾
+            self._conn_thread.join(timeout=3.0)
+            self._conn_thread = None
         logger.info("Stream 连接已关闭")
 
     @property

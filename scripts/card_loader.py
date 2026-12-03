@@ -103,6 +103,9 @@ def compute_fingerprint(cards: list[dict]) -> str:
     """
     per_card = []
     for c in sorted(cards, key=lambda x: str(x.get("card_id", ""))):
+        # 跳过非法卡（无 card_id），与 load_cards 的过滤口径一致，避免抛错
+        if not c.get("card_id"):
+            continue
         # 用参与向量化的视图文本作为内容签名，等同「检索会看到的全部内容」
         texts = [v.text for v in build_views(c)]
         digest = hashlib.sha256(

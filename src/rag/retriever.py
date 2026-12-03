@@ -568,6 +568,9 @@ class HybridRetriever:
             seen.add(cid)
 
         if added:
+            # 关联补充同样要剔除过期卡，避免补进过时内容
+            added = self._drop_expired(added)
+        if added:
             logger.info(
                 "关联扩展 | 主卡={} | 补充={}",
                 head.id, [it.id for it in added],
@@ -643,13 +646,44 @@ class HybridRetriever:
             self._scorer = CardScorer.from_config()
         return self._scorer
 
+    def _corpus_signature(self, cards_dir) -> tuple:
+        """
+        计算卡片目录的「变更签名」，用于判断是否需要重新加载。
+
+        只取目录 mtime 不够：修改已有 .yaml 的内容不会改变目录 mtime
+        （仅增删文件才变），会导致改卡后缓存不刷新。这里取所有 yaml
+        文件 mtime 的最大值 + 文件数作为签名——改内容、增删文件都能感知。
+
+        Args:
+            cards_dir: 卡片根目录
+
+        Returns:
+            (count, max_mtime)；目录不可用时返回 (0, 0.0)
+        """
+        if not cards_dir.is_dir():
+            return (0, 0.0)
+        count = 0
+        max_mtime = 0.0
+        try:
+            for p in cards_dir.rglob("*.yaml"):
+                try:
+                    st = p.stat()
+                except OSError:
+                    continue
+                count += 1
+                if st.st_mtime > max_mtime:
+                    max_mtime = st.st_mtime
+        except OSError:
+            pass
+        return (count, max_mtime)
+
     def _load_corpus(self) -> list[dict]:
         """
         加载全库卡片用于 IDF 计算与磁盘回填。
 
         IDF 是全局统计量，必须基于全库而非候选子集，否则排序不稳定。
-        结果缓存在实例上避免每轮重读；但会按卡片目录的 mtime 失效——
-        改卡后无需重启进程即可重新加载，避免继续用旧卡片打分/回填。
+        结果缓存在实例上避免每轮重读；以「yaml 文件数 + 最大 mtime」为签名，
+        改卡内容或增删文件后自动重新加载，无需重启进程。
 
         Returns:
             全库卡片 dict 列表；加载失败时返回空列表
@@ -657,15 +691,11 @@ class HybridRetriever:
         from pathlib import Path
 
         cards_dir = Path("data/cards")
-        try:
-            current_mtime = cards_dir.stat().st_mtime if cards_dir.is_dir() else 0.0
-        except OSError:
-            current_mtime = 0.0
+        signature = self._corpus_signature(cards_dir)
 
-        # 目录内容变化会更新目录 mtime；未变则复用缓存
         if (
             getattr(self, "_corpus", None) is not None
-            and getattr(self, "_corpus_mtime", None) == current_mtime
+            and getattr(self, "_corpus_sig", None) == signature
         ):
             return self._corpus
 
@@ -676,7 +706,7 @@ class HybridRetriever:
         self._corpus: list[dict] = []
         if not cards_dir.is_dir():
             logger.debug("全库目录不存在，IDF 退回候选池 | dir={}", cards_dir)
-            self._corpus_mtime = current_mtime
+            self._corpus_sig = signature
             return self._corpus
 
         for p in cards_dir.rglob("*.yaml"):
@@ -687,7 +717,7 @@ class HybridRetriever:
             if isinstance(d, dict) and d.get("card_id"):
                 self._corpus.append(card_to_dict(d))
 
-        self._corpus_mtime = current_mtime
+        self._corpus_sig = signature
         logger.debug("全库加载完成 | cards={}", len(self._corpus))
         return self._corpus
 
