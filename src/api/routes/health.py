@@ -62,6 +62,21 @@ async def detailed_health_check(request: Request) -> dict:
     if settings.REDIS_ENABLED:
         checks["redis"] = await _check_redis(redis_client)
 
+    # 索引一致性：当前 provider 索引与卡片内容不一致时标记为 degraded
+    # 「当前」按 embedding provider（检索实际用的集合），与对话 provider 解耦。
+    index_status = getattr(request.app.state, "index_status", None) or {}
+    if index_status:
+        cur_provider = (settings.EMBEDDING_PROVIDER or settings.LLM_PROVIDER).lower().strip()
+        cur = index_status.get(cur_provider)
+        if cur is not None:
+            checks["index"] = {
+                "status": "ok" if cur.get("consistent") else "degraded",
+                "provider": cur_provider,
+                "indexed": cur.get("indexed", 0),
+                "cards": cur.get("cards", 0),
+                "reason": cur.get("reason", ""),
+            }
+
     # 总体状态：所有组件都正常时为 "ok"，否则为 "degraded"
     all_ok = all(c["status"] == "ok" for c in checks.values())
 

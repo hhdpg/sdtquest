@@ -408,6 +408,41 @@ class ChromaVectorStore:
             logger.error("关键词检索失败 | error={}", str(e))
             raise VectorStoreError(f"关键词检索失败: {e}") from e
 
+    async def delete_by_card(self, card_id: str) -> int:
+        """
+        删除某张卡的所有视图向量。
+
+        多视角索引下，一张卡在库里有多条记录（qa/summary/detail#cN），
+        主键形如 ``{card_id}#view[#cN]``，单删 card_id 删不到任何东西。
+        这里按 metadata.card_id 精确过滤，一次删掉该卡全部视图。
+
+        Args:
+            card_id: 卡片 ID
+
+        Returns:
+            实际删除的视图条数
+
+        Raises:
+            VectorStoreError: 删除失败
+        """
+        if not card_id:
+            return 0
+        try:
+            existing = self.collection.get(
+                where={"card_id": {"$eq": card_id}},
+                include=[],
+            )
+            ids = (existing or {}).get("ids") or []
+            if not ids:
+                logger.info("按卡删除：无匹配视图 | card_id={}", card_id)
+                return 0
+            self.collection.delete(ids=ids)
+            logger.info("按卡删除视图 | card_id={} | count={}", card_id, len(ids))
+            return len(ids)
+        except Exception as e:
+            logger.error("按卡删除失败 | card_id={} | error={}", card_id, str(e))
+            raise VectorStoreError(f"按卡删除失败: {e}") from e
+
     async def delete(self, ids: list[str]) -> None:
         """
         删除指定文档

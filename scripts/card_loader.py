@@ -15,6 +15,9 @@
 
 from pathlib import Path
 
+import hashlib
+import json
+
 import yaml
 from loguru import logger
 
@@ -82,6 +85,78 @@ def build_embedding_text(card: dict) -> str:
         parts.append("关键词：" + "、".join(anchors))
 
     return "\n\n".join(p for p in parts if p)
+
+
+def compute_fingerprint(cards: list[dict]) -> str:
+    """
+    计算卡片集合的内容指纹。
+
+    对每张卡按其「参与检索的内容」生成独立 hash，再整体排序聚合，
+    得到与「顺序无关、与内容相关」的集合指纹。用于判断索引是否与
+    当前卡片一致：卡片任一字段变化，指纹就会变。
+
+    Args:
+        cards: 卡片 dict 列表
+
+    Returns:
+        16 进制 sha256 前缀（前 16 位足够区分）
+    """
+    per_card = []
+    for c in sorted(cards, key=lambda x: str(x.get("card_id", ""))):
+        # 用参与向量化的视图文本作为内容签名，等同「检索会看到的全部内容」
+        texts = [v.text for v in build_views(c)]
+        digest = hashlib.sha256(
+            "\n".join(texts).encode("utf-8")
+        ).hexdigest()
+        per_card.append(f"{c.get('card_id', '')}:{digest}")
+    joined = "\n".join(per_card)
+    return hashlib.sha256(joined.encode("utf-8")).hexdigest()[:16]
+
+
+def write_manifest(
+    path: Path,
+    provider: str,
+    card_count: int,
+    fingerprint: str,
+) -> None:
+    """
+    写入索引清单（manifest），记录本次建库对应的卡片指纹。
+
+    Args:
+        path: manifest 文件路径
+        provider: local / glm
+        card_count: 卡片数量
+        fingerprint: 卡片集合指纹
+    """
+    from datetime import datetime
+
+    data = {
+        "provider": provider,
+        "card_count": card_count,
+        "fingerprint": fingerprint,
+        "built_at": datetime.now().isoformat(timespec="seconds"),
+    }
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def read_manifest(path: Path) -> dict | None:
+    """
+    读取索引清单。
+
+    Args:
+        path: manifest 文件路径
+
+    Returns:
+        manifest dict；文件不存在或损坏时返回 None
+    """
+    if not path.exists():
+        return None
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else None
+    except (json.JSONDecodeError, OSError):
+        return None
 
 
 def to_knowledge_item(card: dict) -> KnowledgeItem:

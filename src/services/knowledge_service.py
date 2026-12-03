@@ -528,8 +528,12 @@ class KnowledgeService:
             是否删除成功
         """
         try:
-            # 从向量库删除
-            await self.vectorstore.delete([item_id])
+            # 从向量库删除：多视角索引一张卡有多条视图向量（card#qa 等），
+            # 必须按 card_id 前缀/元数据整卡删，单删 card_id 删不到。
+            if hasattr(self.vectorstore, "delete_by_card"):
+                await self.vectorstore.delete_by_card(item_id)
+            else:
+                await self.vectorstore.delete([item_id])
 
             # 从元数据库删除
             if self.knowledge_repo is not None:

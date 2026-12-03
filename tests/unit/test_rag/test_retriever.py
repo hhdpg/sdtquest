@@ -466,7 +466,15 @@ class TestExpandRelated:
         from unittest.mock import patch
         with patch("src.rag.retriever.ChromaVectorStore"), \
              patch("src.rag.retriever.EmbeddingService"):
-            return HybridRetriever()
+            r = HybridRetriever()
+        # 预热 mtime 缓存：测试直接注入 _corpus，需让其被视为「已加载最新」，
+        # 否则 _load_corpus 会按目录 mtime 判定过期并从磁盘重载，覆盖测试数据。
+        from pathlib import Path
+        try:
+            r._corpus_mtime = Path("data/cards").stat().st_mtime
+        except OSError:
+            r._corpus_mtime = 0.0
+        return r
 
     def test_expands_related_from_disk_corpus(self):
         """首卡相关时补关联卡（related 不在向量 metadata，须从磁盘取）"""

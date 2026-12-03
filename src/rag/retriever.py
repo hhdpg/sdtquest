@@ -645,27 +645,38 @@ class HybridRetriever:
 
     def _load_corpus(self) -> list[dict]:
         """
-        加载全库卡片用于 IDF 计算。
+        加载全库卡片用于 IDF 计算与磁盘回填。
 
         IDF 是全局统计量，必须基于全库而非候选子集，否则排序不稳定。
-        结果缓存在实例上，避免每轮重读。
+        结果缓存在实例上避免每轮重读；但会按卡片目录的 mtime 失效——
+        改卡后无需重启进程即可重新加载，避免继续用旧卡片打分/回填。
 
         Returns:
             全库卡片 dict 列表；加载失败时返回空列表
         """
-        if getattr(self, "_corpus", None) is not None:
-            return self._corpus
-
         from pathlib import Path
+
+        cards_dir = Path("data/cards")
+        try:
+            current_mtime = cards_dir.stat().st_mtime if cards_dir.is_dir() else 0.0
+        except OSError:
+            current_mtime = 0.0
+
+        # 目录内容变化会更新目录 mtime；未变则复用缓存
+        if (
+            getattr(self, "_corpus", None) is not None
+            and getattr(self, "_corpus_mtime", None) == current_mtime
+        ):
+            return self._corpus
 
         import yaml
 
         from src.rag.card_scoring import card_to_dict
 
         self._corpus: list[dict] = []
-        cards_dir = Path("data/cards")
         if not cards_dir.is_dir():
             logger.debug("全库目录不存在，IDF 退回候选池 | dir={}", cards_dir)
+            self._corpus_mtime = current_mtime
             return self._corpus
 
         for p in cards_dir.rglob("*.yaml"):
@@ -676,6 +687,7 @@ class HybridRetriever:
             if isinstance(d, dict) and d.get("card_id"):
                 self._corpus.append(card_to_dict(d))
 
+        self._corpus_mtime = current_mtime
         logger.debug("全库加载完成 | cards={}", len(self._corpus))
         return self._corpus
 

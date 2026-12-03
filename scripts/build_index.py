@@ -31,10 +31,16 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 
 from loguru import logger
 
+from src.config import settings
 from src.llm.factory import SUPPORTED_PROVIDERS, collection_for
 from src.rag.embedding import EmbeddingService
 from src.rag.vectorstore import ChromaVectorStore
-from scripts.card_loader import build_views, load_cards
+from scripts.card_loader import (
+    build_views,
+    compute_fingerprint,
+    load_cards,
+    write_manifest,
+)
 
 # 卡片加载与转换统一走 scripts/card_loader.py，避免与评估脚本两处漂移
 
@@ -69,6 +75,13 @@ async def build_for_provider(provider: str, cards: list[dict], clear: bool) -> i
 
     count = await store.count()
     print(f"✅ [{provider}] 入库完成，集合 {collection} 现有 {count} 条")
+
+    # 写索引清单：记录本次建库对应的卡片指纹，供启动自检比对。
+    fingerprint = compute_fingerprint(cards)
+    manifest_path = Path(settings.CHROMA_PERSIST_DIR) / f"manifest_{provider}.json"
+    write_manifest(manifest_path, provider, len(cards), fingerprint)
+    print(f"📝 [{provider}] 索引清单 → {manifest_path} | fingerprint={fingerprint}")
+
     return count
 
 

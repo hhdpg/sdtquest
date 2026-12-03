@@ -124,26 +124,40 @@ def init_infrastructure() -> dict:
 # 服务实例创建
 # ============================================================================
 
-async def _check_index_consistency() -> None:
+async def _check_index_consistency() -> dict:
     """
-    启动时检查卡片文件数与各 provider 向量集合数是否一致。
+    启动时校验索引与卡片是否一致。
 
-    卡片变更后若忘记重建索引，会出现「库里没资料」的假未命中。
-    这里只告警不阻断启动：当前 provider 缺卡才严重，非当前 provider
-    缺卡仅提示（切换 provider 前需补建）。
+    两重判断：
+    1. 数量：向量数少于卡数 = 缺索引（旧的粗判）；
+    2. 指纹：卡片内容指纹与建库时 manifest 记录不一致 = 内容改了但未重建
+       （数量不变也会命中，旧逻辑发现不了）。
+
+    只告警不阻断启动；当前 provider 不一致记为 error，非当前记 warning。
+    返回各 provider 的一致性结果，供 health 接口读取。
+
+    Returns:
+        {provider: {"consistent": bool, "reason": str, "indexed": int, "cards": int}}
     """
     from pathlib import Path
 
+    result: dict[str, dict] = {}
     try:
-        card_count = len(list(Path("data/cards").rglob("*.yaml")))
+        from scripts.card_loader import compute_fingerprint, load_cards, read_manifest
+
+        cards = load_cards(Path("data/cards"))
+        card_count = len(cards)
+        current_fp = compute_fingerprint(cards)
     except Exception as e:
         logger.warning("索引一致性检查跳过：读取卡片失败 | error={}", str(e))
-        return
+        return {}
 
     from src.llm.factory import collection_for
     from src.rag.vectorstore import ChromaVectorStore
 
-    current = settings.LLM_PROVIDER
+    # 检索真正使用的是 **embedding provider** 的集合（对话 provider 可与之解耦），
+    # 因此「当前」以 embedding provider 为准，不一致才算 error。
+    current = (settings.EMBEDDING_PROVIDER or settings.LLM_PROVIDER).lower().strip()
     for provider in ("glm", "local"):
         try:
             vs = ChromaVectorStore(
@@ -153,19 +167,55 @@ async def _check_index_consistency() -> None:
             n = await vs.count()
         except Exception:
             logger.warning("索引检查：{} 集合不存在或读取失败", provider)
+            result[provider] = {"consistent": False, "reason": "集合不存在", "indexed": 0, "cards": card_count}
             continue
-        # 多视角索引下一卡多向量（qa/summary/detail…），向量数必然 ≥ 卡数。
-        # 旧单向量时代是「卡数 == 向量数」，这里不能再按相等判断，否则每次
-        # 启动都会误报「索引未同步」。只有向量数少于卡数才是真正的缺索引。
+
+        manifest = read_manifest(
+            Path(settings.CHROMA_PERSIST_DIR) / f"manifest_{provider}.json"
+        )
+        is_current = provider == current
+
         if n < card_count:
-            msg = "卡片 {} 张 > {} 集合 {} 条，索引可能缺失（差 {} 条）"
-            args = (card_count, provider, n, card_count - n)
-            if provider == current:
-                logger.error("索引缺失（当前 provider）| " + msg, *args)
-            else:
-                logger.warning("索引缺失（非当前 provider）| " + msg, *args)
+            # 向量数 < 卡数：必然缺索引（每卡至少 3 视图）
+            reason = f"索引条数不足（{n} < 卡数 {card_count}）"
+            consistent = False
+        elif manifest is None:
+            # 老库没有 manifest：无法按内容校验，提示重建
+            reason = "缺少索引清单（无法确认是否与当前卡片一致）"
+            consistent = False
+        elif manifest.get("fingerprint") != current_fp:
+            reason = (
+                f"卡片内容已变更但索引未重建"
+                f"（manifest={manifest.get('fingerprint')} 当前={current_fp}）"
+            )
+            consistent = False
         else:
-            logger.info("索引正常 | provider={} | {} 向量 / {} 卡", provider, n, card_count)
+            reason = ""
+            consistent = True
+
+        result[provider] = {
+            "consistent": consistent,
+            "reason": reason,
+            "indexed": n,
+            "cards": card_count,
+            "fingerprint": current_fp,
+        }
+
+        if not consistent:
+            log = logger.error if is_current else logger.warning
+            log(
+                "索引与卡片不一致（{}provider）| provider={} | reason={} | "
+                "修复: make build-index provider={}",
+                "当前 " if is_current else "非当前 ",
+                provider, reason, provider,
+            )
+        else:
+            logger.info(
+                "索引一致 | provider={} | {} 向量 / {} 卡 | fp={}",
+                provider, n, card_count, current_fp,
+            )
+
+    return result
 
 
 def create_services(infra: dict) -> dict:
@@ -570,7 +620,7 @@ async def lifespan(app):
     infra = init_infrastructure()
 
     # 索引一致性检查（卡片与向量集合是否同步，不同步仅告警不阻断）
-    await _check_index_consistency()
+    index_status = await _check_index_consistency()
 
     # 创建服务
     services = create_services(infra)
@@ -591,6 +641,7 @@ async def lifespan(app):
     app.state.session_manager = getattr(services["qa_service"], "session_manager", None)
     app.state.infra = infra
     app.state.services = services
+    app.state.index_status = index_status
     app.state.scheduler = scheduler
 
     logger.info("✅ 应用启动完成")
