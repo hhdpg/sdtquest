@@ -54,6 +54,9 @@ data/code_facts/
 # 正文 Markdown 可入库（体积小、可 review）
 data/manuals/_raw/
 data/manuals/*.media/
+# 面客资料库原始下载件：含生产/测试账号密码、内部邮箱等敏感信息，
+# 且体积达数百 MB；知识已提炼进 data/cards，原始件一律不入库
+data/manuals/dingtalk/
 
 # 测试
 .pytest_cache/

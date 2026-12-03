@@ -18,6 +18,10 @@ class Settings(BaseSettings):
     # local = 本地 Ollama；glm = 智谱开放平台（远程 API）
     # 启动时读取此值；运行时可经 /api/llm/switch 临时切换，重启后以此为准。
     LLM_PROVIDER: str = "local"
+    # Embedding 独立选型：留空则跟随 LLM_PROVIDER。
+    # 典型用法：对话走 GLM glm-4-flash（免费），embedding 走本地 bge-m3（零成本）。
+    # embedding 决定向量集合与相似度阈值，与对话模型解耦。
+    EMBEDDING_PROVIDER: str = ""
 
     # ── Ollama ──
     # 注: Ollama 仅支持 GGUF 格式，不支持 Apple MLX。

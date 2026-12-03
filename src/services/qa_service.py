@@ -720,15 +720,22 @@ class QAService:
 
     def _dense_confirm_threshold(self) -> float:
         """
-        语义确认阈值，按当前 provider 取值。
+        语义确认阈值，按当前 **embedding** provider 取值。
+
+        与对话 provider 解耦：对话可能走 GLM、embedding 走本地 bge-m3，
+        阈值必须跟 embedding 走（两个向量空间量纲不同）。
 
         Returns:
             余弦相似度阈值
         """
-        glm = (
-            self.provider_manager is not None
-            and self.provider_manager.current == "glm"
-        )
+        if self.provider_manager is None:
+            glm = False
+        else:
+            # 优先 embedding_provider；老的/测试 mock 只设 current 时回退
+            emb = getattr(self.provider_manager, "embedding_provider", None)
+            if emb is None:
+                emb = getattr(self.provider_manager, "current", "")
+            glm = emb == "glm"
         return (
             settings.RAG_GLM_DENSE_CONFIRM_THRESHOLD if glm
             else settings.RAG_DENSE_CONFIRM_THRESHOLD

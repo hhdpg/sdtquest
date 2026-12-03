@@ -28,11 +28,13 @@ body: |
   【改时间的建议】
   取件时间快到了还没审批的订单，优先催审批。
 anchors: [取件时间, 预约取件, 时间不合法, 取件时间报错, 时间被置空, 2小时, 取件时间范围]
+error_signatures:
+  - 取件时间太近，多给小哥留点时间吧，请重新选择
 module: 订单
 entry_path: 订单管理 → 新建订单
 roles: [订单操作员, 客服]
 permissions: []
-source_ref: ["knowledge/rules/business-rules.md#1.1", "knowledge/rules/business-rules.md#1.2"]
+source_ref: ["knowledge/rules/business-rules.md#1.1", "knowledge/rules/business-rules.md#1.2", "docs/openapi-error-codes.md#TAKE_PART_TIME_INCORRECT US_100033"]
 owner: "01415465"
 verified_at: 2026-11-24
 expires_at: 2027-05-24

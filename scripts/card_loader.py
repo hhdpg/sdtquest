@@ -19,7 +19,8 @@ import yaml
 from loguru import logger
 
 from src.domain.enums import KnowledgeType
-from src.domain.models import KnowledgeItem
+from src.domain.models import CardView, KnowledgeItem
+from src.rag.chunking import chunk_text
 
 # 卡型 → KnowledgeType 的映射（写入向量库时用）
 TYPE_MAP: dict[str, KnowledgeType] = {
@@ -116,4 +117,109 @@ def to_knowledge_item(card: dict) -> KnowledgeItem:
         module=card.get("module"),
         related=related,
         detail=detail,
+        question_patterns=[str(p) for p in (card.get("question_patterns") or []) if p],
+        error_signatures=[str(e) for e in (card.get("error_signatures") or []) if e],
+        scope=card.get("scope") or {},
+        preconditions=[str(p) for p in (card.get("preconditions") or []) if p],
+        fields=card.get("fields") or {},
     )
+
+
+def _view_prefix(card: dict) -> str:
+    """视图文本前缀：让块脱开卡片也能被读懂，同时给检索一点卡上下文。"""
+    module = str(card.get("module") or "").strip()
+    card_type = str(card.get("type") or "").strip()
+    title = str(card.get("title") or "").strip()
+    head = "/".join(p for p in (module, card_type) if p)
+    return f"[{head}] {title}".strip() if head or title else ""
+
+
+def build_views(card: dict) -> list[CardView]:
+    """
+    把一张卡拆成检索视图（每个视图对应向量库中的一条记录）。
+
+    三类视图:
+        · qa      问法视图：title + anchors + question_patterns
+        · summary 结论视图：title + one_liner
+        · detail  正文块视图：detail 按标题切块，为空时回退 body
+
+    为什么 qa 视图不含 body:
+        body 是答案，混进问法视图会稀释「用户会怎么问」的语义。
+
+    Args:
+        card: 卡片 dict
+
+    Returns:
+        CardView 列表（至少 3 个：qa/summary/detail 各 1）
+    """
+    cid = card["card_id"]
+    title = str(card.get("title") or "").strip()
+    one_liner = str(card.get("one_liner") or "").strip()
+    anchors = [str(a) for a in (card.get("anchors") or []) if a]
+    patterns = [str(p) for p in (card.get("question_patterns") or []) if p]
+    errors = [str(e) for e in (card.get("error_signatures") or []) if e]
+    module = str(card.get("module") or "").strip()
+    card_type = str(card.get("type") or "").strip()
+    expires_at = str(card.get("expires_at") or "")
+
+    base_meta = {
+        "card_id": cid,
+        "type": card_type,
+        "module": module,
+        "title": title,
+        # tags 进 metadata：稀疏检索按「标题/锚点/正文」字段加权命中，
+        # 视图化后 anchors 只在 qa 视图文本里，需要从 metadata 取回。
+        "tags": ",".join(anchors),
+        # 报错原文进 metadata：精确通道（阶段 B）可直接做子串强匹配。
+        "error_signatures": "|".join(errors),
+        "expires_at": expires_at,
+    }
+
+    views: list[CardView] = []
+
+    # ── 问法视图 ──
+    # 报错原文并入问法视图：用户常直接粘贴报错来问，把报错原文也当「问法」
+    # 才能让「当前时间不在店铺配送时间内」这类精确报错召回对应卡。
+    qa_parts = [title] + anchors + patterns + errors
+    qa_text = "\n".join(p for p in qa_parts if p).strip()
+    if qa_text:
+        views.append(CardView(
+            vector_id=f"{cid}#qa",
+            card_id=cid,
+            view="qa",
+            text=qa_text,
+            metadata={**base_meta, "view": "qa", "chunk_index": -1, "chunk_title": ""},
+        ))
+
+    # ── 结论视图 ──
+    summary_text = "\n".join(p for p in (f"[{module}/{card_type}]" if module else "", title, one_liner) if p)
+    if summary_text.strip():
+        views.append(CardView(
+            vector_id=f"{cid}#summary",
+            card_id=cid,
+            view="summary",
+            text=summary_text.strip(),
+            metadata={**base_meta, "view": "summary", "chunk_index": -1, "chunk_title": ""},
+        ))
+
+    # ── 正文块视图：detail 优先，为空回退 body ──
+    source = str(card.get("detail") or "").strip() or str(card.get("body") or "").strip()
+    prefix = _view_prefix(card)
+    for chunk in chunk_text(source):
+        block = f"{prefix}\n{chunk.text}".strip() if prefix else chunk.text
+        views.append(CardView(
+            vector_id=f"{cid}#detail#c{chunk.index}",
+            card_id=cid,
+            view="detail",
+            text=block,
+            chunk_index=chunk.index,
+            chunk_title=chunk.title,
+            metadata={
+                **base_meta,
+                "view": "detail",
+                "chunk_index": chunk.index,
+                "chunk_title": chunk.title,
+            },
+        ))
+
+    return views

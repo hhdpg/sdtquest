@@ -139,7 +139,9 @@ class TestHybridRetrieverProviderThreshold:
 
     class _FakeManager:
         def __init__(self, provider):
+            # 阈值按 embedding provider 取，与对话 provider 解耦
             self.current = provider
+            self.embedding_provider = provider
 
     def _make(self, provider):
         with patch("src.rag.retriever.ChromaVectorStore"), \

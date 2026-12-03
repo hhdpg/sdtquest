@@ -121,7 +121,7 @@ class LLMProviderManager:
         初始化管理器。
 
         Args:
-            default_provider: 启动时使用的 provider，默认取 LLM_PROVIDER
+            default_provider: 启动时使用的对话 provider，默认取 LLM_PROVIDER
         """
         provider = (default_provider or settings.LLM_PROVIDER).lower().strip()
         if provider not in SUPPORTED_PROVIDERS:
@@ -130,13 +130,28 @@ class LLMProviderManager:
             )
             provider = "local"
 
+        # Embedding 独立选型：与对话模型解耦，决定向量集合与相似度阈值。
+        # 默认跟随对话 provider；显式配 EMBEDDING_PROVIDER 可混搭
+        # （如对话 GLM glm-4-flash 免费 + embedding 本地 bge-m3 零成本）。
+        emb_provider = (settings.EMBEDDING_PROVIDER or provider).lower().strip()
+        if emb_provider not in SUPPORTED_PROVIDERS:
+            logger.warning(
+                "EMBEDDING_PROVIDER 配置无效，回退到对话 provider | configured={}",
+                emb_provider,
+            )
+            emb_provider = provider
+
         self.current = provider
+        self.embedding_provider = emb_provider
         self._bundles: dict[str, ProviderBundle] = {}
-        logger.info("LLMProviderManager 初始化 | current={}", provider)
+        logger.info(
+            "LLMProviderManager 初始化 | chat={} | embedding={}",
+            provider, emb_provider,
+        )
 
     @property
     def bundle(self) -> ProviderBundle:
-        """当前 provider 的资源（懒加载）"""
+        """当前对话 provider 的资源（懒加载）"""
         if self.current not in self._bundles:
             self._bundles[self.current] = build_bundle(self.current)
         return self._bundles[self.current]
@@ -147,14 +162,21 @@ class LLMProviderManager:
         return self.bundle.llm
 
     @property
+    def _embedding_bundle(self) -> ProviderBundle:
+        """embedding provider 的资源（懒加载，与对话 provider 解耦）"""
+        if self.embedding_provider not in self._bundles:
+            self._bundles[self.embedding_provider] = build_bundle(self.embedding_provider)
+        return self._bundles[self.embedding_provider]
+
+    @property
     def embedding(self):
-        """当前 Embedding 服务"""
-        return self.bundle.embedding
+        """当前 Embedding 服务（按 embedding_provider，不随对话切换）"""
+        return self._embedding_bundle.embedding
 
     @property
     def collection(self) -> str:
-        """当前 provider 的向量集合名"""
-        return self.bundle.collection
+        """当前向量集合名（按 embedding_provider）"""
+        return self._embedding_bundle.collection
 
     def get_bundle(self, provider: str) -> ProviderBundle:
         """获取指定 provider 的资源（懒加载，不改变当前）"""
@@ -193,29 +215,36 @@ class LLMProviderManager:
         """返回当前状态摘要，供接口展示"""
         from src.rag.vectorstore import ChromaVectorStore
 
-        b = self.bundle
-        # 只读探测当前集合已有多少条，便于判断是否已建索引
+        chat_bundle = self.bundle
+        emb_bundle = self._embedding_bundle
+        # 只读探测 embedding 集合已有多少条，便于判断是否已建索引
         try:
-            store = ChromaVectorStore(collection_name=b.collection)
+            store = ChromaVectorStore(collection_name=emb_bundle.collection)
             count = store.collection.count()
         except Exception as e:  # 探测失败不应影响主流程
-            logger.warning("统计向量集合失败 | collection={} | error={}", b.collection, e)
+            logger.warning(
+                "统计向量集合失败 | collection={} | error={}", emb_bundle.collection, e
+            )
             count = -1
 
         # 预警：索引为空则检索必然失败；GLM 未配 key 则调用必然失败
         warnings: list[str] = []
         if count == 0:
             warnings.append(
-                f"当前索引 {b.collection} 为空，问答将检索不到知识，"
-                f"请执行 scripts/build_index.py --provider {self.current}"
+                f"当前索引 {emb_bundle.collection} 为空，问答将检索不到知识，"
+                f"请执行 scripts/build_index.py --provider {self.embedding_provider}"
             )
         if self.current == "glm" and not settings.GLM_API_KEY:
             warnings.append("GLM_API_KEY 未配置，调用会失败")
 
         return {
             "provider": self.current,
-            "model": b.model,
-            "collection": b.collection,
+            "model": chat_bundle.model,
+            "embedding_provider": self.embedding_provider,
+            "embedding_model": settings.GLM_EMBEDDING_MODEL
+            if self.embedding_provider == "glm"
+            else settings.OLLAMA_EMBEDDING_MODEL,
+            "collection": emb_bundle.collection,
             "document_count": count,
             "supported": list(SUPPORTED_PROVIDERS),
             "ready": not warnings,

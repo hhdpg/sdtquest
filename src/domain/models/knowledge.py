@@ -54,6 +54,25 @@ class KnowledgeItem(BaseModel):
     # 详情层：正文超 600 字时，把细节拆到这里，命中后回填进 Prompt。
     # 为空表示没有额外详情（只用 content/body）。
     detail: str = ""
+    # 该条记录对应的检索视图（qa/summary/detail）。单卡单向量时为空。
+    # 视图 id 只存在于向量库；对外的卡片身份始终是 id（=card_id）。
+    view: str = ""
+    # 正文块序号（detail 视图有效，其余为 -1）。
+    chunk_index: int = -1
+    # 本次检索命中的 detail 块（按 chunk_index 排序，已去重）。
+    # 只装命中的块，不装 detail 全文——长知识按块回填才不撑爆 Prompt。
+    detail_hits: list[str] = Field(default_factory=list)
+    # ── 卡片 schema 新增字段（内容渐进，可为空）──
+    # 真实用户口语问法，进「问法视图」向量，解决字面不重合的召回失败。
+    question_patterns: list[str] = Field(default_factory=list)
+    # 报错原文（trouble 卡必填），进精确通道做子串匹配。
+    error_signatures: list[str] = Field(default_factory=list)
+    # 适用范围：{"applies": [...], "not_applies": [...]}，软过滤 + 生成时判断。
+    scope: dict[str, list[str]] = Field(default_factory=dict)
+    # 前置条件（「为什么没有这个字段」的答案常在这里）。
+    preconditions: list[str] = Field(default_factory=list)
+    # 字段名 → 含义（字段含义类问题的答案载体）。
+    fields: dict[str, str] = Field(default_factory=dict)
     embedding: list[float] | None = None
     created_at: datetime = Field(default_factory=datetime.now)
     updated_at: datetime = Field(default_factory=datetime.now)

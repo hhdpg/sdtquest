@@ -184,6 +184,46 @@ class ChromaVectorStore:
             logger.error("添加文档失败 | error={}", str(e))
             raise VectorStoreError(f"添加文档失败: {e}") from e
 
+    async def add_views(
+        self,
+        views: list,
+        embeddings: list[list[float]],
+    ) -> None:
+        """
+        写入多视角向量（一卡多向量）。
+
+        与 add() 的区别：
+            · 主键用 view.vector_id（``{card_id}#{view}[#cN]``），不是 card_id；
+            · document 只存该视图块的文本，不存整卡正文——正文由检索层
+              按 card_id 从磁盘回填，避免向量库与展示文本漂移。
+
+        Args:
+            views: CardView 列表
+            embeddings: 与 views 一一对应的向量
+
+        Raises:
+            VectorStoreError: 写入失败
+        """
+        if not views or not embeddings:
+            return
+        if len(views) != len(embeddings):
+            raise VectorStoreError("视图数量与向量数量不匹配")
+
+        try:
+            self.collection.add(
+                ids=[v.vector_id for v in views],
+                documents=[v.text for v in views],
+                metadatas=[v.metadata for v in views],
+                embeddings=embeddings,
+            )
+            logger.info(
+                "写入多视角向量 | views={} | total={}",
+                len(views), self.collection.count(),
+            )
+        except Exception as e:
+            logger.error("写入多视角向量失败 | error={}", str(e))
+            raise VectorStoreError(f"写入多视角向量失败: {e}") from e
+
     async def search(
         self,
         query: list[float],
@@ -345,11 +385,22 @@ class ChromaVectorStore:
                 it.id: _count_keyword_hits(clean_keywords, it) for it in items
             }
             items.sort(key=lambda it: hit_count[it.id], reverse=True)
-            items = items[:top_k]
+
+            # 多视角索引下同一张卡有多个视图块，字面命中会重复出现。
+            # 按 card_id 去重（保留命中分最高的那条），否则 top_k 会被
+            # 一张长卡的多个块占满，其它卡进不来。
+            deduped: list[KnowledgeItem] = []
+            seen_cards: set[str] = set()
+            for it in items:
+                if it.id in seen_cards:
+                    continue
+                seen_cards.add(it.id)
+                deduped.append(it)
+            items = deduped[:top_k]
 
             logger.debug(
-                "关键词检索完成 | keywords={} | fetched={} | returned={}",
-                clean_keywords, len(hit_count), len(items),
+                "关键词检索完成 | keywords={} | fetched={} | cards={} | returned={}",
+                clean_keywords, len(hit_count), len(seen_cards), len(items),
             )
             return items
 
@@ -450,10 +501,14 @@ class ChromaVectorStore:
         """
         将元数据转换为 KnowledgeItem
 
+        多视角索引下 doc_id 是视图 id（``{card_id}#{view}[#cN]``），
+        而卡片身份必须仍是 card_id——聚合与磁盘回填都依赖它。
+        因此优先用 metadata.card_id，缺失时回退 doc_id（兼容旧单向量库）。
+
         Args:
-            doc_id: 文档 ID
+            doc_id: 向量库主键（视图 id 或旧 card_id）
             metadata: 元数据字典
-            document: 文档内容
+            document: 文档内容（视图块文本）
 
         Returns:
             KnowledgeItem 对象
@@ -461,17 +516,31 @@ class ChromaVectorStore:
         from src.domain.enums import KnowledgeType
 
         item_type = KnowledgeType.MANUAL
-        try:
-            if metadata.get("type"):
-                item_type = KnowledgeType(metadata["type"])
-        except ValueError:
-            pass
+        raw_type = metadata.get("type")
+        if raw_type:
+            # 多视角 metadata 存的是卡型（task/rule/...），需经 TYPE_MAP 映射
+            # 回 KnowledgeType；旧单向量库存的是 KnowledgeType 值，直接转换。
+            # 注意不能用 `TYPE_MAP.get(raw, KnowledgeType(raw))`——Python 会
+            # 先求值默认参数，对 "task" 等卡型直接抛 ValueError。
+            try:
+                from scripts.card_loader import TYPE_MAP
+
+                if raw_type in TYPE_MAP:
+                    item_type = TYPE_MAP[raw_type]
+                else:
+                    item_type = KnowledgeType(raw_type)
+            except (ValueError, ImportError):
+                item_type = KnowledgeType.MANUAL
 
         tags_str = metadata.get("tags", "")
         tags = tags_str.split(",") if tags_str else []
 
+        card_id = metadata.get("card_id") or doc_id
+        view = metadata.get("view", "")
+        chunk_index = metadata.get("chunk_index", -1)
+
         return KnowledgeItem(
-            id=doc_id,
+            id=card_id,
             type=item_type,
             title=metadata.get("title", ""),
             content=document,
@@ -479,4 +548,7 @@ class ChromaVectorStore:
             page_path=metadata.get("page_path") or None,
             source_file=metadata.get("source_file") or None,
             tags=tags,
+            module=metadata.get("module") or None,
+            view=view,
+            chunk_index=int(chunk_index) if chunk_index is not None else -1,
         )

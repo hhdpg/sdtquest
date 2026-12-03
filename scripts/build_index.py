@@ -34,7 +34,7 @@ from loguru import logger
 from src.llm.factory import SUPPORTED_PROVIDERS, collection_for
 from src.rag.embedding import EmbeddingService
 from src.rag.vectorstore import ChromaVectorStore
-from scripts.card_loader import build_embedding_text, load_cards, to_knowledge_item
+from scripts.card_loader import build_views, load_cards
 
 # 卡片加载与转换统一走 scripts/card_loader.py，避免与评估脚本两处漂移
 
@@ -49,7 +49,7 @@ async def build_for_provider(provider: str, cards: list[dict], clear: bool) -> i
         clear: 是否先清空该集合
 
     Returns:
-        写入条数
+        写入的向量条数
     """
     collection = collection_for(provider)
     store = ChromaVectorStore(collection_name=collection)
@@ -59,17 +59,14 @@ async def build_for_provider(provider: str, cards: list[dict], clear: bool) -> i
         print(f"🗑️  [{provider}] 清空集合 {collection}")
         await store.clear()
 
-    items = [to_knowledge_item(c) for c in cards]
-    print(f"🔢 [{provider}] 向量化 {len(items)} 张卡片 → {collection}")
+    # 一卡多视角：每张卡产出 qa / summary / detail 三类视图，
+    # 每个视图一个向量。检索后按 card_id 聚合回卡片。
+    views = [v for c in cards for v in build_views(c)]
+    print(f"🔢 [{provider}] {len(cards)} 张卡 → {len(views)} 个视图向量 → {collection}")
 
-    # 向量化文本与入库 document 分开：
-    # 向量里要含标题与 anchors（用户问法），document 只存答案正文供 prompt 使用。
-    embed_texts = [build_embedding_text(c) for c in cards]
-    embeddings = await embed.embed_documents(embed_texts)
-    for it, emb in zip(items, embeddings):
-        it.embedding = emb
+    embeddings = await embed.embed_documents([v.text for v in views])
+    await store.add_views(views, embeddings)
 
-    await store.add(items)
     count = await store.count()
     print(f"✅ [{provider}] 入库完成，集合 {collection} 现有 {count} 条")
     return count

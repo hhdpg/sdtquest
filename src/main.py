@@ -148,15 +148,18 @@ async def _check_index_consistency() -> None:
         except Exception:
             logger.warning("索引检查：{} 集合不存在或读取失败", provider)
             continue
-        if n != card_count:
-            msg = "卡片 {} 张 ≠ {} 集合 {} 条，索引可能未同步（差 {} 条）"
+        # 多视角索引下一卡多向量（qa/summary/detail…），向量数必然 ≥ 卡数。
+        # 旧单向量时代是「卡数 == 向量数」，这里不能再按相等判断，否则每次
+        # 启动都会误报「索引未同步」。只有向量数少于卡数才是真正的缺索引。
+        if n < card_count:
+            msg = "卡片 {} 张 > {} 集合 {} 条，索引可能缺失（差 {} 条）"
             args = (card_count, provider, n, card_count - n)
             if provider == current:
-                logger.error("索引不一致（当前 provider）| " + msg, *args)
+                logger.error("索引缺失（当前 provider）| " + msg, *args)
             else:
-                logger.warning("索引不一致（非当前 provider）| " + msg, *args)
+                logger.warning("索引缺失（非当前 provider）| " + msg, *args)
         else:
-            logger.info("索引一致 | provider={} | {} 条", provider, n)
+            logger.info("索引正常 | provider={} | {} 向量 / {} 卡", provider, n, card_count)
 
 
 def create_services(infra: dict) -> dict:

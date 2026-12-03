@@ -22,6 +22,9 @@ body: |
   下单没权限是下单单据权限，这里是「查快递」的访问权限，
   但也可能在同一个角色里一起配。
 anchors: [用户无权访问, 小程序查快递报错, 查快递无权限, 首次登录改密码, queryexp, 查快递权限]
+error_signatures:
+  - "用户无权访问"
+  - "用户无权限访问;/d-anited-store-wechat/api/queryexp/lis"
 module: 顺店通
 entry_path: 小程序 → 查快递
 roles: [店长, 店员, 一级组织管理员]

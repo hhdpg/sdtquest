@@ -284,3 +284,32 @@ class TestDeleteAndClear:
         # 清空后可继续使用
         await store.add_with_embeddings(items, [vec([1.0, 0.0, 0.0])])
         assert await store.count() == 1
+
+
+class TestMetadataToItem:
+    """多视角 metadata → KnowledgeItem 的还原（回归：卡型映射不能静默退化）。"""
+
+    @pytest.mark.parametrize("raw_type,expected", [
+        ("task", KnowledgeType.PAGE),
+        ("rule", KnowledgeType.MANUAL),
+        ("flow", KnowledgeType.WORKFLOW),
+        ("manual", KnowledgeType.MANUAL),
+    ])
+    def test_card_type_mapped(self, store: ChromaVectorStore, raw_type, expected):
+        # 回归：旧写法 TYPE_MAP.get(raw, KnowledgeType(raw)) 会因默认参数
+        # eager 求值对 "task" 抛 ValueError，导致所有视图记录退化为 MANUAL。
+        item = store._metadata_to_item(
+            "x#qa", {"card_id": "x", "type": raw_type, "title": "T"}, "text"
+        )
+        assert item.type == expected
+        assert item.id == "x"
+
+    def test_view_and_chunk_restored(self, store: ChromaVectorStore):
+        item = store._metadata_to_item(
+            "x#detail#c3",
+            {"card_id": "x", "type": "flow", "title": "T", "view": "detail", "chunk_index": 3},
+            "块文本",
+        )
+        assert item.id == "x"
+        assert item.view == "detail"
+        assert item.chunk_index == 3

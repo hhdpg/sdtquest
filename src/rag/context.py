@@ -125,11 +125,19 @@ class ContextAssembler:
             raw = doc.content
             content = self._strip_document_header(raw)
 
-            # 详情层：正文被摘要层限长时，detail 提供未被压缩的细节。
-            # 在预算内追加，让生成层拿到完整事实，而不是只看到概述。
-            detail = getattr(doc, "detail", "") or ""
-            if detail and detail not in content:
-                content = f"{content}\n{detail}"
+            # 详情层：body 是摘要层，detail 是长内容。检索阶段已按块命中，
+            # 这里只回填「命中的 detail 块」，而不是整篇 detail——长知识
+            # 整篇塞进 Prompt 会挤掉其它卡、也会让模型抓不到重点。
+            # 兜底：没有块命中（如 sparse-only 命中）且卡带 detail 时，
+            # 追加 detail 开头一段，保证细节问题仍有内容可答。
+            detail_parts = list(getattr(doc, "detail_hits", []) or [])
+            if not detail_parts:
+                full_detail = getattr(doc, "detail", "") or ""
+                if full_detail:
+                    detail_parts = [full_detail[:1000]]
+            for part in detail_parts:
+                if part and part not in content:
+                    content = f"{content}\n\n【详情】\n{part}"
 
             if len(content) > max_doc_chars:
                 content = content[:max_doc_chars] + "\n...(内容过长已截断)"

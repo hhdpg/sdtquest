@@ -145,9 +145,19 @@ class HybridRetriever:
         )
 
         try:
-            # 执行 Dense 检索（取带分数的结果，阈值在余弦相似度量纲上判断）
-            dense_scored = await self._dense_retrieve(query, top_k * 2, threshold, filters)
-            logger.debug("Dense 检索完成 | found={}", len(dense_scored))
+            # 执行 Dense 检索（取带分数的结果，阈值在余弦相似度量纲上判断）。
+            # 多视角索引下一张卡有多个视图向量，要先按视图取足够宽再聚合，
+            # 否则一张长卡的若干块会把窗口占满、别的卡进不来。取 top_k*5 且
+            # 至少 40 个视图，聚合回卡片后再由后面的 pool_size 控制候选池。
+            view_fetch = max(top_k * 5, 40)
+            dense_scored = await self._dense_retrieve(query, view_fetch, threshold, filters)
+            logger.debug("Dense 检索完成 | views={}", len(dense_scored))
+
+            # 多视角索引：同一张卡有 qa/summary/detail 多个向量。这里按 card_id
+            # 聚合——取该卡所有视图里的最高分，并记下该卡命中的 detail 块。
+            # 聚合必须在 RRF/重排之前，否则一张长卡多块会占满候选池。
+            dense_scored = self._aggregate_dense_by_card(dense_scored)
+            logger.debug("Dense 按卡聚合完成 | cards={}", len(dense_scored))
             if trace is not None:
                 trace.dense = [(it.id, float(sim)) for it, sim in dense_scored]
 
@@ -209,6 +219,12 @@ class HybridRetriever:
                     item.relevance_source = "rule"
                 elif item.dense_similarity >= confirm_threshold:
                     item.relevance_source = "dense"
+
+            # 向量库往返只带回视图块文本（qa/summary/detail），不是卡片正文。
+            # 按「正文一律从磁盘回填」的约定，用 card_id 从全库取原始卡重建
+            # KnowledgeItem（content=正文），并把检索阶段算出的分数与命中的
+            # detail 块搬回去。
+            items = self._hydrate_from_corpus(items)
 
             if trace is not None:
                 trace.rerank = [
@@ -336,6 +352,66 @@ class HybridRetriever:
             return fallback
 
     @staticmethod
+    def _aggregate_dense_by_card(
+        scored: list[tuple[KnowledgeItem, float]],
+    ) -> list[tuple[KnowledgeItem, float]]:
+        """
+        把多视角 Dense 结果按 card_id 聚合。
+
+        一张卡有 qa/summary/detail 多个视图向量，检索会分别命中。
+
+        **排序以「该卡最高视图相似度」为主**——这是相关性最可靠的信号；
+        多视图命中数只作同分 tiebreaker。不能按视图名次累加（RRF）：
+        detail 块多的卡会靠「视图数量」刷分反超单视图更相关的卡
+        （实测：企微卡 7 个 detail 块盖过相似度更高的 gold 标签卡）。
+
+        同时把命中的 detail 块按块序号记到 item.detail_hits，供上层只
+        回填命中的块而不是整篇 detail。
+
+        Args:
+            scored: (条目, 相似度) 列表，已按相似度降序；条目 id 已是 card_id
+
+        Returns:
+            按最高视图相似度降序的 (代表条目, 最高视图相似度) 列表
+        """
+        best: dict[str, tuple[KnowledgeItem, float]] = {}
+        view_hits: dict[str, int] = defaultdict(int)
+        hits: dict[str, dict[int, str]] = {}
+
+        for item, sim in scored:
+            cid = item.id
+            view_hits[cid] += 1
+            if item.view == "detail" and item.content:
+                hits.setdefault(cid, {})[item.chunk_index] = item.content
+            prev = best.get(cid)
+            if prev is None or sim > prev[1]:
+                best[cid] = (item, sim)
+
+        # 主序=最高视图相似度；同分时多视图命中者靠前
+        ordered = sorted(
+            best.items(),
+            key=lambda kv: (kv[1][1], view_hits[kv[0]]),
+            reverse=True,
+        )
+
+        # 回填命中块（按块序号排序，内容去重）
+        ranked: list[tuple[KnowledgeItem, float]] = []
+        for cid, (item, sim) in ordered:
+            chunk_map = hits.get(cid)
+            if chunk_map:
+                seen: set[str] = set()
+                blocks = []
+                for idx in sorted(chunk_map):
+                    text = chunk_map[idx]
+                    if text not in seen:
+                        seen.add(text)
+                        blocks.append(text)
+                item.detail_hits = blocks
+            ranked.append((item, sim))
+
+        return ranked
+
+    @staticmethod
     def _fill_dense_similarity(
         items: list[KnowledgeItem],
         dense_sim_by_id: dict[str, float],
@@ -343,6 +419,56 @@ class HybridRetriever:
         """把 Dense 相似度回填到候选上（Sparse-only 候选保持 0）。"""
         for it in items:
             it.dense_similarity = float(dense_sim_by_id.get(it.id, 0.0))
+
+    def _hydrate_from_corpus(
+        self,
+        items: list[KnowledgeItem],
+    ) -> list[KnowledgeItem]:
+        """
+        用磁盘原始卡重建候选，保留检索阶段计算的分数与命中块。
+
+        多视角索引下，向量库只存视图块文本（问法/结论/正文块），
+        document 不是卡片正文。要把整张卡交给生成层，必须按 card_id
+        从磁盘取回原始卡，重建 content=正文、title、one_liner 等。
+
+        重建会覆盖掉视图对象上的：dense_similarity / relevance /
+        relevance_source / detail_hits —— 这几个在重建后逐字段搬回。
+        detail_hits 是从视图块里已经取出来的命中文本，与重建无关。
+
+        Args:
+            items: 检索/重排后的候选（可能仍是视图对象）
+
+        Returns:
+            重建后的候选（content 为正文）；磁盘缺卡时保留原对象
+        """
+        corpus = self._load_corpus()
+        if not corpus:
+            return items
+        by_cid = {c["card_id"]: c for c in corpus}
+
+        from scripts.card_loader import to_knowledge_item
+
+        hydrated: list[KnowledgeItem] = []
+        for it in items:
+            raw = by_cid.get(it.id)
+            if not raw:
+                hydrated.append(it)
+                continue
+            try:
+                new = to_knowledge_item(raw)
+            except Exception:
+                hydrated.append(it)
+                continue
+            # 搬回检索阶段的结果
+            new.dense_similarity = it.dense_similarity
+            new.relevance = it.relevance
+            new.relevance_source = it.relevance_source
+            new.detail_hits = list(it.detail_hits) if it.detail_hits else []
+            # 若检索阶段命中了 detail 块但 detail_hits 为空（如 sparse-only），
+            # 用视图对象 content（视图文本）兜底没有意义，保持空即可。
+            hydrated.append(new)
+
+        return hydrated
 
     def expand_related(
         self,
@@ -449,10 +575,13 @@ class HybridRetriever:
             return reranked
 
         current_top_sim = float(dense_sim_by_id.get(reranked[0].id, 0.0))
-        # 语义优势要足够明显，避免轻微差异也去推翻规则
-        if top_dense_sim - current_top_sim < settings.RAG_DENSE_PROTECT_MARGIN:
+        # 两种明确误伤：
+        # ① 语义优势足够明显（差值 ≥ 保护阈值），规则字面偏好压低了它；
+        # ② 被规则压到 top_k 之外（即便分数接近），等于直接丢掉最可靠的
+        #    语义命中——多视角后卡片间相似度分布更紧凑，这条兜住平局。
+        margin = settings.RAG_DENSE_PROTECT_MARGIN
+        if top_dense_sim - current_top_sim < margin:
             return reranked
-
         protected = [reranked[pos]] + [it for it in reranked if it.id != top_dense_id]
         logger.info(
             "重排压制保护：向量首位提回第 1 | card={} | dense@{:.3f} vs 首卡 {:.3f} | 原位置={}",
@@ -820,13 +949,20 @@ class HybridRetriever:
         """
         当前检索是否走 GLM embedding。
 
+        注意：这里判断的是 **embedding** provider，不是对话 provider——
+        二者可能混搭（对话 GLM + embedding 本地 bge-m3），阈值必须跟
+        embedding 走，否则用错量纲会误裁候选。
+
         Returns:
-            True 表示当前 provider 为 glm
+            True 表示当前 embedding provider 为 glm
         """
-        return (
-            self.provider_manager is not None
-            and self.provider_manager.current == "glm"
-        )
+        if self.provider_manager is None:
+            return False
+        # 优先 embedding_provider；老的/测试 mock 只设 current 时回退
+        emb = getattr(self.provider_manager, "embedding_provider", None)
+        if emb is None:
+            emb = getattr(self.provider_manager, "current", "")
+        return emb == "glm"
 
     def _dense_confirm_threshold(self) -> float:
         """

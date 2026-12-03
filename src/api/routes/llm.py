@@ -86,19 +86,23 @@ async def llm_switch(
                    f"智谱需先在 .env 配置 GLM_API_KEY",
         ) from e
 
+    # 前置校验：检索用的向量集合由 **embedding provider** 决定，与对话
+    # provider 解耦。切对话模型不会换集合，因此校验的是 embedding 集合
+    # （manager.collection），而不是目标对话 bundle 的集合。
     try:
         from src.rag.vectorstore import ChromaVectorStore
-        count = ChromaVectorStore(collection_name=bundle.collection).collection.count()
+        emb_collection = manager.collection
+        count = ChromaVectorStore(collection_name=emb_collection).collection.count()
     except Exception as e:
-        logger.warning("探测索引条数失败 | collection={} | error={}", bundle.collection, e)
+        logger.warning("探测索引条数失败 | collection={} | error={}", getattr(manager, "collection", "?"), e)
         count = -1
 
     if count == 0 and not req.force:
         raise HTTPException(
             status_code=409,
             detail=(
-                f"{target} 的向量索引 {bundle.collection} 为空，切换后检索不到任何知识。"
-                f"请先执行 scripts/build_index.py --provider {target} 建库，"
+                f"检索向量集合 {emb_collection} 为空，问答检索不到任何知识。"
+                f"请先执行 scripts/build_index.py --provider {manager.embedding_provider} 建库，"
                 f"或传 force=true 强制切换。"
             ),
         )
@@ -116,7 +120,8 @@ async def llm_switch(
         "from": old,
         "to": target,
         "model": bundle.model,
-        "collection": bundle.collection,
+        "embedding_provider": manager.embedding_provider,
+        "collection": manager.collection,
         "indexed": count,
-        "note": "仅当前进程生效，重启后以 .env 的 LLM_PROVIDER 为准",
+        "note": "仅切换对话模型；embedding 由 EMBEDDING_PROVIDER 决定，不随此切换",
     }

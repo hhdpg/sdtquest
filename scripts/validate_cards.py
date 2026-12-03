@@ -46,8 +46,14 @@ CODE_LEAK_PATTERNS = (
 MIN_ONELINER_CHARS = 10
 MAX_ONELINER_CHARS = 80
 MIN_BODY_CHARS = 60
-MAX_BODY_CHARS = 600
+MAX_BODY_CHARS = 600          # body 是摘要层；细节放 detail，不受此限
+MAX_DETAIL_CHARS = 8000       # detail 软上限，超出提示拆成多张卡
 MIN_ANCHORS = 3
+
+# 内容渐进的新字段：可为空，填了才校验格式，不阻断入库
+OPTIONAL_LIST_FIELDS = ("question_patterns", "error_signatures", "preconditions")
+MIN_QUESTION_PATTERNS = 3     # 填了则至少 3 条口语问法
+MAX_QUESTION_PATTERN_CHARS = 40
 
 # 预留字段：卡片 schema 里有、填写率也不低，但检索与 Prompt 组装都不读。
 # 保留是为了将来做「按提问人角色过滤」时不必回填历史卡片，
@@ -117,18 +123,21 @@ def validate_card(card: dict, path: Path) -> list[str]:
         errors.append(f"one_liner 过短（当前 {len(one_liner)} 字）")
 
     # 正文长度
-    # body 是「摘要层」：进向量文本、始终进 Prompt，因此仍限 600 字，
-    # 避免单卡稀释语义。超出 600 字的细节应拆到 detail（详情层）——
-    # detail 不进向量文本、只在命中后按需回填 Prompt，不受此限制。
+    # body 是「摘要层」：始终进 Prompt，因此仍限 600 字，避免单卡稀释语义。
+    # 超出 600 字的细节应拆到 detail（详情层）——detail 按标题分块入索引、
+    # 命中后只回填命中的块，不受此限制。
     body = str(card["body"])
     detail = str(card.get("detail") or "")
-    total = len(body)
-    if detail:
-        total = len(body) + len(detail)
+    total = len(body) + len(detail)
     if len(body) > MAX_BODY_CHARS:
         errors.append(
             f"body 长度 {len(body)} 字，超过摘要层上限 {MAX_BODY_CHARS}；"
             f"请把细节拆到 detail 字段（detail 不计入此上限）"
+        )
+    if len(detail) > MAX_DETAIL_CHARS:
+        errors.append(
+            f"detail 长度 {len(detail)} 字，超过 {MAX_DETAIL_CHARS}；"
+            f"建议拆成多张卡，而不是继续堆长单卡"
         )
     if total < MIN_BODY_CHARS:
         errors.append(
@@ -168,6 +177,44 @@ def validate_card(card: dict, path: Path) -> list[str]:
         for pattern, label in CODE_LEAK_PATTERNS:
             if pattern.search(text):
                 errors.append(f"{field} 含{label}，违反双视图规范: {pattern.search(text).group()}")
+
+    # 内容渐进字段：填了才校验，空值不阻断（逐卡补内容）
+    for field in OPTIONAL_LIST_FIELDS:
+        val = card.get(field)
+        if val is None:
+            continue
+        if not isinstance(val, list):
+            errors.append(f"{field} 应为列表")
+            continue
+        for item in val:
+            if not isinstance(item, str):
+                errors.append(f"{field} 含非字符串项: {item!r}")
+
+    patterns = card.get("question_patterns") or []
+    if patterns:
+        if len(patterns) < MIN_QUESTION_PATTERNS:
+            errors.append(
+                f"question_patterns 已填写，至少 {MIN_QUESTION_PATTERNS} 条（当前 {len(patterns)}）"
+            )
+        for p in patterns:
+            if isinstance(p, str) and len(p) > MAX_QUESTION_PATTERN_CHARS:
+                errors.append(
+                    f"question_patterns 单条超 {MAX_QUESTION_PATTERN_CHARS} 字: {p[:20]}…"
+                )
+
+    # scope：{"applies": [...], "not_applies": [...]}
+    scope = card.get("scope")
+    if scope is not None and not isinstance(scope, dict):
+        errors.append("scope 应为映射（applies / not_applies）")
+
+    # fields：字段名 → 含义
+    fields = card.get("fields")
+    if fields is not None and not isinstance(fields, dict):
+        errors.append("fields 应为映射（字段名 → 含义）")
+
+    # trouble 卡建议配报错原文（提示，不阻断）
+    if card.get("type") == "trouble" and not card.get("error_signatures"):
+        logger.warning("trouble 卡未配 error_signatures | card={}", card.get("card_id"))
 
     # card_id 格式
     if not re.match(r"^[a-z0-9]+-[a-z0-9-]+$", str(card["card_id"])):
