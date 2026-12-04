@@ -728,3 +728,97 @@ class TestSimilarTitles:
                      status=AnswerStatus.NO_MATCH)
         out = svc._attach_similar_titles(ans, self._rag([f"卡{i}" for i in range(6)]))
         assert out.text.count("- 卡") == 3
+
+
+class TestQAServiceStreaming:
+    """流式生成（on_chunk）行为测试。"""
+
+    @pytest.fixture
+    def service(self, mock_llm, mock_question_repo):
+        pipeline = MagicMock(spec=RAGPipeline)
+        return QAService(
+            llm=mock_llm,
+            rag_pipeline=pipeline,
+            question_repo=mock_question_repo,
+        )
+
+    @staticmethod
+    def _rag():
+        doc = MagicMock()
+        doc.relevance_source = "rule"
+        doc.relevance = 5.0
+        doc.dense_similarity = 0.0
+        return RAGResult(
+            question=MagicMock(), prompt="p", documents=[doc], sources=["s"],
+            category=QuestionCategory.OPERATION_GUIDE,
+        )
+
+    def _stream(self, pieces):
+        async def _gen(prompt, options):
+            for p in pieces:
+                yield p
+        return _gen
+
+    @pytest.mark.asyncio
+    async def test_on_chunk_receives_visible_text(self, service, mock_llm):
+        """流式增量回调拿到完整可见文本"""
+        service.rag_pipeline.query = AsyncMock(return_value=self._rag())
+        mock_llm.generate_stream = self._stream(["点击", "新建", "按钮"])
+        chunks = []
+
+        async def on_chunk(text):
+            chunks.append(text)
+
+        answer = await service.ask("如何新建", "c1", on_chunk=on_chunk)
+        assert answer.text == "点击新建按钮"
+        assert chunks[-1] == "点击新建按钮"
+        assert len(chunks) == 3
+        mock_llm.generate.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_think_tags_hidden_from_stream(self, service, mock_llm):
+        """思考过程不进入流式回调与最终答案"""
+        service.rag_pipeline.query = AsyncMock(return_value=self._rag())
+        mock_llm.generate_stream = self._stream(
+            ["<think>先想想</think>", "真正", "答案"]
+        )
+        chunks = []
+
+        async def on_chunk(text):
+            chunks.append(text)
+
+        answer = await service.ask("问题", "c1", on_chunk=on_chunk)
+        assert all("<think>" not in c for c in chunks)
+        assert "先想想" not in chunks[-1]
+        assert "真正答案" in answer.text
+
+    @pytest.mark.asyncio
+    async def test_stream_failure_before_first_chunk_falls_back(self, service, mock_llm):
+        """流式首包前失败 → 回退非流式生成"""
+        service.rag_pipeline.query = AsyncMock(return_value=self._rag())
+
+        async def _boom(prompt, options):
+            raise RuntimeError("网络断了")
+            yield  # pragma: no cover
+
+        mock_llm.generate_stream = _boom
+        mock_llm.generate = AsyncMock(return_value="回退答案")
+
+        async def on_chunk(text):
+            pass
+
+        answer = await service.ask("问题", "c1", on_chunk=on_chunk)
+        assert answer.text == "回退答案"
+        mock_llm.generate.assert_called_once()
+
+    @pytest.mark.asyncio
+    async def test_chunk_callback_error_does_not_break(self, service, mock_llm):
+        """回调自身异常不影响生成"""
+        service.rag_pipeline.query = AsyncMock(return_value=self._rag())
+        mock_llm.generate_stream = self._stream(["答案"])
+
+        async def on_chunk(text):
+            raise RuntimeError("回调炸了")
+
+        answer = await service.ask("问题", "c1", on_chunk=on_chunk)
+        assert answer.text == "答案"

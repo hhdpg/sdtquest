@@ -26,6 +26,51 @@ from src.domain.exceptions import DingTalkAPIError
 from src.infrastructure.external.dingtalk_client import DingTalkClient
 
 
+class RouterCardPayload:
+    """卡片按钮回调负载解析（纯函数，便于测试）。"""
+
+    @staticmethod
+    def extract_button_id(content: dict[str, Any]) -> str | None:
+        """
+        从卡片回调 content 中取出按钮自定义 id。
+
+        兼容三种结构（按优先级）：
+        1. 真实结构：``cardPrivateData.params.id``（2026-12-04 实测）
+        2. ``params.actionId`` / 扁平 ``actionId``（早期假定）
+        3. ``cardPrivateData.actionIds`` 首项（按钮节点 id，非业务 id，
+           仅在无 params 时兜底，通常不含记录 id）
+
+        Args:
+            content: 回调 content 字典
+
+        Returns:
+            按钮 id 字符串；取不到返回 None
+        """
+        if not isinstance(content, dict):
+            return None
+        private = content.get("cardPrivateData")
+        if isinstance(private, dict):
+            params = private.get("params")
+            if isinstance(params, dict):
+                for key in ("id", "actionId"):
+                    val = params.get(key)
+                    if val:
+                        return str(val)
+        params = content.get("params")
+        if isinstance(params, dict):
+            for key in ("id", "actionId"):
+                val = params.get(key)
+                if val:
+                    return str(val)
+        for key in ("actionId", "actionIds"):
+            val = content.get(key)
+            if isinstance(val, str) and val:
+                return val
+            if isinstance(val, list) and val:
+                return str(val[0])
+        return None
+
+
 class BotRouter:
     """
     Stream 连接管理器。
@@ -161,6 +206,33 @@ class BotRouter:
             stream_handler,
         )
 
+        # 卡片按钮回调：👍/👎 点击后回填对应问答记录。
+        # 回调内容在 SDK 守护线程解析，业务落库经 call_soon_threadsafe 回主循环。
+        try:
+            from dingtalk_stream import Card_Callback_Router_Topic, CallbackHandler
+
+            router_ref = self
+
+            class CardCallbackHandler(CallbackHandler):
+                """互动卡片按钮回调处理器。"""
+
+                async def process(self, callback):
+                    try:
+                        payload = router_ref._parse_card_callback(callback)
+                        if payload is not None:
+                            router_ref._submit_card_feedback(payload)
+                    except Exception as e:
+                        logger.exception("卡片回调处理异常 | error={}", str(e))
+                    return AckMessage.STATUS_OK, "OK"
+
+            self._stream_client.register_callback_handler(
+                Card_Callback_Router_Topic,
+                CardCallbackHandler(),
+            )
+            logger.info("卡片回调处理器已注册 | topic={}", Card_Callback_Router_Topic)
+        except Exception as e:
+            logger.warning("卡片回调注册失败（不影响文本问答） | error={}", str(e))
+
         logger.info("🚀 启动钉钉 Stream 连接...")
 
         # 先起后台 worker，再建立连接
@@ -223,6 +295,95 @@ class BotRouter:
                 settings.BOT_QUEUE_SIZE,
                 str(message_data.get("message_id", ""))[:20],
             )
+
+    @staticmethod
+    def _parse_card_callback(callback: Any) -> dict[str, Any] | None:
+        """
+        解析卡片按钮回调，提取「反馈类型 + 问答记录 ID」。
+
+        钉钉真实回调结构（2026-12-04 实测）：
+            content = {"cardPrivateData": {"actionIds": [...],
+                                           "params": {"id": "feedback_resolved:<rec>",
+                                                      "text": "✅ 已解决"}}}
+        即按钮自定义 id 落在 ``cardPrivateData.params.id``。也兼容早前假定的
+        ``params.actionId`` / 扁平 ``actionId``，以及不同 SDK 版本把 content
+        直接放 ``value`` 字段的情况。
+
+        Args:
+            callback: Stream 的 CallbackMessage
+
+        Returns:
+            {"feedback": "resolved"/"useless", "record_id": ..., "user_id": ...}；
+            不是反馈按钮时返回 None
+        """
+        try:
+            from dingtalk_stream import CardCallbackMessage
+
+            data = getattr(callback, "data", None)
+            if not isinstance(data, dict):
+                return None
+            msg = CardCallbackMessage.from_dict(data)
+
+            # CardCallbackMessage 只解析 content；部分版本把同一份 JSON 放在
+            # value 里，content 缺失时回退 value。
+            content = msg.content if isinstance(msg.content, dict) else None
+            if not content:
+                raw_value = data.get("value")
+                if isinstance(raw_value, str):
+                    try:
+                        import json as _json
+
+                        content = _json.loads(raw_value)
+                    except Exception:
+                        content = None
+                elif isinstance(raw_value, dict):
+                    content = raw_value
+            if not isinstance(content, dict):
+                return None
+
+            action = RouterCardPayload.extract_button_id(content)
+            if not action or ":" not in str(action):
+                return None
+            kind, record_id = str(action).split(":", 1)
+            if kind not in ("feedback_resolved", "feedback_useless"):
+                return None
+            return {
+                "feedback": "resolved" if kind == "feedback_resolved" else "useless",
+                "record_id": record_id,
+                "user_id": getattr(msg, "user_id", "") or "",
+            }
+        except Exception as e:
+            logger.warning("解析卡片回调失败 | error={}", str(e))
+            return None
+
+    def _submit_card_feedback(self, payload: dict[str, Any]) -> None:
+        """把卡片反馈投递到主循环处理（线程安全）。"""
+        if self._loop is None:
+            logger.warning("主循环不可用，丢弃卡片反馈 | record={}", payload.get("record_id"))
+            return
+        self._loop.call_soon_threadsafe(
+            lambda: asyncio.create_task(self._handle_card_feedback(payload))
+        )
+
+    async def _handle_card_feedback(self, payload: dict[str, Any]) -> None:
+        """
+        落库卡片按钮反馈。
+
+        Args:
+            payload: {"feedback", "record_id", "user_id"}
+        """
+        repo = getattr(self.handler.qa_service, "question_repo", None)
+        record_id = payload.get("record_id", "")
+        if repo is None or not record_id:
+            return
+        try:
+            ok = repo.set_feedback(record_id, payload["feedback"])
+            logger.info(
+                "卡片反馈已记录 | record={} | feedback={} | ok={}",
+                record_id[:8], payload["feedback"], ok,
+            )
+        except Exception as e:
+            logger.error("卡片反馈落库失败 | record={} | error={}", record_id[:8], str(e))
 
     async def _worker_loop(self, worker_id: int) -> None:
         """从队列取消息，按会话加锁串行处理。"""

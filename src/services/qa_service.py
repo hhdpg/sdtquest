@@ -40,6 +40,44 @@ from src.shared.constants import REFUSAL_MARKERS
 from src.shared.utils import strip_think_tags
 
 
+def _visible_text(raw: str) -> str:
+    """
+    把累计的流式文本转成「用户可见部分」。
+
+    思考模型会先输出 <think>...</think>：已完成块整段去掉，尚未闭合的
+    块（只有开始标签）也裁掉——避免思考过程在卡片上闪出来。
+
+    Args:
+        raw: 累计原始文本
+
+    Returns:
+        去掉 think 块后的可见文本
+    """
+    if not raw:
+        return ""
+    text = re.sub(r"<think>.*?</think>", "", raw, flags=re.DOTALL)
+    open_idx = text.find("<think>")
+    if open_idx >= 0:
+        text = text[:open_idx]
+    return text
+
+
+async def _safe_emit(on_chunk: Any, text: str) -> None:
+    """
+    安全回调流式增量：回调异常只记日志，绝不影响生成主流程。
+
+    Args:
+        on_chunk: 异步回调
+        text: 当前可见全文
+    """
+    try:
+        result = on_chunk(text)
+        if asyncio.iscoroutine(result):
+            await result
+    except Exception as e:
+        logger.warning("流式回调失败（忽略） | error={}", str(e))
+
+
 def _safe_float(value: Any) -> float:
     """
     把可能缺失/非数值的字段转成 float，异常时返回 0.0。
@@ -240,6 +278,7 @@ class QAService:
         temperature: float | None = None,
         session_key: str | None = None,
         image_context: str = "",
+        on_chunk: "Any | None" = None,
     ) -> Answer:
         """
         处理用户问题并生成答案。
@@ -264,6 +303,9 @@ class QAService:
             session_key: 会话键，用于取对话历史。群聊中应按「群+发送人」
                 隔离，由调用方构造；为 None 时退回 conversation_id
             image_context: 截图识别出的文字描述（用户随消息发图时提供）
+            on_chunk: 流式回调（可选）。传入后生成走流式，每个增量片段
+                都会回调（已过滤 <think> 内容）。回调异常不影响主流程；
+                流式失败自动回退非流式生成。
 
         Returns:
             Answer: 生成的答案对象，包含答案文本、引用来源、置信度等
@@ -335,9 +377,13 @@ class QAService:
 
             # LLM 生成。模型不可用（限流/OOM/超时）时降级：直接把检索到的
             # 知识卡原文 + 来源返回给用户，而不是一句「服务繁忙」让人空手而归。
+            # 传入 on_chunk 时走流式（卡片逐段刷新），失败自动回退非流式。
             degraded = False
             try:
-                answer_text = await self._generate(rag_result.prompt, category, effective_temperature)
+                answer_text = await self._generate(
+                    rag_result.prompt, category, effective_temperature,
+                    on_chunk=on_chunk,
+                )
             except (LLMServiceError, asyncio.TimeoutError) as e:
                 logger.error(
                     "LLM 生成失败，降级返回检索原文 | question_id={} | error={}",
@@ -702,6 +748,7 @@ class QAService:
         prompt: str,
         category: QuestionCategory | None,
         temperature: float,
+        on_chunk: "Any | None" = None,
     ) -> str:
         """
         调用 LLM 生成答案。
@@ -710,6 +757,8 @@ class QAService:
             prompt: 组装好的 Prompt
             category: 问题分类
             temperature: 生成温度
+            on_chunk: 流式回调（可选）。传入后走 generate_stream，
+                每个「可见文本」增量回调一次。
 
         Returns:
             LLM 生成的原始文本
@@ -725,6 +774,18 @@ class QAService:
         # 有供应商管理器时取当前 provider 的客户端，支持运行时切换；
         # 否则用注入的固定客户端（便于测试与独立使用）。
         llm = self.provider_manager.llm if self.provider_manager is not None else self.llm
+
+        if on_chunk is not None:
+            streamed = await self._generate_streaming(llm, prompt, options, on_chunk)
+            if streamed is not None:
+                logger.debug(
+                    "LLM 流式生成完成 | provider={} | text_len={}",
+                    self.provider_manager.current if self.provider_manager is not None else "fixed",
+                    len(streamed),
+                )
+                return streamed
+            # 流式不可用（客户端无 generate_stream 或首包前失败）→ 回退非流式
+
         answer_text = await llm.generate(prompt, options)
 
         logger.debug(
@@ -735,6 +796,59 @@ class QAService:
         )
 
         return answer_text
+
+    async def _generate_streaming(
+        self,
+        llm: Any,
+        prompt: str,
+        options: GenerateOptions,
+        on_chunk: Any,
+    ) -> str | None:
+        """
+        流式生成并把可见增量回调给调用方。
+
+        思考模型的 <think>...</think> 过程不能展示给用户：这里对累计文本做
+        可见化处理（去掉已完成/未闭合的 think 块），只回调「新增的可见部分」。
+
+        Args:
+            llm: 当前 LLM 客户端
+            prompt: Prompt
+            options: 生成选项
+            on_chunk: 增量回调（async）
+
+        Returns:
+            完整原始文本；流式不可用或首包前失败时返回 None（调用方回退）。
+        """
+        if not hasattr(llm, "generate_stream"):
+            return None
+
+        raw = ""
+        emitted = ""
+        try:
+            async for piece in llm.generate_stream(prompt, options):
+                if not piece:
+                    continue
+                raw += piece
+                visible = _visible_text(raw)
+                if visible.startswith(emitted):
+                    delta = visible[len(emitted):]
+                    if delta:
+                        emitted = visible
+                        await _safe_emit(on_chunk, emitted)
+                else:
+                    # 可见文本回退（罕见，如标签重排）→ 全量重发
+                    emitted = visible
+                    await _safe_emit(on_chunk, emitted)
+            return raw
+        except Exception as e:
+            if raw:
+                logger.warning(
+                    "流式生成中途失败，保留已生成部分 | len={} | error={}",
+                    len(raw), str(e),
+                )
+                return raw
+            logger.warning("流式生成失败，回退非流式 | error={}", str(e))
+            return None
 
     def _is_refusal(self, text: str) -> bool:
         """

@@ -153,8 +153,18 @@ class Settings(BaseSettings):
     BOT_WORKERS: int = 4                    # 并发处理的消息数（按会话串行）
     BOT_QUEUE_SIZE: int = 500               # 队列上限，超出记录告警
 
-    # ── 限流 ──
-    # 同一用户两次提问的最小间隔。仅用于防止误触/刷屏，取值应远小于
+    # ── 互动卡片（AI Markdown 卡片：流式 + 👍/👎 一键反馈）──
+    # 关闭时回退到原有的整段 markdown 回复，行为与旧版一致。
+    CARD_ENABLED: bool = True
+    # AI Markdown 卡片模板 ID（钉钉卡片平台「AI 卡片」模板）。
+    # 默认使用 dingtalk-stream SDK 自带的通用 AI Markdown 模板。
+    CARD_TEMPLATE_ID: str = "382e4302-551d-4880-bf29-a30acfab2e71.schema"
+    # 流式刷新最小间隔（秒）：模型吐字很快时按此节流，避免刷爆钉钉限流。
+    CARD_STREAM_INTERVAL: float = 0.6
+    # 卡片按钮回调 topic（钉钉固定值，SDK 的 Card_Callback_Router_Topic）
+    CARD_CALLBACK_TOPIC: str = "/v1.0/card/instances/callback"
+
+    # ── 限流 ──    # 同一用户两次提问的最小间隔。仅用于防止误触/刷屏，取值应远小于
     # 一次问答的耗时（9B 模型通常 2-10 秒），否则会误伤正常的连续追问。
     RATE_LIMIT_PER_USER: int = 3            # 同一用户提问最小间隔 (秒)
 

@@ -495,3 +495,98 @@ class TestExtractImageCodes:
             rich_text_content = None
 
         assert BotRouter._extract_image_codes(Chat()) == []
+
+
+class TestCardCallback:
+    """卡片按钮回调解析与落库。"""
+
+    @pytest.fixture
+    def router(self):
+        handler = MagicMock(spec=BotHandler)
+        handler.qa_service = MagicMock()
+        handler.qa_service.question_repo = MagicMock()
+        handler.qa_service.question_repo.set_feedback = MagicMock(return_value=True)
+        return BotRouter(handler=handler)
+
+    @staticmethod
+    def _callback(content: dict):
+        import json
+        from types import SimpleNamespace
+
+        cb = SimpleNamespace()
+        cb.data = {
+            "outTrackId": "track-1",
+            "userId": "u1",
+            "content": json.dumps(content),
+        }
+        return cb
+
+    def test_parse_params_action_id(self, router):
+        cb = self._callback({"params": {"actionId": "feedback_resolved:rec-1"}})
+        payload = router._parse_card_callback(cb)
+        assert payload == {"feedback": "resolved", "record_id": "rec-1", "user_id": "u1"}
+
+    def test_parse_flat_action_id(self, router):
+        cb = self._callback({"actionId": "feedback_useless:rec-2"})
+        payload = router._parse_card_callback(cb)
+        assert payload["feedback"] == "useless"
+        assert payload["record_id"] == "rec-2"
+
+    def test_parse_non_feedback_ignored(self, router):
+        cb = self._callback({"actionId": "some_other_button:xxx"})
+        assert router._parse_card_callback(cb) is None
+
+    def test_parse_real_dingtalk_structure(self, router):
+        """钉钉真实回调：按钮 id 在 cardPrivateData.params.id（2026-12-04 实测）"""
+        cb = self._callback({
+            "cardPrivateData": {
+                "actionIds": ["single_button_node_ocljy2j7wg2"],
+                "params": {"id": "feedback_useless:rec-real", "text": "❌ 未解决"},
+            }
+        })
+        payload = router._parse_card_callback(cb)
+        assert payload["feedback"] == "useless"
+        assert payload["record_id"] == "rec-real"
+
+    def test_parse_real_structure_resolved(self, router):
+        cb = self._callback({
+            "cardPrivateData": {
+                "actionIds": ["node"],
+                "params": {"id": "feedback_resolved:rec-9", "text": "✅ 已解决"},
+            }
+        })
+        assert router._parse_card_callback(cb)["feedback"] == "resolved"
+
+    def test_parse_falls_back_to_value_field(self, router):
+        """content 缺失时回退 value 里的同结构 JSON"""
+        import json
+        from types import SimpleNamespace
+
+        content = {"cardPrivateData": {"params": {"id": "feedback_resolved:rec-v"}}}
+        cb = SimpleNamespace()
+        cb.data = {
+            "outTrackId": "t", "userId": "u1",
+            "content": "{}",
+            "value": json.dumps(content),
+        }
+        payload = router._parse_card_callback(cb)
+        assert payload["record_id"] == "rec-v"
+        assert payload["feedback"] == "resolved"
+
+    def test_parse_missing_action(self, router):
+        cb = self._callback({"foo": "bar"})
+        assert router._parse_card_callback(cb) is None
+
+    @pytest.mark.asyncio
+    async def test_handle_feedback_writes_repo(self, router):
+        await router._handle_card_feedback(
+            {"feedback": "useless", "record_id": "rec-9", "user_id": "u1"}
+        )
+        router.handler.qa_service.question_repo.set_feedback.assert_called_once_with(
+            "rec-9", "useless"
+        )
+
+    def test_submit_without_loop_drops(self, router):
+        """主循环未就绪时不崩溃、只丢日志"""
+        router._loop = None
+        router._submit_card_feedback({"feedback": "resolved", "record_id": "r"})

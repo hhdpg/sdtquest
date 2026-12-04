@@ -385,6 +385,15 @@ async def start_dingtalk_bot(services: dict, infra: dict) -> tuple[object | None
         # ── 创建 BotHandler ──
         from src.services.duty_service import split_ids
         from src.bot.runtime_state import ImageContextCache, MessageDeduper, RateLimiter
+        from src.bot.card_client import CardClient
+
+        # 互动卡片：流式 + 👍/👎 按钮；未启用/初始化失败时为 None，回退 markdown
+        card_client = None
+        if settings.CARD_ENABLED:
+            try:
+                card_client = CardClient(dingtalk=dingtalk_client)
+            except Exception as e:
+                logger.warning("卡片客户端初始化失败，回退 markdown 回复 | error={}", str(e))
 
         rate_limit_seconds = settings.RATE_LIMIT_PER_USER
         handler = BotHandler(
@@ -398,6 +407,7 @@ async def start_dingtalk_bot(services: dict, infra: dict) -> tuple[object | None
             deduper=MessageDeduper(redis_client=redis_client),
             rate_limiter=RateLimiter(redis_client=redis_client, interval_seconds=rate_limit_seconds),
             image_cache=ImageContextCache(redis_client=redis_client),
+            card_client=card_client,
         )
 
         # 定时值班通知需要发送器，写回 services 供 setup_scheduler 使用

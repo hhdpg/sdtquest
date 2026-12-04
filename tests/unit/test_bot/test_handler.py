@@ -939,3 +939,123 @@ class TestFeedback:
         await handler.on_message(self._msg("没有用"))
 
         repo.set_feedback.assert_called_once_with("rec-3", "useless")
+
+
+class TestCardReply:
+    """互动卡片回复路径（流式 + 按钮反馈）。"""
+
+    def _sender(self):
+        s = MagicMock(spec=DingTalkMessageSender)
+        for m in ["send_text", "send_markdown", "send_thinking_hint", "send_error_message",
+                  "reply_markdown_via_webhook", "send_thinking_hint_via_webhook"]:
+            setattr(s, m, AsyncMock(return_value="id"))
+        return s
+
+    def _card(self, enabled=True, track="track-1"):
+        card = MagicMock()
+        card.enabled = enabled
+        card.create_and_deliver = AsyncMock(return_value=track)
+        card.stream_text = AsyncMock()
+        card.finish = AsyncMock()
+        return card
+
+    def _qa(self):
+        qa = MagicMock(spec=QAService)
+
+        async def _ask(**kwargs):
+            on_chunk = kwargs.get("on_chunk")
+            if on_chunk:
+                await on_chunk("片段一")
+                await on_chunk("片段一")
+            return Answer(
+                id="rec-1", question_id="q", text="完整回答",
+                sources=[], status=AnswerStatus.SUCCESS,
+                category=QuestionCategory.GENERAL,
+            )
+
+        qa.ask = _ask
+        return qa
+
+    def _msg(self, text="怎么下单"):
+        return {
+            "conversation_id": "c", "sender_id": "u1", "sender_staff_id": "s1",
+            "sender_nick": "用户", "text": text, "message_id": f"m-{text}",
+            "conversation_type": "2",
+        }
+
+    @pytest.mark.asyncio
+    async def test_card_path_streams_and_finishes(self):
+        card = self._card()
+        sender = self._sender()
+        handler = BotHandler(
+            qa_service=self._qa(), sender=sender, session_manager=SessionManager(),
+            rate_limit_seconds=0, card_client=card,
+        )
+
+        await handler.on_message(self._msg())
+
+        card.create_and_deliver.assert_awaited_once()
+        # 去重：重复片段只刷一次
+        assert card.stream_text.await_count == 1
+        card.finish.assert_awaited_once()
+        # 卡片成功时不回退 markdown 回答
+        assert sender.reply_markdown_via_webhook.await_count == 0
+
+    @pytest.mark.asyncio
+    async def test_card_disabled_falls_back_to_markdown(self):
+        card = self._card(enabled=False)
+        sender = self._sender()
+        handler = BotHandler(
+            qa_service=self._qa(), sender=sender, session_manager=SessionManager(),
+            rate_limit_seconds=0, card_client=card,
+        )
+
+        await handler.on_message(self._msg())
+
+        card.create_and_deliver.assert_not_awaited()
+        assert sender.send_markdown.await_count >= 1
+
+    @pytest.mark.asyncio
+    async def test_card_finish_failure_falls_back(self):
+        card = self._card()
+        card.finish = AsyncMock(side_effect=RuntimeError("卡片挂了"))
+        sender = self._sender()
+        handler = BotHandler(
+            qa_service=self._qa(), sender=sender, session_manager=SessionManager(),
+            rate_limit_seconds=0, card_client=card,
+        )
+
+        await handler.on_message(self._msg())
+
+        # 卡片完结失败 → 回退 markdown
+        assert sender.send_markdown.await_count >= 1
+
+    @pytest.mark.asyncio
+    async def test_card_create_failure_falls_back(self):
+        card = self._card(track="")
+        sender = self._sender()
+        handler = BotHandler(
+            qa_service=self._qa(), sender=sender, session_manager=SessionManager(),
+            rate_limit_seconds=0, card_client=card,
+        )
+
+        await handler.on_message(self._msg())
+
+        card.stream_text.assert_not_awaited()
+        card.finish.assert_not_awaited()
+        assert sender.send_markdown.await_count >= 1
+
+    @pytest.mark.asyncio
+    async def test_card_success_omits_text_feedback_hint(self):
+        """走卡片时正文不再追加「请回已解决」文本指令（按钮承载）"""
+        card = self._card()
+        handler = BotHandler(
+            qa_service=self._qa(), sender=self._sender(),
+            session_manager=SessionManager(), rate_limit_seconds=0,
+            card_client=card,
+        )
+
+        await handler.on_message(self._msg())
+
+        final_text = card.finish.await_args.args[1]
+        assert "请 @我 回复" not in final_text

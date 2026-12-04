@@ -99,6 +99,7 @@ class BotHandler:
         deduper: "MessageDeduper | None" = None,
         rate_limiter: "RateLimiter | None" = None,
         image_cache: "ImageContextCache | None" = None,
+        card_client: "Any | None" = None,
     ):
         """
         初始化消息处理器。
@@ -115,6 +116,8 @@ class BotHandler:
             deduper: 消息去重器（可选，缺省用内存）
             rate_limiter: 限流器（可选，缺省用内存）
             image_cache: 截图缓存（可选，缺省用内存）
+            card_client: 互动卡片客户端（可选）。传入且启用时，回答以
+                流式卡片下发并挂 👍/👎 按钮；否则走整段 markdown 回复。
         """
         self.qa_service = qa_service
         self.sender = sender
@@ -127,6 +130,7 @@ class BotHandler:
         self.duty_service = duty_service
         self.duty_admin_ids: set[str] = set(duty_admin_ids or [])
         self.vision_service = vision_service
+        self.card_client = card_client
 
         # 运行时状态：去重 / 限流 / 截图缓存（Redis 优先，内存回退）
         self.deduper = deduper or MessageDeduper()
@@ -294,12 +298,26 @@ class BotHandler:
 
         # ── 6. 调用 QAService 生成回答 ──
         try:
+            use_card = self._should_use_card(conversation_id, sender_staff_id)
+            card_track = ""
+            on_chunk = None
+            if use_card:
+                card_track = await self._open_card(
+                    conversation_id=conversation_id,
+                    conversation_type=message_data.get("conversation_type", "2") or "2",
+                    sender_staff_id=sender_staff_id,
+                    question_text=question_text,
+                )
+                if card_track:
+                    on_chunk = self._make_card_streamer(card_track)
+
             answer = await self.qa_service.ask(
                 question_text=question_text,
                 conversation_id=conversation_id,
                 sender_id=sender_id,
                 session_key=session_key,
                 image_context=image_context,
+                on_chunk=on_chunk,
             )
             if image_context:
                 logger.info(
@@ -311,14 +329,29 @@ class BotHandler:
             # 仅当拿到真实 userId(staffId) 时才 @；正文展示昵称，atUserIds 用工号触发提醒
             at_ids = [sender_staff_id] if sender_staff_id else []
             at_names = [sender_nick] if (sender_staff_id and sender_nick) else []
-            answer = self._attach_duty_on_no_match(answer, at_ids, at_names)
-            await self._send_answer(
-                conversation_id=conversation_id,
-                session_webhook=session_webhook,
-                at_user_ids=at_ids or None,
-                at_names=at_names or None,
-                answer=answer,
+            answer = self._attach_duty_on_no_match(
+                answer, at_ids, at_names, with_card=bool(card_track)
             )
+
+            sent = False
+            if card_track:
+                sent = await self._finish_card(card_track, answer)
+                # 卡片无法 @ 值班人，未命中且追加了值班人时补一条简短提醒
+                if sent and answer.status == AnswerStatus.NO_MATCH:
+                    extra_ids = [i for i in at_ids if i != (sender_staff_id or "")]
+                    if extra_ids:
+                        names = [n for n in at_names if n not in (sender_nick or "",)]
+                        await self._send_duty_reminder(
+                            conversation_id, session_webhook, extra_ids, names
+                        )
+            if not sent:
+                await self._send_answer(
+                    conversation_id=conversation_id,
+                    session_webhook=session_webhook,
+                    at_user_ids=at_ids or None,
+                    at_names=at_names or None,
+                    answer=answer,
+                )
 
             # ── 8. 记录本轮问答到会话 ──
             # 放在回答之后写入：改写器读历史时不包含当前问题，
@@ -699,17 +732,20 @@ class BotHandler:
         answer: Answer,
         at_ids: list[str],
         at_names: list[str],
+        with_card: bool = False,
     ) -> Answer:
         """
         未命中时 @ 今日值班人；所有回答统一追加反馈提示。
 
         反馈提示必须覆盖全部回复：success 也可能「答非所问 / 太简陋」，
         这类问题只有靠用户标「没用」才能被发现（见 evolution_service）。
+        走卡片时用 👍/👎 按钮承载反馈，正文不再追加回文本指令。
 
         Args:
             answer: 原始回答
             at_ids: 待 @ 的用户 ID 列表（原地追加）
             at_names: 待 @ 的姓名列表（原地追加）
+            with_card: 是否走卡片（有按钮时省略文本反馈提示）
 
         Returns:
             追加了值班提示 / 反馈提示的 Answer
@@ -730,17 +766,175 @@ class BotHandler:
                     date_str = today_in_tz().strftime("%m-%d")
                     extra += f"\n\n已 @ {nick}（{date_str} 今日值班）协助处理。"
 
-            extra += (
-                "\n\n如果这个回答解决了你的问题，请 @我 回复「已解决」；"
-                "没解决可以回复「没用」。"
-            )
-        elif answer.status == AnswerStatus.SUCCESS:
+            if not with_card:
+                extra += (
+                    "\n\n如果这个回答解决了你的问题，请 @我 回复「已解决」；"
+                    "没解决可以回复「没用」。"
+                )
+        elif answer.status == AnswerStatus.SUCCESS and not with_card:
             # 成功回答只加一行轻量提示，不打扰阅读
             extra += "\n\n如果没解决问题，可以 @我 回复「没用」。"
 
         if not extra:
             return answer
         return answer.model_copy(update={"text": answer.text + extra})
+
+    def _should_use_card(self, conversation_id: str, sender_staff_id: str) -> bool:
+        """
+        判断本轮是否用互动卡片回复。
+
+        条件：注入了卡片客户端、客户端已启用、且能确定投放目标
+        （群有 conversation_id / 单聊有 staffId）。
+
+        Args:
+            conversation_id: 会话 ID
+            sender_staff_id: 发送人 staffId
+
+        Returns:
+            True 表示走卡片
+        """
+        if self.card_client is None:
+            return False
+        if not getattr(self.card_client, "enabled", False):
+            return False
+        return bool(conversation_id or sender_staff_id)
+
+    async def _open_card(
+        self,
+        conversation_id: str,
+        conversation_type: str,
+        sender_staff_id: str,
+        question_text: str,
+    ) -> str:
+        """
+        投放一张「处理中」卡片。
+
+        Args:
+            conversation_id: 会话 ID（群）
+            conversation_type: "2"/"1"
+            sender_staff_id: 单聊接收人 staffId
+            question_text: 用户问题（作为卡片标题）
+
+        Returns:
+            outTrackId；投放失败返回空串（调用方回退 markdown）
+        """
+        from uuid import uuid4
+
+        if not sender_staff_id and conversation_type != "2":
+            # 单聊缺 staffId 时无法投放到 IM_ROBOT
+            return ""
+        try:
+            track = f"sdtqa-{uuid4().hex}"
+            title = (question_text or "回答")[:40]
+            result = await self.card_client.create_and_deliver(
+                conversation_id=conversation_id,
+                conversation_type=conversation_type,
+                sender_staff_id=sender_staff_id,
+                card_data={
+                    "msgTitle": title,
+                    "msgContent": "🤔 正在为您查找答案...",
+                    "flowStatus": "1",
+                },
+                out_track_id=track,
+            )
+            return result or ""
+        except Exception as e:
+            logger.warning("卡片投放失败，回退 markdown | error={}", str(e))
+            return ""
+
+    def _make_card_streamer(self, card_track: str):
+        """
+        构造流式回调：把可见增量按节流间隔刷新到卡片。
+
+        使用时间节流而非每片都发，避免吐字很快时刷爆钉钉的卡片更新频率限制。
+
+        Args:
+            card_track: 卡片 outTrackId
+
+        Returns:
+            async 回调（接收当前可见全文）
+        """
+        state = {"last": 0.0, "text": ""}
+
+        async def _stream(visible_text: str) -> None:
+            if not visible_text or visible_text == state["text"]:
+                return
+            state["text"] = visible_text
+            now = time.time()
+            # 首段立即刷新，之后按 CARD_STREAM_INTERVAL 节流
+            if state["last"] and now - state["last"] < settings.CARD_STREAM_INTERVAL:
+                return
+            state["last"] = now
+            try:
+                await self.card_client.stream_text(card_track, visible_text)
+            except Exception as e:
+                logger.warning("卡片流式刷新失败（忽略） | error={}", str(e))
+
+        return _stream
+
+    async def _finish_card(self, card_track: str, answer: Answer) -> bool:
+        """
+        把最终回答写入卡片并挂反馈按钮。
+
+        卡片完结失败返回 False，调用方回退到整段 markdown 发送。
+
+        Args:
+            card_track: 卡片 outTrackId
+            answer: 最终回答
+
+        Returns:
+            True 表示卡片已成功完结
+        """
+        try:
+            from src.bot.card_client import build_feedback_buttons
+
+            text = self._format_answer(answer)
+            buttons = build_feedback_buttons(answer.id)
+            await self.card_client.finish(card_track, text, buttons=buttons)
+            logger.debug("卡片已完结 | track={} | record={}", card_track[:20], answer.id[:8])
+            return True
+        except Exception as e:
+            logger.warning("卡片完结失败，回退 markdown | error={}", str(e))
+            return False
+
+    async def _send_duty_reminder(
+        self,
+        conversation_id: str,
+        session_webhook: str,
+        at_user_ids: list[str],
+        at_names: list[str],
+    ) -> None:
+        """
+        卡片无法 @ 人时，补一条简短文本提醒值班人接手。
+
+        Args:
+            conversation_id: 会话 ID
+            session_webhook: 回调 webhook
+            at_user_ids: 待 @ 的值班人 staffId
+            at_names: 对应姓名
+        """
+        if not at_user_ids:
+            return
+        text = "这条问题暂时没找到答案，请值班同事协助看一下。"
+        try:
+            if session_webhook:
+                await self.sender.reply_markdown_via_webhook(
+                    webhook_url=session_webhook,
+                    title="值班提醒",
+                    text=text,
+                    at_user_ids=at_user_ids,
+                    at_names=at_names or None,
+                )
+            else:
+                await self.sender.send_markdown(
+                    conversation_id=conversation_id,
+                    title="值班提醒",
+                    text=text,
+                    at_user_ids=at_user_ids,
+                    at_names=at_names or None,
+                )
+        except Exception as e:
+            logger.warning("值班提醒发送失败 | error={}", str(e))
 
     async def _send_answer(
         self,
