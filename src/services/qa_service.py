@@ -17,6 +17,7 @@
 """
 
 import asyncio
+import json
 import re
 import time
 from typing import Any, Protocol
@@ -1146,6 +1147,35 @@ class QAService:
                 question.id,
                 str(e),
             )
+
+        # 审核库（MySQL）：多服务写、后端审核页读的共享数据。
+        # 失败进本地补推队列，不阻断问答；未启用则跳过。
+        try:
+            from src.infrastructure.qa_audit_store import get_record_store
+            from src.infrastructure.repositories.question_repo import _is_synthetic_sender
+
+            store = get_record_store()
+            if store.enabled:
+                trace = answer.retrieval_trace or {}
+                store.save_question({
+                    "record_id": answer.id,
+                    "question": question.text,
+                    "answer": answer.text,
+                    "status": answer.status.value,
+                    "category": answer.category.value if answer.category else None,
+                    "confidence": answer.confidence,
+                    "sources": json.dumps(answer.sources, ensure_ascii=False),
+                    "prompt_cards": json.dumps(
+                        trace.get("prompt_cards") or [], ensure_ascii=False
+                    ),
+                    "prompt_text": trace.get("prompt_text") or "",
+                    "user_id": question.sender_id,
+                    "conversation_id": question.conversation_id,
+                    "is_synthetic": _is_synthetic_sender(question.sender_id),
+                    "created_at": answer.created_at.strftime("%Y-%m-%d %H:%M:%S"),
+                })
+        except Exception as e:
+            logger.warning("审核库写入异常（不影响问答） | error={}", str(e))
 
 
 # ============================================================================

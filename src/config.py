@@ -166,9 +166,26 @@ class Settings(BaseSettings):
     # 卡片按钮回调 topic（钉钉固定值，SDK 的 Card_Callback_Router_Topic）
     CARD_CALLBACK_TOPIC: str = "/v1.0/card/instances/callback"
 
-    # ── 限流 ──    # 同一用户两次提问的最小间隔。仅用于防止误触/刷屏，取值应远小于
+    # ── 限流 ──
+    # 同一用户两次提问的最小间隔。仅用于防止误触/刷屏，取值应远小于
     # 一次问答的耗时（9B 模型通常 2-10 秒），否则会误伤正常的连续追问。
     RATE_LIMIT_PER_USER: int = 3            # 同一用户提问最小间隔 (秒)
+
+    # ── 问答审核库（MySQL，供后端审核页读）──
+    # 审核数据是「多服务写、后端页面读」的共享数据，必须存中心库而非 SQLite。
+    # 写入失败不阻断问答：失败的记录进本地补推队列（outbox），后台补推。
+    MYSQL_ENABLED: bool = False
+    MYSQL_HOST: str = ""
+    MYSQL_PORT: int = 3306
+    MYSQL_USER: str = ""
+    MYSQL_PASSWORD: str = ""
+    MYSQL_DATABASE: str = ""
+    # 审核表名（新建，与后端既有 chat_history/feedback 无关）
+    MYSQL_RECORD_TABLE: str = "qa_bot_record"
+    MYSQL_CONNECT_TIMEOUT: int = 5
+    # 本地补推队列（未成功写入 MySQL 的暂存，仅作缓冲，不是第二真相源）
+    MYSQL_OUTBOX_PATH: str = "./data/mysql_outbox.db"
+    MYSQL_RETRY_INTERVAL: int = 30          # 补推间隔（秒）
 
     # ── 值班排班 ──
     DUTY_ENABLED: bool = True

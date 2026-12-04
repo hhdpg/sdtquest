@@ -495,6 +495,21 @@ class BotRouter:
         except Exception as e:
             logger.error("卡片反馈落库失败 | record={} | error={}", record_id[:8], str(e))
 
+        # 审核库（MySQL）：按 record_id upsert 反馈字段（问答行已在落库时写过）
+        try:
+            from datetime import datetime
+
+            from src.infrastructure.qa_audit_store import get_record_store
+
+            store = get_record_store()
+            if store.enabled:
+                store.save_feedback(
+                    record_id, feedback, reason or "",
+                    feedback_at=datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+                )
+        except Exception as e:
+            logger.warning("审核库反馈写入异常（不影响问答） | error={}", str(e))
+
         # 把卡片改成「已提交」态：正文追加确认行，不再显示按钮
         if card_client is not None and track and hasattr(card_client, "mark_submitted"):
             try:

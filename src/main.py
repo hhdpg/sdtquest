@@ -558,6 +558,22 @@ def setup_scheduler(services: dict) -> object | None:
             )
             logger.info("自我进化洞察任务已注册 | time=03:00")
 
+        # 审核库补推：MySQL 写入失败的记录在 outbox，定时补推到 MySQL
+        if settings.MYSQL_ENABLED:
+            from src.infrastructure.qa_audit_store import get_record_store
+
+            scheduler.add_job(
+                get_record_store().flush_outbox,
+                "interval",
+                seconds=settings.MYSQL_RETRY_INTERVAL,
+                id="mysql_outbox_flush",
+                name="审核库补推",
+                replace_existing=True,
+            )
+            logger.info(
+                "审核库补推任务已注册 | interval={}s", settings.MYSQL_RETRY_INTERVAL
+            )
+
         scheduler.start()
         logger.info("定时任务调度器启动完成")
 

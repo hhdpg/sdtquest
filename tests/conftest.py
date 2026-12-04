@@ -223,3 +223,14 @@ def isolate_env(monkeypatch, tmp_path):
     monkeypatch.setenv("CHROMA_PERSIST_DIR", str(tmp_path / "chroma_db"))
     monkeypatch.setenv("DINGTALK_APP_KEY", "test_key_for_testing")
     monkeypatch.setenv("DINGTALK_APP_SECRET", "test_secret_for_testing")
+
+
+# ============================================================================
+# 审核库（MySQL）——测试中一律禁用，绝不连真实库
+# ============================================================================
+
+@pytest.fixture(autouse=True)
+def _disable_mysql_audit(monkeypatch):
+    """所有测试默认关闭 MySQL 审核写入，避免连 SIT 库拖慢/污染。"""
+    from src.config import settings
+    monkeypatch.setattr(settings, "MYSQL_ENABLED", False, raising=False)
