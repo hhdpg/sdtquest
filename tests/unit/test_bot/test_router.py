@@ -524,7 +524,9 @@ class TestCardCallback:
     def test_parse_params_action_id(self, router):
         cb = self._callback({"params": {"actionId": "feedback_resolved:rec-1"}})
         payload = router._parse_card_callback(cb)
-        assert payload == {"feedback": "resolved", "record_id": "rec-1", "user_id": "u1"}
+        assert payload["feedback"] == "resolved"
+        assert payload["record_id"] == "rec-1"
+        assert payload["user_id"] == "u1"
 
     def test_parse_flat_action_id(self, router):
         cb = self._callback({"actionId": "feedback_useless:rec-2"})
@@ -580,13 +582,127 @@ class TestCardCallback:
     @pytest.mark.asyncio
     async def test_handle_feedback_writes_repo(self, router):
         await router._handle_card_feedback(
-            {"feedback": "useless", "record_id": "rec-9", "user_id": "u1"}
+            {"feedback": "resolved", "record_id": "rec-9", "user_id": "u1"}
         )
         router.handler.qa_service.question_repo.set_feedback.assert_called_once_with(
-            "rec-9", "useless"
+            "rec-9", "resolved", ""
         )
+
+    @pytest.mark.asyncio
+    async def test_handle_useless_without_reason_shows_reasons(self, router):
+        """点「没解决」未带原因：只展开原因选择，不落库"""
+        router.handler.card_client = MagicMock()
+        router.handler.card_client.show_reasons = AsyncMock()
+        await router._handle_card_feedback(
+            {"feedback": "useless", "record_id": "rec-9",
+             "user_id": "u1", "out_track_id": "t1"}
+        )
+        router.handler.qa_service.question_repo.set_feedback.assert_not_called()
+        router.handler.card_client.show_reasons.assert_awaited_once_with(
+            "t1", "", record_id="rec-9"
+        )
+
+    @pytest.mark.asyncio
+    async def test_handle_useless_with_reason_writes_repo(self, router):
+        """选了原因：落库 useless + reason"""
+        router.handler.card_client = MagicMock()
+        router.handler.card_client.mark_submitted = AsyncMock()
+        await router._handle_card_feedback(
+            {"feedback": "useless", "record_id": "rec-9",
+             "reason": "内容不匹配", "out_track_id": "t1"}
+        )
+        router.handler.qa_service.question_repo.set_feedback.assert_called_once_with(
+            "rec-9", "useless", "内容不匹配"
+        )
+        router.handler.card_client.mark_submitted.assert_awaited_once()
 
     def test_submit_without_loop_drops(self, router):
         """主循环未就绪时不崩溃、只丢日志"""
         router._loop = None
         router._submit_card_feedback({"feedback": "resolved", "record_id": "r"})
+
+    def test_parse_a2ui_action_context(self, router):
+        """A2UI：a2uiEvent.action.context 带 kind/record_id"""
+        from types import SimpleNamespace
+        import json
+        cb = SimpleNamespace()
+        cb.data = {
+            "outTrackId": "track-x", "userId": "u1",
+            "content": json.dumps({
+                "a2uiEvent": {"action": {"context": {"kind": "resolved", "record_id": "r1"}}},
+                "outTrackId": "track-x",
+            }),
+        }
+        payload = router._parse_card_callback(cb)
+        assert payload["feedback"] == "resolved"
+        assert payload["record_id"] == "r1"
+        assert payload["out_track_id"] == "track-x"
+
+    def test_parse_a2ui_bizcontext_fallback(self, router):
+        """A2UI：按钮 context 为空时回退 bizContext"""
+        from types import SimpleNamespace
+        import json
+        cb = SimpleNamespace()
+        cb.data = {
+            "content": json.dumps({
+                "a2uiEvent": {"action": {"context": {}}},
+                "bizContext": {"kind": "useless", "record_id": "r2"},
+            }),
+        }
+        payload = router._parse_card_callback(cb)
+        assert payload["feedback"] == "useless"
+        assert payload["record_id"] == "r2"
+
+    def test_parse_a2ui_empty_context_ignored(self, router):
+        """A2UI 实测：context 与 bizContext 都空 → 返回 None（不误判）"""
+        from types import SimpleNamespace
+        import json
+        cb = SimpleNamespace()
+        cb.data = {"content": json.dumps({
+            "a2uiEvent": {"action": {"context": {}}}, "bizContext": {},
+        })}
+        assert router._parse_card_callback(cb) is None
+
+    def test_parse_a2ui_outtrack_from_outer_data(self, router):
+        """A2UI content 不含 outTrackId 时，从外层 data 取卡片实例 ID"""
+        import json
+        from types import SimpleNamespace
+        cb = SimpleNamespace()
+        cb.data = {
+            "outTrackId": "track-outer",
+            "userId": "u1",
+            "content": json.dumps({
+                "a2uiEvent": {"action": {"context": {"kind": "useless", "record_id": "r9"}}},
+            }),
+        }
+        payload = router._parse_card_callback(cb)
+        assert payload["out_track_id"] == "track-outer"
+        assert payload["record_id"] == "r9"
+
+    @pytest.mark.asyncio
+    async def test_handle_reason_select_highlights_only(self, router):
+        """stage=select：只重绘高亮，不落库"""
+        router.handler.card_client = MagicMock()
+        router.handler.card_client.show_reasons = AsyncMock()
+        await router._handle_card_feedback(
+            {"feedback": "useless", "record_id": "rec-9", "reason": "内容不匹配",
+             "stage": "select", "out_track_id": "t1"}
+        )
+        router.handler.qa_service.question_repo.set_feedback.assert_not_called()
+        router.handler.card_client.show_reasons.assert_awaited_once_with(
+            "t1", "", record_id="rec-9", selected="内容不匹配"
+        )
+
+    @pytest.mark.asyncio
+    async def test_handle_reason_submit_writes_repo(self, router):
+        """stage=submit：带原因落库并提交"""
+        router.handler.card_client = MagicMock()
+        router.handler.card_client.mark_submitted = AsyncMock()
+        await router._handle_card_feedback(
+            {"feedback": "useless", "record_id": "rec-9", "reason": "内容不完整",
+             "stage": "submit", "out_track_id": "t1"}
+        )
+        router.handler.qa_service.question_repo.set_feedback.assert_called_once_with(
+            "rec-9", "useless", "内容不完整"
+        )
+        router.handler.card_client.mark_submitted.assert_awaited_once()

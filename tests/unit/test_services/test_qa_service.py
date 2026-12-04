@@ -822,3 +822,30 @@ class TestQAServiceStreaming:
 
         answer = await service.ask("问题", "c1", on_chunk=on_chunk)
         assert answer.text == "答案"
+
+
+class TestTracePromptPersisted:
+    """落库 trace 里要带实际 Prompt 正文，供人工排查。"""
+
+    @pytest.mark.asyncio
+    async def test_trace_has_prompt_text(self, mock_llm, mock_question_repo):
+        pipeline = MagicMock(spec=RAGPipeline)
+        doc = MagicMock()
+        doc.relevance_source = "rule"
+        doc.relevance = 5.0
+        doc.dense_similarity = 0.0
+        from src.rag.trace import RetrievalTrace
+        trace = RetrievalTrace(query="q", prompt_cards=["card-a"])
+        rag = RAGResult(
+            question=MagicMock(), prompt="【知识卡正文】这是喂给LLM的内容",
+            documents=[doc], sources=["s"], category=QuestionCategory.GENERAL,
+            trace=trace,
+        )
+        pipeline.query = AsyncMock(return_value=rag)
+        mock_llm.generate = AsyncMock(return_value="答案")
+        svc = QAService(llm=mock_llm, rag_pipeline=pipeline, question_repo=mock_question_repo)
+
+        answer = await svc.ask("问题", "c1")
+
+        assert answer.retrieval_trace["prompt_text"] == "【知识卡正文】这是喂给LLM的内容"
+        assert answer.retrieval_trace["prompt_cards"] == ["card-a"]

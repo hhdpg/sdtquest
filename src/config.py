@@ -159,6 +159,8 @@ class Settings(BaseSettings):
     # AI Markdown 卡片模板 ID（钉钉卡片平台「AI 卡片」模板）。
     # 默认使用 dingtalk-stream SDK 自带的通用 AI Markdown 模板。
     CARD_TEMPLATE_ID: str = "382e4302-551d-4880-bf29-a30acfab2e71.schema"
+    # 卡片顶部标题（品牌名，而非把问题当标题，观感更接近原生助理）
+    CARD_TITLE: str = "顺店通智能问答"
     # 流式刷新最小间隔（秒）：模型吐字很快时按此节流，避免刷爆钉钉限流。
     CARD_STREAM_INTERVAL: float = 0.6
     # 卡片按钮回调 topic（钉钉固定值，SDK 的 Card_Callback_Router_Topic）

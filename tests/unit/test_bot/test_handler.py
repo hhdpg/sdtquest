@@ -1059,3 +1059,74 @@ class TestCardReply:
 
         final_text = card.finish.await_args.args[1]
         assert "请 @我 回复" not in final_text
+
+    def test_format_card_content_quotes_question(self):
+        """卡片正文：@提问人 + 问题引用 + 正文，无文本反馈指令"""
+        handler = BotHandler(
+            qa_service=MagicMock(spec=QAService), sender=self._sender(),
+            session_manager=SessionManager(), rate_limit_seconds=0,
+        )
+        answer = Answer(id="a", question_id="q", text="这是回答",
+                        status=AnswerStatus.SUCCESS)
+        text = handler._format_card_content(answer, "怎么下单", "张三")
+        assert "**@张三**" in text
+        assert "> 怎么下单" in text
+        assert "这是回答" in text
+        assert "请 @我 回复" not in text
+
+    def test_format_card_content_without_nick(self):
+        handler = BotHandler(
+            qa_service=MagicMock(spec=QAService), sender=self._sender(),
+            session_manager=SessionManager(), rate_limit_seconds=0,
+        )
+        answer = Answer(id="a", question_id="q", text="这是回答",
+                        status=AnswerStatus.SUCCESS)
+        text = handler._format_card_content(answer, "")
+        assert "@" not in text
+        assert "这是回答" in text
+
+    def test_beautify_bolds_list_headings(self):
+        from src.bot.handler import BotHandler as BH
+        text = "1. 验证账号：打开页面\n2. 检查开关：确认打开"
+        out = BH._beautify_answer_markdown(text)
+        assert "**验证账号**：" in out
+        assert "**检查开关**：" in out
+
+    def test_beautify_spaces_arrows(self):
+        from src.bot.handler import BotHandler as BH
+        out = BH._beautify_answer_markdown("业务配置→月结账号→管理")
+        assert " → " in out
+
+    def test_beautify_separates_items(self):
+        from src.bot.handler import BotHandler as BH
+        out = BH._beautify_answer_markdown("1. 甲：一\n2. 乙：二")
+        # 条目间补空行
+        assert "\n\n" in out
+
+    def test_card_content_uses_at_syntax_when_staff_id(self):
+        handler = BotHandler(
+            qa_service=MagicMock(spec=QAService), sender=self._sender(),
+            session_manager=SessionManager(), rate_limit_seconds=0,
+        )
+        answer = Answer(id="a", question_id="q", text="回答", status=AnswerStatus.SUCCESS)
+        text = handler._format_card_content(answer, "问题", "张三", "s1")
+        assert '<a atId="s1">张三</a>' in text
+
+    def test_card_content_falls_back_to_bold_without_staff_id(self):
+        handler = BotHandler(
+            qa_service=MagicMock(spec=QAService), sender=self._sender(),
+            session_manager=SessionManager(), rate_limit_seconds=0,
+        )
+        answer = Answer(id="a", question_id="q", text="回答", status=AnswerStatus.SUCCESS)
+        text = handler._format_card_content(answer, "问题", "张三", "")
+        assert "**@张三**" in text
+        assert "atId" not in text
+
+    def test_beautify_heading_line(self):
+        """独立加粗行提升为小标题段落（去冒号 + 留空行）"""
+        from src.bot.handler import BotHandler as BH
+        out = BH._beautify_answer_markdown("**关键限制**：\n- 月结卡号必须提前验证")
+        assert "**关键限制**\n" in out
+        # 标题后有空行分隔
+        idx = out.find("**关键限制**")
+        assert out[idx + len("**关键限制**")] == "\n"

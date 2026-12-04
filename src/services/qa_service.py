@@ -459,6 +459,11 @@ class QAService:
                     rag_result.trace.to_dict() if rag_result.trace else {}
                 ),
             )
+            # 回填实际 Prompt 正文：人工排查「LLM 到底读到了哪几张卡、什么内容」。
+            # 放这里（而非 trace.to_dict）是因为 Prompt 由 RAGPipeline 组装，
+            # trace 对象本身不含正文。
+            if answer.retrieval_trace:
+                answer.retrieval_trace["prompt_text"] = rag_result.prompt or ""
             # 判定结果回填 trace，便于按「最终状态」筛诊断样本
             if answer.retrieval_trace:
                 answer.retrieval_trace["status"] = status.value
@@ -648,6 +653,9 @@ class QAService:
         if others:
             lines.append("\n其他相关：" + "、".join(others))
 
+        trace = rag_result.trace.to_dict() if rag_result.trace else {}
+        trace["prompt_text"] = rag_result.prompt or ""
+        trace["degraded"] = True
         return Answer(
             id=str(uuid4()),
             question_id=question.id,
@@ -657,6 +665,7 @@ class QAService:
             category=category or QuestionCategory.GENERAL,
             status=AnswerStatus.SUCCESS,
             no_match_reason="",
+            retrieval_trace=trace,
         )
 
     def _get_temperature(self, category: QuestionCategory | None) -> float:

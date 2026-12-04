@@ -155,6 +155,8 @@ class DatabaseManager:
         # 用 ALTER 逐列补齐，已存在则跳过，保证旧数据库无需手动迁移。
         self._ensure_column(conn, "question_records", "no_match_reason", "TEXT")
         self._ensure_column(conn, "question_records", "feedback", "TEXT")
+        # feedback_reason: 用户点「没解决」后选择的具体原因（多选用逗号分隔）。
+        self._ensure_column(conn, "question_records", "feedback_reason", "TEXT")
         self._ensure_column(conn, "question_records", "retrieval_trace", "TEXT")
         # is_synthetic: 1 表示测试/种子数据（seed_classifier / api_debug），
         # 统计、日报、洞察一律排除，避免污染真实指标。

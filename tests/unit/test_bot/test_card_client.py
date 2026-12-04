@@ -1,13 +1,14 @@
-"""卡片客户端单元测试。
+"""AI 卡片（A2UI）客户端单元测试。
 
 不触网：mock 掉 httpx 客户端，验证请求体结构与降级行为。
 """
 
+import json
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from src.bot.card_client import CardClient, build_feedback_buttons
+from src.bot.card_client import CardClient
 
 
 class _Resp:
@@ -25,102 +26,167 @@ def _mock_http(post_status=200, put_status=200):
     return client
 
 
-class TestCardClient:
-    @pytest.fixture
-    def dingtalk(self):
-        d = MagicMock()
-        d.get_access_token = AsyncMock(return_value="tok")
-        d.robot_code = "robot"
-        return d
+@pytest.fixture
+def dingtalk():
+    d = MagicMock()
+    d.get_access_token = AsyncMock(return_value="tok")
+    d.robot_code = "robot"
+    return d
 
-    def _client(self, dingtalk):
-        c = CardClient(dingtalk=dingtalk)
-        return c
 
+@pytest.fixture
+def client(dingtalk):
+    return CardClient(dingtalk=dingtalk)
+
+
+class TestCreateDeliver:
     @pytest.mark.asyncio
-    async def test_create_and_deliver_group(self, dingtalk):
-        c = self._client(dingtalk)
+    async def test_group_deliver_payload(self, client):
         http = _mock_http()
         with patch("src.bot.card_client.create_direct_client", return_value=http):
-            track = await c.create_and_deliver(
+            track = await client.create_and_deliver(
                 conversation_id="conv1", conversation_type="2",
-                sender_staff_id="s1", card_data={"msgTitle": "t"},
-                out_track_id="track-1",
+                sender_staff_id="s1", question_text="怎么下单",
+                at_user_ids=["s1"], at_nick="张三", card_at_user_ids=["s1"],
             )
-        assert track == "track-1"
+        assert track
         body = http.post.await_args.kwargs["json"]
-        assert body["outTrackId"] == "track-1"
+        assert body["openSpaceId"] == "dtv1.card//im_group.conv1"
         assert body["callbackType"] == "STREAM"
-        assert body["openSpaceId"] == "dtv1.card//IM_GROUP.conv1"
-        assert body["imGroupOpenDeliverModel"]["robotCode"] == "robot"
+        assert body["flowStatus"] == "PROCESSING"
+        assert body["imGroupOpenDeliverModel"]["atUserIds"] == {"s1": "张三"}
+        assert body["cardAtUserIds"] == ["s1"]
+        assert body["imGroupOpenSpaceModel"]["supportForward"] is False
+        assert len(body["a2uiMessages"]) == 3
+        assert "createSurface" in json.loads(body["a2uiMessages"][0])
 
     @pytest.mark.asyncio
-    async def test_create_single_chat(self, dingtalk):
-        c = self._client(dingtalk)
+    async def test_single_chat_payload(self, client):
         http = _mock_http()
         with patch("src.bot.card_client.create_direct_client", return_value=http):
-            await c.create_and_deliver(
+            await client.create_and_deliver(
                 conversation_id="", conversation_type="1",
-                sender_staff_id="s1", card_data={}, out_track_id="t",
+                sender_staff_id="s1", question_text="问",
             )
         body = http.post.await_args.kwargs["json"]
-        assert body["openSpaceId"] == "dtv1.card//IM_ROBOT.s1"
+        assert body["openSpaceId"] == "dtv1.card//im_robot.s1"
+        assert body["imRobotOpenDeliverModel"]["robotCode"] == "robot"
 
     @pytest.mark.asyncio
-    async def test_create_http_error_returns_empty(self, dingtalk):
-        c = self._client(dingtalk)
+    async def test_http_error_returns_empty(self, client):
         http = _mock_http(post_status=400)
         with patch("src.bot.card_client.create_direct_client", return_value=http):
-            track = await c.create_and_deliver(
-                conversation_id="c", conversation_type="2",
-                sender_staff_id="", card_data={}, out_track_id="t",
+            track = await client.create_and_deliver(
+                conversation_id="c", conversation_type="2", sender_staff_id="s1",
             )
         assert track == ""
 
     @pytest.mark.asyncio
-    async def test_stream_text_payload(self, dingtalk):
-        c = self._client(dingtalk)
+    async def test_token_failure_returns_empty(self, client, dingtalk):
+        dingtalk.get_access_token = AsyncMock(side_effect=RuntimeError("挂了"))
+        track = await client.create_and_deliver(
+            conversation_id="c", conversation_type="2", sender_staff_id="s1",
+        )
+        assert track == ""
+
+
+class TestUpdate:
+    @pytest.mark.asyncio
+    async def test_stream_updates_body(self, client):
         http = _mock_http()
         with patch("src.bot.card_client.create_direct_client", return_value=http):
-            await c.stream_text("track-1", "内容", finished=False)
+            await client.create_and_deliver(
+                conversation_id="c", conversation_type="2",
+                sender_staff_id="s1", out_track_id="t1",
+            )
+            http.put.reset_mock()
+            await client.stream_text("t1", "正文内容", finished=False)
         body = http.put.await_args.kwargs["json"]
-        assert body["key"] == "msgContent"
-        assert body["content"] == "内容"
-        assert body["isFull"] is True
-        assert body["isFinalize"] is False
+        assert body["flowStatus"] == "PROCESSING"
+        assert body["outUpdateId"]
+        comps = json.loads(body["a2uiMessages"][0])["updateComponents"]["components"]
+        assert comps[0]["id"] == "body"
+        assert comps[0]["content"] == "正文内容"
 
     @pytest.mark.asyncio
-    async def test_finish_includes_buttons(self, dingtalk):
-        c = self._client(dingtalk)
+    async def test_finish_attaches_buttons(self, client):
         http = _mock_http()
-        buttons = build_feedback_buttons("rec-1")
         with patch("src.bot.card_client.create_direct_client", return_value=http):
-            await c.finish("track-1", "最终答案", buttons=buttons)
+            await client.create_and_deliver(
+                conversation_id="c", conversation_type="2",
+                sender_staff_id="s1", out_track_id="t1",
+            )
+            http.put.reset_mock()
+            await client.finish("t1", "最终答案", record_id="rec-9")
         body = http.put.await_args.kwargs["json"]
-        assert body["cardData"]["cardParamMap"]["flowStatus"] == "3"
-        assert "msgButtons" in body["cardData"]["cardParamMap"]["sys_full_json_obj"]
+        assert body["flowStatus"] == "FINISH"
+        comps = json.loads(body["a2uiMessages"][0])["updateComponents"]["components"]
+        by_id = {c["id"]: c for c in comps}
+        yes_ctx = by_id["btn-yes"]["action"]["event"]["context"]
+        no_ctx = by_id["btn-no"]["action"]["event"]["context"]
+        assert yes_ctx == {"kind": "resolved", "record_id": "rec-9"}
+        assert no_ctx == {"kind": "useless", "record_id": "rec-9"}
 
     @pytest.mark.asyncio
-    async def test_http_exception_swallowed(self, dingtalk):
-        """网络异常不向上抛，避免打断问答链路"""
-        c = self._client(dingtalk)
+    async def test_update_error_swallowed(self, client):
         http = MagicMock()
         http.put = AsyncMock(side_effect=RuntimeError("网络错"))
         http.__aenter__ = AsyncMock(return_value=http)
         http.__aexit__ = AsyncMock(return_value=False)
         with patch("src.bot.card_client.create_direct_client", return_value=http):
-            await c.stream_text("t", "x")  # 不抛
-
-    def test_enabled_flag(self):
-        c = self._client(MagicMock())
-        assert isinstance(c.enabled, bool)
+            await client.stream_text("t", "x")  # 不抛
 
 
-class TestFeedbackButtons:
-    def test_two_buttons(self):
-        buttons = build_feedback_buttons("rec-9")
-        assert len(buttons) == 2
-        ids = [b["id"] for b in buttons]
-        assert "feedback_resolved:rec-9" in ids
-        assert "feedback_useless:rec-9" in ids
-        assert all(b["request"] is True for b in buttons)
+class TestEnabled:
+    def test_enabled_flag(self, client):
+        assert isinstance(client.enabled, bool)
+
+    @pytest.mark.asyncio
+    async def test_mark_submitted_persists_state(self, client):
+        """点击后：正文加确认行、选中项 ✅、按钮 disabled"""
+        http = _mock_http()
+        with patch("src.bot.card_client.create_direct_client", return_value=http):
+            await client.create_and_deliver(
+                conversation_id="c", conversation_type="2",
+                sender_staff_id="s1", out_track_id="t1",
+            )
+            await client.finish("t1", "正文", record_id="rec-9")
+            http.put.reset_mock()
+            await client.mark_submitted("t1", "", "resolved")
+        body = http.put.await_args.kwargs["json"]
+        comps = json.loads(body["a2uiMessages"][0])["updateComponents"]["components"]
+        by_id = {c["id"]: c for c in comps}
+        assert "已提交反馈" in by_id["body"]["content"]
+        assert "👍 有帮助" in by_id["body"]["content"]
+        # 已提交态不再保留可点击反馈按钮
+        assert "btn-yes" not in by_id
+        assert "btn-no" not in by_id
+
+    @pytest.mark.asyncio
+    async def test_show_reasons_mounts_reasons_in_root(self, client):
+        """原因按钮必须挂进 root.children，否则孤立不渲染"""
+        http = _mock_http()
+        with patch("src.bot.card_client.create_direct_client", return_value=http):
+            await client.create_and_deliver(
+                conversation_id="c", conversation_type="2",
+                sender_staff_id="s1", out_track_id="t1",
+            )
+            await client.finish("t1", "正文", record_id="rec-9")
+            http.put.reset_mock()
+            await client.show_reasons("t1", "", record_id="rec-9")
+        comps = json.loads(http.put.await_args.kwargs["json"]["a2uiMessages"][0])["updateComponents"]["components"]
+        by_id = {c["id"]: c for c in comps}
+        # 原因区横向分两行，且提交按钮都在 root.children 树里
+        assert "reasons_r1" in by_id["root"]["children"]
+        assert "reasons_r2" in by_id["root"]["children"]
+        assert "submit_row" in by_id["root"]["children"]
+        assert by_id["reasons_r1"]["component"] == "Row"
+        assert len(by_id["reasons_r1"]["children"]) == 3
+        first_reason_id = by_id["reasons_r1"]["children"][0]
+        ctx = by_id[first_reason_id]["action"]["event"]["context"]
+        assert ctx["kind"] == "useless"
+        assert ctx["record_id"] == "rec-9"
+        assert ctx["reason"]
+        assert ctx["stage"] == "select"
+        # 未选原因时提交按钮置灰
+        assert by_id["submit-btn"]["disabled"] is True

@@ -278,14 +278,18 @@ class BotHandler:
             question_text = question_text[:self.max_question_length]
 
         # ── 4. 发送即时反馈 ──
+        # 走互动卡片时，卡片首帧本身就是「正在查找」的即时反馈，不再另发一条
+        # 文本提示（否则会出现「找到答案」前先弹两条：文本提示 + 卡片）。
+        use_card = self._should_use_card(conversation_id, sender_staff_id)
         hint_message_id = ""
-        try:
-            if session_webhook:
-                hint_message_id = await self.sender.send_thinking_hint_via_webhook(session_webhook)
-            else:
-                hint_message_id = await self.sender.send_thinking_hint(conversation_id)
-        except Exception as e:
-            logger.warning("发送即时反馈失败 | error={}", str(e))
+        if not use_card:
+            try:
+                if session_webhook:
+                    hint_message_id = await self.sender.send_thinking_hint_via_webhook(session_webhook)
+                else:
+                    hint_message_id = await self.sender.send_thinking_hint(conversation_id)
+            except Exception as e:
+                logger.warning("发送即时反馈失败 | error={}", str(e))
 
         # ── 5. 限流时间更新（会话写入推迟到回答完成后，
         #        否则当前问题会既进历史又当当前问题，Prompt 里出现两次）──
@@ -298,7 +302,6 @@ class BotHandler:
 
         # ── 6. 调用 QAService 生成回答 ──
         try:
-            use_card = self._should_use_card(conversation_id, sender_staff_id)
             card_track = ""
             on_chunk = None
             if use_card:
@@ -307,6 +310,7 @@ class BotHandler:
                     conversation_type=message_data.get("conversation_type", "2") or "2",
                     sender_staff_id=sender_staff_id,
                     question_text=question_text,
+                    sender_nick=sender_nick,
                 )
                 if card_track:
                     on_chunk = self._make_card_streamer(card_track)
@@ -335,7 +339,11 @@ class BotHandler:
 
             sent = False
             if card_track:
-                sent = await self._finish_card(card_track, answer)
+                sent = await self._finish_card(
+                    card_track, answer,
+                    question_text=question_text, sender_nick=sender_nick,
+                    sender_staff_id=sender_staff_id,
+                )
                 # 卡片无法 @ 值班人，未命中且追加了值班人时补一条简短提醒
                 if sent and answer.status == AnswerStatus.NO_MATCH:
                     extra_ids = [i for i in at_ids if i != (sender_staff_id or "")]
@@ -805,15 +813,17 @@ class BotHandler:
         conversation_type: str,
         sender_staff_id: str,
         question_text: str,
+        sender_nick: str = "",
     ) -> str:
         """
-        投放一张「处理中」卡片。
+        投放一张「处理中」卡片（群聊投放时 @ 提问人）。
 
         Args:
             conversation_id: 会话 ID（群）
             conversation_type: "2"/"1"
-            sender_staff_id: 单聊接收人 staffId
+            sender_staff_id: 提问人 staffId（群聊 @ 用；单聊接收人）
             question_text: 用户问题（作为卡片标题）
+            sender_nick: 提问人昵称（@ 展示用）
 
         Returns:
             outTrackId；投放失败返回空串（调用方回退 markdown）
@@ -825,17 +835,19 @@ class BotHandler:
             return ""
         try:
             track = f"sdtqa-{uuid4().hex}"
-            title = (question_text or "回答")[:40]
             result = await self.card_client.create_and_deliver(
                 conversation_id=conversation_id,
                 conversation_type=conversation_type,
                 sender_staff_id=sender_staff_id,
-                card_data={
-                    "msgTitle": title,
-                    "msgContent": "🤔 正在为您查找答案...",
-                    "flowStatus": "1",
-                },
+                question_text=question_text,
                 out_track_id=track,
+                # 群聊投放时 @ 提问人，触发真实提醒
+                at_user_ids=[sender_staff_id] if (
+                    conversation_type == "2" and sender_staff_id
+                ) else None,
+                at_nick=sender_nick,
+                # 正文 @ 高亮登记：配合正文 <a atId=...>
+                card_at_user_ids=[sender_staff_id] if sender_staff_id else None,
             )
             return result or ""
         except Exception as e:
@@ -872,7 +884,14 @@ class BotHandler:
 
         return _stream
 
-    async def _finish_card(self, card_track: str, answer: Answer) -> bool:
+    async def _finish_card(
+        self,
+        card_track: str,
+        answer: Answer,
+        question_text: str = "",
+        sender_nick: str = "",
+        sender_staff_id: str = "",
+    ) -> bool:
         """
         把最终回答写入卡片并挂反馈按钮。
 
@@ -881,16 +900,20 @@ class BotHandler:
         Args:
             card_track: 卡片 outTrackId
             answer: 最终回答
+            question_text: 用户原始问题（卡片正文首行引用）
+            sender_nick: 提问人昵称（卡片正文展示「答疑对象」）
+            sender_staff_id: 提问人 staffId（正文 @ 高亮用）
 
         Returns:
             True 表示卡片已成功完结
         """
         try:
-            from src.bot.card_client import build_feedback_buttons
-
-            text = self._format_answer(answer)
-            buttons = build_feedback_buttons(answer.id)
-            await self.card_client.finish(card_track, text, buttons=buttons)
+            text = self._format_card_content(
+                answer, question_text, sender_nick, sender_staff_id,
+            )
+            await self.card_client.finish(
+                card_track, text, record_id=answer.id, title=settings.CARD_TITLE,
+            )
             logger.debug("卡片已完结 | track={} | record={}", card_track[:20], answer.id[:8])
             return True
         except Exception as e:
@@ -991,7 +1014,7 @@ class BotHandler:
 
     def _format_answer(self, answer: Answer) -> str:
         """
-        格式化回答内容。
+        格式化回答内容（markdown 文本回复用）。
 
         群里的用户只关心答案本身，不展示命中了哪些知识卡，
         只在末尾附一句免责声明。若 LLM 已自行输出来源/免责声明，
@@ -1003,7 +1026,21 @@ class BotHandler:
         Returns:
             格式化后的 Markdown 文本
         """
-        text = answer.text.rstrip()
+        text = self._clean_answer_text(answer.text)
+        return f"{text}{DISCLAIMER_MESSAGE}"
+
+    @staticmethod
+    def _clean_answer_text(raw: str) -> str:
+        """
+        清理回答正文中的套话（来源 / 免责声明），保留正文。
+
+        Args:
+            raw: 回答原文
+
+        Returns:
+            清理后的正文
+        """
+        text = (raw or "").rstrip()
 
         # 清理 LLM 可能自行输出的套话（来源、免责声明），统一由系统追加
         text = re.sub(
@@ -1018,9 +1055,129 @@ class BotHandler:
             "",
             text,
         )
-        text = text.rstrip()
+        return text.rstrip()
 
-        return f"{text}{DISCLAIMER_MESSAGE}"
+    def _format_card_content(
+        self,
+        answer: Answer,
+        question_text: str = "",
+        sender_nick: str = "",
+        sender_staff_id: str = "",
+    ) -> str:
+        """
+        组装卡片正文：顶部引用提问人 + 问题，正文结构化排版。
+
+        参考原生 AI 助理卡片：先 1 行 @提问人 + 一行问题引用，再给正文。
+        正文做轻量美化——编号条目加粗小标题、菜单路径/关键动作加粗、
+        条目之间留空行，避免一大段平铺导致「一横幅」的凌乱观感。
+
+        Args:
+            answer: 回答对象
+            question_text: 用户原问题
+            sender_nick: 提问人昵称
+            sender_staff_id: 提问人 staffId（正文 @ 高亮用）
+
+        Returns:
+            卡片 Markdown 正文
+        """
+        body = self._clean_answer_text(answer.text)
+        body = self._beautify_answer_markdown(body)
+
+        lines: list[str] = []
+        nick = (sender_nick or "").strip()
+        if nick:
+            # 正文 @ 高亮：需配合投放的 cardAtUserIds；userId 缺失时退回加粗
+            if sender_staff_id:
+                lines.append(f'<a atId="{sender_staff_id}">{nick}</a>')
+            else:
+                lines.append(f"**@{nick}**")
+        if question_text and question_text.strip():
+            q = question_text.strip()
+            if len(q) > 80:
+                q = q[:78] + "…"
+            lines.append(f"> {q}")
+        if lines:
+            lines.append("")
+        lines.append(body)
+        return "\n".join(lines).strip()
+
+    @staticmethod
+    def _beautify_answer_markdown(text: str) -> str:
+        """
+        轻量美化回答 Markdown（不改变语义，只调排版/加粗）。
+
+        规则：
+        1. 编号/项目条目「1. xxx：yyy」→ 加粗冒号前的小标题：``1. **xxx**：yyy``
+        2. 条目之间补空行，避免挤成一坨
+        3. 结构符号「→」两侧统一空格，路径更易读
+        4. 三级以上空行压缩为两个换行
+
+        Args:
+            text: 原始回答正文
+
+        Returns:
+            美化后的 Markdown
+        """
+        import re as _re
+
+        if not text:
+            return ""
+        lines = text.split("\n")
+        out: list[str] = []
+        list_re = _re.compile(r"^(\s*)(\d+[.、)]|[-*•])\s*(.+)$")
+        # 独立短加粗行（如「**关键限制**：」）视为小标题段落
+        heading_re = _re.compile(r"^\s*\*\*([^*]{2,20})\*\*[：:]?\s*$")
+        for raw in lines:
+            line = raw.rstrip()
+            if not line.strip():
+                out.append("")
+                continue
+
+            # 小标题：`**xxx**` 独占一行 → 去掉尾随冒号，前后留空行做层级
+            hm = heading_re.match(line)
+            if hm:
+                title = hm.group(1).strip()
+                if out and out[-1].strip():
+                    out.append("")
+                out.append(f"**{title}**")
+                out.append("")
+                continue
+
+            m = list_re.match(line)
+            if m:
+                indent, bullet, content = m.group(1), m.group(2), m.group(3)
+                # 冒号前的小标题加粗（仅当尚未加粗、且标题较短）
+                if "**" not in content:
+                    for sep in ("：", ":"):
+                        idx = content.find(sep)
+                        if 0 < idx <= 14:
+                            head = content[:idx].strip()
+                            tail = content[idx + 1:].strip()
+                            if head and not head.startswith(("http", "《")):
+                                content = f"**{head}**{'：' if sep == '：' else ':'}{tail}"
+                            break
+                line = f"{indent}{bullet} {content}"
+                # 同层级条目之间留空行（避免列表贴在一起）
+                if out and out[-1].strip():
+                    out.append("")
+                out.append(line)
+                continue
+            # 路径箭头统一间距
+            line = _re.sub(r"\s*→\s*", " → ", line)
+            out.append(line)
+
+        # 压缩连续空行，最多一个
+        result: list[str] = []
+        blank = 0
+        for line in out:
+            if line.strip() == "":
+                blank += 1
+                if blank > 1:
+                    continue
+            else:
+                blank = 0
+            result.append(line)
+        return "\n".join(result).strip()
 
     async def _handle_error(
         self,

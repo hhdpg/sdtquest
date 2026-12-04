@@ -40,6 +40,9 @@ class RetrievalTrace:
     # 最终进入 Prompt 的卡
     prompt_cards: list[str] = field(default_factory=list)
     prompt_truncated: bool = False
+    # 实际发给 LLM 的完整 Prompt 正文（人工排查「LLM 到底读到了什么」的关键）。
+    # 只在最终回答落库时回填，不参与检索打分。
+    prompt_text: str = ""
     # 判定的相关性确认来源（首卡）
     relevance_source: str = ""
     status: str = ""
@@ -60,6 +63,7 @@ class RetrievalTrace:
             ],
             "prompt_cards": self.prompt_cards[:TOP_N],
             "prompt_truncated": self.prompt_truncated,
+            "prompt_text": self.prompt_text,
             "relevance_source": self.relevance_source,
             "status": self.status,
             "no_match_reason": self.no_match_reason,

@@ -313,22 +313,32 @@ class SQLiteQuestionRepository:
             logger.error("统计问题总数失败 | error={}", str(e))
             return 0
 
-    def set_feedback(self, answer_id: str, feedback: str) -> bool:
+    def set_feedback(
+        self, answer_id: str, feedback: str, reason: str = "",
+    ) -> bool:
         """
         更新某条问答记录的反馈。
 
         Args:
             answer_id: 回答 ID（question_records 主键）
             feedback: resolved / useless
+            reason: 未解决的具体原因（逗号分隔的多选标签，可空）
 
         Returns:
             True 表示更新到记录，False 表示未找到
         """
         try:
-            cursor = self.db.execute(
-                "UPDATE question_records SET feedback = ? WHERE id = ?",
-                (feedback, answer_id),
-            )
+            if reason:
+                cursor = self.db.execute(
+                    "UPDATE question_records SET feedback = ?, feedback_reason = ? "
+                    "WHERE id = ?",
+                    (feedback, reason, answer_id),
+                )
+            else:
+                cursor = self.db.execute(
+                    "UPDATE question_records SET feedback = ? WHERE id = ?",
+                    (feedback, answer_id),
+                )
             self.db.commit()
             return cursor.rowcount > 0
         except Exception as e:

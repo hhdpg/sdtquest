@@ -26,8 +26,76 @@ from src.domain.exceptions import DingTalkAPIError
 from src.infrastructure.external.dingtalk_client import DingTalkClient
 
 
+def _load_json_maybe(value: Any) -> Any:
+    """字符串则尝试 JSON 解析，其他原样返回。"""
+    if isinstance(value, str):
+        try:
+            import json as _json
+
+            return _json.loads(value)
+        except Exception:
+            return None
+    return value
+
+
+def _json_compact(obj: Any) -> str:
+    """紧凑 JSON（中文不转义），用于日志。"""
+    import json as _json
+
+    try:
+        return _json.dumps(obj, ensure_ascii=False)
+    except Exception:
+        return str(obj)
+
+
 class RouterCardPayload:
     """卡片按钮回调负载解析（纯函数，便于测试）。"""
+
+    @staticmethod
+    def extract_a2ui_action(content: dict[str, Any]) -> dict[str, Any] | None:
+        """
+        解析 A2UI 卡片按钮回调。
+
+        A2UI 回调结构（推测 + 兼容多路）：
+            content = {
+                "a2uiEvent": {"action": {"context": {"kind":..,"record_id":..}}},
+                "bizContext": {...},
+                "outTrackId": "..."
+            }
+        按钮的 event.context 已实测可能为空，因此同时兼容：
+        - a2uiEvent.action.context（按钮自己的 context）
+        - content.bizContext（投放时 bizContext，卡片级固定信息）
+        - content.eventName / action.name（若服务器带按钮名）
+
+        Args:
+            content: 回调 content 字典
+
+        Returns:
+            {"feedback","record_id","user_id","out_track_id"}；不匹配返回 None
+        """
+        if not isinstance(content, dict):
+            return None
+        contexts: list[dict[str, Any]] = []
+        a2ui = content.get("a2uiEvent")
+        if isinstance(a2ui, dict):
+            action = a2ui.get("action")
+            if isinstance(action, dict) and isinstance(action.get("context"), dict):
+                contexts.append(action["context"])
+        if isinstance(content.get("bizContext"), dict):
+            contexts.append(content["bizContext"])
+        for ctx in contexts:
+            kind = str(ctx.get("kind") or "")
+            record_id = str(ctx.get("record_id") or ctx.get("recordId") or "")
+            if kind in ("resolved", "useless") and record_id:
+                return {
+                    "feedback": kind,
+                    "record_id": record_id,
+                    "reason": str(ctx.get("reason") or ""),
+                    "stage": str(ctx.get("stage") or ""),
+                    "user_id": str(content.get("userId") or ""),
+                    "out_track_id": str(content.get("outTrackId") or ""),
+                }
+        return None
 
     @staticmethod
     def extract_button_id(content: dict[str, Any]) -> str | None:
@@ -324,23 +392,33 @@ class BotRouter:
                 return None
             msg = CardCallbackMessage.from_dict(data)
 
-            # CardCallbackMessage 只解析 content；部分版本把同一份 JSON 放在
-            # value 里，content 缺失时回退 value。
+            # content 优先；缺失/空时回退 value 里的同结构 JSON。
             content = msg.content if isinstance(msg.content, dict) else None
             if not content:
-                raw_value = data.get("value")
-                if isinstance(raw_value, str):
-                    try:
-                        import json as _json
-
-                        content = _json.loads(raw_value)
-                    except Exception:
-                        content = None
-                elif isinstance(raw_value, dict):
-                    content = raw_value
+                content = _load_json_maybe(data.get("value"))
             if not isinstance(content, dict):
                 return None
 
+            # 结构化原始回调（便于排查 A2UI 与旧卡片的差异）
+            logger.info(
+                "卡片回调原始结构 | content={}",
+                _json_compact(content)[:600],
+            )
+
+            # ── A2UI：a2uiEvent.action.context 里带 kind/record_id ──
+            # A2UI 回调的 content 不含 outTrackId（实测），卡片实例 ID 在
+            # 外层 data 的 outTrackId，由 CardCallbackMessage 解析到 card_instance_id。
+            info = RouterCardPayload.extract_a2ui_action(content)
+            if info is not None:
+                if not info.get("out_track_id"):
+                    info["out_track_id"] = (
+                        getattr(msg, "card_instance_id", "")
+                        or data.get("outTrackId", "")
+                    )
+                info["user_id"] = info.get("user_id") or getattr(msg, "user_id", "")
+                return info
+
+            # ── 旧普通卡片：cardPrivateData.params.id = kind:record_id ──
             action = RouterCardPayload.extract_button_id(content)
             if not action or ":" not in str(action):
                 return None
@@ -351,6 +429,7 @@ class BotRouter:
                 "feedback": "resolved" if kind == "feedback_resolved" else "useless",
                 "record_id": record_id,
                 "user_id": getattr(msg, "user_id", "") or "",
+                "out_track_id": getattr(msg, "card_instance_id", "") or content.get("outTrackId", ""),
             }
         except Exception as e:
             logger.warning("解析卡片回调失败 | error={}", str(e))
@@ -367,23 +446,63 @@ class BotRouter:
 
     async def _handle_card_feedback(self, payload: dict[str, Any]) -> None:
         """
-        落库卡片按钮反馈。
+        处理卡片按钮点击。
+
+        - 点「没解决」且未带原因 → 展开原因选择，不落库；
+        - 点原因 / 点「有帮助」 → 落库反馈（含原因）+ 把卡片改成「已提交」态。
 
         Args:
-            payload: {"feedback", "record_id", "user_id"}
+            payload: {"feedback","record_id","user_id","out_track_id","reason"}
         """
         repo = getattr(self.handler.qa_service, "question_repo", None)
         record_id = payload.get("record_id", "")
         if repo is None or not record_id:
             return
+        card_client = getattr(self.handler, "card_client", None)
+        track = payload.get("out_track_id", "")
+        feedback = payload["feedback"]
+        reason = payload.get("reason", "")
+        stage = payload.get("stage", "")
+
+        # 点「没解决」且尚未选原因：先展开原因选择
+        if feedback == "useless" and not reason and stage != "submit":
+            if card_client is not None and track and hasattr(card_client, "show_reasons"):
+                try:
+                    await card_client.show_reasons(track, "", record_id=record_id)
+                    logger.info("已展开没解决原因选择 | record={}", record_id[:8])
+                except Exception as e:
+                    logger.warning("展开原因选择失败 | error={}", str(e))
+            return
+
+        # 选原因阶段（stage=select）：只重绘选中高亮，不提交
+        if stage == "select":
+            if card_client is not None and track and hasattr(card_client, "show_reasons"):
+                try:
+                    await card_client.show_reasons(
+                        track, "", record_id=record_id, selected=reason,
+                    )
+                    logger.info("原因已选中 | record={} | reason={}", record_id[:8], reason)
+                except Exception as e:
+                    logger.warning("原因选中重绘失败 | error={}", str(e))
+            return
+
         try:
-            ok = repo.set_feedback(record_id, payload["feedback"])
+            ok = repo.set_feedback(record_id, feedback, reason)
             logger.info(
-                "卡片反馈已记录 | record={} | feedback={} | ok={}",
-                record_id[:8], payload["feedback"], ok,
+                "卡片反馈已记录 | record={} | feedback={} | reason={} | ok={}",
+                record_id[:8], feedback, reason or "-", ok,
             )
         except Exception as e:
             logger.error("卡片反馈落库失败 | record={} | error={}", record_id[:8], str(e))
+
+        # 把卡片改成「已提交」态：正文追加确认行，不再显示按钮
+        if card_client is not None and track and hasattr(card_client, "mark_submitted"):
+            try:
+                await card_client.mark_submitted(
+                    track, payload.get("content", ""), feedback, reason,
+                )
+            except Exception as e:
+                logger.warning("卡片已提交态更新失败 | error={}", str(e))
 
     async def _worker_loop(self, worker_id: int) -> None:
         """从队列取消息，按会话加锁串行处理。"""
