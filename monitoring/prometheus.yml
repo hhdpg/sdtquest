@@ -1,0 +1,27 @@
+# Prometheus 抓取配置：从应用 /metrics 拉取。
+#
+# 使用：放在 monitoring/docker-compose.yml 里随容器启动即可。
+# 应用地址按实际部署改 targets：机器人默认监听 8010（见 Makefile），
+# 容器内访问宿主机用 host.docker.internal（macOS/Windows），Linux 用网桥 IP。
+global:
+  scrape_interval: 15s        # 抓取频率
+  evaluation_interval: 15s    # 规则评估频率
+  external_labels:
+    monitor: sdt-qa-bot
+
+rule_files:
+  - /etc/prometheus/rules.yml
+
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: ["alertmanager:9093"]
+
+scrape_configs:
+  - job_name: sdt-qa-bot
+    metrics_path: /metrics
+    static_configs:
+      # 单机：机器人与 Prometheus 同机。多副本就列多个 target（各打 instance 标签）。
+      - targets: ["host.docker.internal:8010"]
+        labels:
+          env: local

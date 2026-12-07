@@ -1,0 +1,145 @@
+# 告警规则（基于应用已埋点的 sdt_* 指标）。
+#
+# 设计原则：
+#   · 用 for 挡瞬时抖动；计数类用 increase() 看速率而非绝对值（重启清零）。
+#   · 分级：severity=critical（需立刻处理）/ warning（白天看）。
+#   · 「缺席型」告警（up==0）单独一条——服务挂了不再输出指标，其它规则全哑火。
+#
+# 指标清单与代码一致（src/shared/metrics.py + 各埋点处）：
+#   sdt_index_consistent{provider}     1=索引与卡片一致 / 0=需重建
+#   sdt_index_vectors{provider}        向量条数（0=该 provider 未建索引）
+#   sdt_retrieval_total{outcome}       confirmed/unconfirmed/empty/error
+#   sdt_retrieval_seconds              retrieval p95
+#   sdt_qa_answers_total{status}       success/no_match/error
+#   sdt_qa_no_match_total{reason}      gap/refusal/low_relevance/clarify
+#   sdt_qa_seconds                     问答 p95（含 LLM）
+#   sdt_llm_errors_total{stage}        generate/service
+#   sdt_llm_degraded_total             LLM 不可用降级次数
+#   sdt_rerank_total{outcome}          ok/fallback/error
+#   sdt_rerank_seconds                 精排 p95
+#   sdt_redis_fallback_total{component} Redis 回退内存次数
+#   sdt_bot_queue_dropped_total{reason} 队列丢弃
+groups:
+  - name: sdt-qa-bot-availability
+    rules:
+      - alert: BotDown
+        expr: up{job="sdt-qa-bot"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "答疑机器人指标端点不可达"
+          description: "{{ $labels.instance }} 的 /metrics 抓取失败已 2 分钟，服务可能已下线。"
+          action: "检查进程是否存活、端口是否监听；看应用日志。"
+
+  - name: sdt-qa-bot-index
+    rules:
+      - alert: IndexInconsistent
+        expr: sdt_index_consistent{provider="local"} == 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "索引与卡片内容不一致"
+          description: "当前生效 provider 的索引与卡片指纹不符，会持续答旧口径/过期内容。"
+          action: "运行 make build-index 重建索引。"
+
+      - alert: IndexEmpty
+        expr: sdt_index_vectors{provider="local"} == 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "向量索引为空"
+          description: "provider=local 的索引条数为 0，检索将全部未命中。"
+          action: "运行 make build-index provider=local。"
+
+  - name: sdt-qa-bot-quality
+    rules:
+      - alert: LLMErrorRateHigh
+        expr: increase(sdt_llm_errors_total[5m]) > 20
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "LLM 错误率偏高"
+          description: "5 分钟内 LLM 错误 {{ $value | printf \"%.0f\" }} 次（stage={{ $labels.stage }}）。"
+          action: "检查模型限流/OOM/网络；必要时切换 provider。"
+
+      - alert: LLMDegegratedFrequent
+        expr: increase(sdt_llm_degraded_total[10m]) > 5
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "LLM 降级频繁（回退检索原文作答）"
+          description: "10 分钟内降级 {{ $value | printf \"%.0f\" }} 次，用户拿到的是卡原文而非生成答案。"
+          action: "排查模型可用性。"
+
+      - alert: NoMatchRateHigh
+        expr: |
+          sum(increase(sdt_qa_no_match_total[10m]))
+            /
+          clamp_min(sum(increase(sdt_qa_answers_total[10m])), 1)
+            > 0.4
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "未命中率偏高（>40%）"
+          description: "10 分钟内未命中占比 {{ $value | humanizePercentage }}，知识覆盖或检索可能出了问题。"
+          action: "看板查 no_match 分型：gap=缺知识需补卡；refusal=提示词误伤；low_relevance=检索不准。"
+
+      - alert: QaSlow
+        expr: histogram_quantile(0.95, rate(sdt_qa_seconds_bucket[5m])) > 30
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "问答 p95 超过 30 秒"
+          description: "95% 请求耗时 >30s，用户等待过长，可能触发钉钉 ack 超时。"
+          action: "排查 LLM 速度/队列积压。"
+
+  - name: sdt-qa-bot-rerank
+    rules:
+      - alert: RerankFallingBack
+        expr: increase(sdt_rerank_total{outcome="fallback"}[10m]) > 5
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "精排持续回退规则"
+          description: "10 分钟内 rerank 回退 {{ $value | printf \"%.0f\" }} 次，模型可能缺失/超时。"
+          action: "检查 ONNX 模型文件或 TEI 服务；不影响问答，但失去了精排收益。"
+
+  - name: sdt-qa-bot-infra
+    rules:
+      - alert: RedisFallback
+        expr: increase(sdt_redis_fallback_total[10m]) > 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Redis 回退内存（{{ $labels.component }}）"
+          description: "Redis 不可用已回退进程内存；多副本下会丢会话/去重/限流，导致重复回答。"
+          action: "检查 Redis 集群连通性。"
+
+      - alert: QueueDropping
+        expr: increase(sdt_bot_queue_dropped_total[5m]) > 0
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "后台队列丢弃消息（{{ $labels.reason }}）"
+          description: "有用户消息因队列满/未就绪被丢弃，用户可能收不到回复。"
+          action: "调大 BOT_WORKERS/BOT_QUEUE_SIZE，或排查处理积压。"
+
+      - alert: RetrievalSlow
+        expr: histogram_quantile(0.95, rate(sdt_retrieval_seconds_bucket[5m])) > 3
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "检索 p95 超过 3 秒"
+          description: "检索变慢，可能 embedding 服务/索引有问题。"
+          action: "检查 Ollama/embedding 服务与索引状态。"

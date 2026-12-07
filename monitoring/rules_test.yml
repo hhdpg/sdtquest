@@ -1,0 +1,43 @@
+rule_files:
+  - /Users/xie_cd/workproject/sdtQuest/monitoring/rules.yml
+evaluation_interval: 1m
+tests:
+  - interval: 1m
+    input_series:
+      - series: 'sdt_index_consistent{provider="local"}'
+        values: '0x10'
+      - series: 'sdt_index_vectors{provider="local"}'
+        values: '838x10'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: IndexInconsistent
+        exp_alerts:
+          - exp_labels: {severity: critical, provider: local}
+            exp_annotations:
+              summary: "索引与卡片内容不一致"
+              description: "当前生效 provider 的索引与卡片指纹不符，会持续答旧口径/过期内容。"
+              action: "运行 make build-index 重建索引。"
+  - interval: 1m
+    input_series:
+      - series: 'sdt_llm_errors_total{stage="generate"}'
+        values: '0+5x10'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: LLMErrorRateHigh
+        exp_alerts:
+          - exp_labels: {severity: critical, stage: generate}
+            exp_annotations:
+              summary: "LLM 错误率偏高"
+              description: '5 分钟内 LLM 错误 25 次（stage=generate）。'
+              action: "检查模型限流/OOM/网络；必要时切换 provider。"
+  # 反例：正常时不触发
+  - interval: 1m
+    input_series:
+      - series: 'sdt_index_consistent{provider="local"}'
+        values: '1x10'
+      - series: 'sdt_index_vectors{provider="local"}'
+        values: '838x10'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: IndexInconsistent
+        exp_alerts: []

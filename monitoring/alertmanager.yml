@@ -1,0 +1,31 @@
+# Alertmanager 配置：告警分组/路由/抑制。
+#
+# 钉钉机器人不认 Alertmanager 原生 JSON，需经 prometheus-webhook-dingtalk
+# 适配器转成钉钉消息（见 docker-compose.yml 的 webhook 服务）。
+# 部署后用真实钉钉机器人 webhook 地址替换 URL 里的 token。
+route:
+  receiver: dingtalk
+  group_by: ["alertname"]        # 同名告警合并，避免刷屏
+  group_wait: 30s                # 同组首次等待，聚合抖动
+  group_interval: 5m
+  repeat_interval: 3h            # 未恢复时每 3h 再提醒一次
+  routes:
+    - matchers: ['severity="critical"']
+      receiver: dingtalk
+      repeat_interval: 1h        # 严重告警更频繁提醒
+    - matchers: ['severity="warning"']
+      receiver: dingtalk
+      repeat_interval: 6h
+
+inhibit_rules:
+  # 服务整体挂了（BotDown）时，抑制其他派生告警，避免同时炸一堆
+  - source_matchers: ['alertname="BotDown"']
+    target_matchers: ['severity=~"warning|critical"']
+    equal: ["instance"]
+
+receivers:
+  - name: dingtalk
+    webhook_configs:
+      # 指向 prometheus-webhook-dingtalk 适配器；token 换成真实钉钉机器人
+      - url: "http://webhook:8060/dingtalk/sdt/send"
+        send_resolved: true      # 恢复也通知

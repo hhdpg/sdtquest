@@ -1,0 +1,59 @@
+# 监控栈：Prometheus + Alertmanager + 钉钉 webhook 适配器。
+#
+# 前置：
+#   · 机器人已在宿主机 8010 端口运行（make run）。容器内用
+#     host.docker.internal 访问宿主机（macOS/Windows 原生支持）。
+#   · Linux 上 host.docker.internal 需在 docker 服务加
+#     --add-host=host.docker.internal:host-gateway（或改 prometheus.yml 的
+#     targets 为宿主机网桥 IP）。
+#
+# 启动：
+#   cd monitoring && docker compose up -d
+#   浏览器打开 http://localhost:9090 （Prometheus 表达式/告警状态）
+#   http://localhost:9093 （Alertmanager）
+#
+# 钉钉通知：
+#   把 webhook 服务的 DINGTALK_TOKEN 换成你的钉钉群机器人 access_token。
+#   机器人地址形如 https://oapi.dingtalk.com/robot/send?access_token=XXX，
+#   适配器里的 "sdt" 是 webhook 路径名，需与 alertmanager.yml 的 URL 对应。
+services:
+  prometheus:
+    image: prom/prometheus:v2.54.1
+    container_name: sdt-prometheus
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./rules.yml:/etc/prometheus/rules.yml:ro
+      - prometheus-data:/prometheus
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.retention.time=30d
+    ports:
+      - "9090:9090"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"   # Linux 兼容
+    restart: unless-stopped
+
+  alertmanager:
+    image: prom/alertmanager:v0.27.0
+    container_name: sdt-alertmanager
+    volumes:
+      - ./alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+    ports:
+      - "9093:9093"
+    restart: unless-stopped
+
+  webhook:
+    # 把 Alertmanager 告警转成钉钉机器人消息的适配器
+    image: timonwong/prometheus-webhook-dingtalk:v2.1.0
+    container_name: sdt-dingtalk-webhook
+    environment:
+      # 换成真实钉钉机器人 access_token（见 README）
+      - DINGTALK_TOKEN=your_dingtalk_access_token
+    command:
+      - --ding.profile=sdt=https://oapi.dingtalk.com/robot/send?access_token=${DINGTALK_TOKEN}
+    ports:
+      - "8060:8060"
+    restart: unless-stopped
+
+volumes:
+  prometheus-data:

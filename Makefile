@@ -1,18 +1,18 @@
 # Makefile for dingtalk-qa-bot
 
-.PHONY: install run dev test lint format build-knowledge build-index parse-code clean push facts coverage eval eval-gate ab-rerank
+.PHONY: install run dev test lint format build-knowledge build-index parse-code clean push facts coverage eval eval-gate ab-rerank check-monitoring
 
 # 安装依赖
 install:
 	uv sync
 
-# 开发模式运行(热重载)
+# 开发模式运行(热重载)。8000 常被其他服务占用，机器人用 8010。
 dev:
-	uv run uvicorn "src.main:create_app" --factory --reload --host 0.0.0.0 --port 8000
+	uv run uvicorn "src.main:create_app" --factory --reload --host 0.0.0.0 --port 8010
 
 # 生产模式运行
 run:
-	uv run uvicorn "src.main:create_app" --factory --host 0.0.0.0 --port 8000
+	uv run uvicorn "src.main:create_app" --factory --host 0.0.0.0 --port 8010
 
 # 运行所有测试
 test:
@@ -64,6 +64,10 @@ eval:
 # 发布门禁：指标不达标返回非 0（供 CI 调用）
 eval-gate:
 	uv run scripts/eval_real.py --provider $(or $(provider),local)
+
+# 监控配置自检（YAML/指标名一致性；装了 promtool 则额外语法+告警单元测试）
+check-monitoring:
+	uv run scripts/check_monitoring.py
 
 # rerank AB 对比（同一候选池上 rule vs onnx）
 # 前提：装可选依赖 `uv sync --extra rerank`，并准备 ONNX 模型目录
