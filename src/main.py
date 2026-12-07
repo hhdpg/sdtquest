@@ -3,7 +3,7 @@
 本模块是整个应用的启动入口，负责:
 1. 加载配置
 2. 初始化基础设施（SQLite、ChromaDB）
-3. 创建服务实例（QAService、KnowledgeService、AnalyticsService）
+3. 创建服务实例（QAService、AnalyticsService）
 4. 启动 FastAPI（uvicorn）
 5. 启动 DingTalk Stream（异步任务）
 6. 注册定时任务（每日汇总）
@@ -95,16 +95,7 @@ def init_infrastructure() -> dict:
     logger.info("SQLite 数据库初始化完成 | path={}", settings.ANALYTICS_DB_PATH)
 
     # ── Repository 实例 ──
-    from src.infrastructure.repositories.knowledge_repo import SQLiteKnowledgeRepository
-
     question_repo = _create_question_repo(db_manager)
-    knowledge_repo = SQLiteKnowledgeRepository(db_manager=db_manager)
-
-    # ── ChromaDB 向量库 ──
-    from src.rag.vectorstore import ChromaVectorStore
-
-    vectorstore = ChromaVectorStore()
-    logger.info("ChromaDB 初始化完成 | persist_dir={}", settings.CHROMA_PERSIST_DIR)
 
     # ── Redis 集群（运行时状态外置；未启用/失败时为 None，回退内存）──
     from src.infrastructure.redis_client import create_redis_cluster
@@ -114,8 +105,6 @@ def init_infrastructure() -> dict:
     return {
         "db_manager": db_manager,
         "question_repo": question_repo,
-        "knowledge_repo": knowledge_repo,
-        "vectorstore": vectorstore,
         "redis_client": redis_client,
     }
 
@@ -320,7 +309,6 @@ def create_services(infra: dict) -> dict:
     - LLM 客户端
     - RAG 管道
     - QAService
-    - KnowledgeService
     - AnalyticsService
 
     Args:
@@ -378,17 +366,6 @@ def create_services(infra: dict) -> dict:
     )
     logger.info("QAService 初始化完成")
 
-    # ── KnowledgeService ──
-    from src.services.knowledge_service import KnowledgeService
-
-    knowledge_service = KnowledgeService(
-        vectorstore=infra["vectorstore"],
-        llm=llm_client,
-        knowledge_repo=infra["knowledge_repo"],
-        embedding=embedding_service,
-    )
-    logger.info("KnowledgeService 初始化完成")
-
     # ── AnalyticsService ──
     from src.services.analytics_service import AnalyticsService
 
@@ -420,7 +397,6 @@ def create_services(infra: dict) -> dict:
         "embedding_service": embedding_service,
         "rag_pipeline": rag_pipeline,
         "qa_service": qa_service,
-        "knowledge_service": knowledge_service,
         "analytics_service": analytics_service,
         "duty_service": duty_service,
         "vision_service": vision_service,
@@ -759,7 +735,6 @@ async def lifespan(app):
 
     # 将服务和组件注入到 app.state
     app.state.qa_service = services["qa_service"]
-    app.state.knowledge_service = services["knowledge_service"]
     app.state.analytics_service = services["analytics_service"]
     app.state.provider_manager = services["provider_manager"]
     app.state.bot_router = bot_router

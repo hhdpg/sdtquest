@@ -4,8 +4,8 @@
 无需 Ollama —— 向量由测试直接构造，避免依赖外部 embedding 服务。
 
 覆盖的重要回归场景:
-1. 写入时缺少 embedding 必须报错，而不是让 ChromaDB 回退到 384 维默认模型
-   与 bge-m3 的 1024 维集合冲突（历史上导致 Sparse 检索每次失败）。
+1. 向量必须由调用方显式提供（集合由 bge-m3 1024 维创建），不能交给 ChromaDB
+   默认 384 维模型，否则维度冲突（历史上导致 Sparse 检索每次失败）。
 2. 余弦相似度分数必须能正确返回，供上层做阈值判断。
 3. 关键词检索使用 where_document，不依赖 embedding，与向量维度解耦。
 """
@@ -65,30 +65,9 @@ class TestAddWithEmbeddings:
         assert await store.count() == 1
 
     @pytest.mark.asyncio
-    async def test_add_requires_embedding(self, store: ChromaVectorStore):
-        """缺少 embedding 时必须报错
-
-        回归保护: 曾经在缺少 embedding 时交给 ChromaDB 默认 embedding 函数
-        (384 维)，而集合由 bge-m3 创建(1024 维)，导致写入/检索维度冲突。
-        """
-        items = [make_item("k1", "创建订单", "点击新建按钮创建订单")]
-        # 未设置 item.embedding
-        with pytest.raises(VectorStoreError, match="embedding"):
-            await store.add(items)
-
-    @pytest.mark.asyncio
-    async def test_add_with_backfilled_embedding(self, store: ChromaVectorStore):
-        """回填 embedding 字段后可以直接走 add()"""
-        item = make_item("k1", "创建订单", "点击新建按钮创建订单")
-        item = item.model_copy(update={"embedding": vec([1.0, 0.0, 0.0])})
-
-        await store.add([item])
-        assert await store.count() == 1
-
-    @pytest.mark.asyncio
     async def test_add_empty_list_noop(self, store: ChromaVectorStore):
         """空列表不写入"""
-        await store.add([])
+        await store.add_with_embeddings([], [])
         assert await store.count() == 0
 
     @pytest.mark.asyncio

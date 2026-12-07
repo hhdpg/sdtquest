@@ -108,15 +108,6 @@ class VectorStore(Protocol):
     实现类: ChromaVectorStore (src/rag/vectorstore.py)
     """
 
-    async def add(self, items: list[KnowledgeItem]) -> None:
-        """
-        添加知识文档到向量库
-
-        Args:
-            items: 知识条目列表
-        """
-        ...
-
     async def search(
         self,
         query: list[float],

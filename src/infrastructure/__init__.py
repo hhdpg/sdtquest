@@ -4,12 +4,10 @@
 """
 
 from src.infrastructure.database import DatabaseManager, get_db_manager
-from src.infrastructure.repositories.knowledge_repo import SQLiteKnowledgeRepository
 from src.infrastructure.repositories.question_repo import SQLiteQuestionRepository
 
 __all__ = [
     "DatabaseManager",
     "get_db_manager",
     "SQLiteQuestionRepository",
-    "SQLiteKnowledgeRepository",
 ]

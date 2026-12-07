@@ -9,7 +9,6 @@
     ├── LLMServiceError (LLM 服务错误)
     ├── VectorStoreError (向量库错误)
     ├── DingTalkAPIError (钉钉 API 错误)
-    └── ParserError (代码解析错误)
 """
 
 
@@ -100,18 +99,6 @@ class DingTalkAPIError(AppException):
     - 网络超时
     """
     code = "DINGTALK_API_ERROR"
-
-
-class ParserError(AppException):
-    """
-    代码解析失败
-
-    当解析前端代码时发生错误，如：
-    - 文件不存在
-    - 语法解析失败
-    - 不支持的文件格式
-    """
-    code = "PARSER_ERROR"
 
 
 # ============================================================================

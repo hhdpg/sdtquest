@@ -159,10 +159,6 @@ class Settings(BaseSettings):
     # 机器人本机改用 8010（make run 默认）；改端口时这里同步改。
     DASHBOARD_METRICS_URL: str = "http://127.0.0.1:8010/metrics"
 
-    # ── 代码解析 ──
-    PARSER_DEFAULT_PROJECT_ROOT: str = ""
-    PARSER_SUPPORTED_EXTENSIONS: list[str] = [".vue", ".js", ".ts", ".json"]
-
     # ── 会话 ──
     SESSION_MAX_HISTORY: int = 10           # 最大保留对话轮数
     # 会话超时。追问往往是「看一眼前面的回答」再接着问，

@@ -4,7 +4,6 @@
 
 主要依赖:
 - get_qa_service: 获取问答服务
-- get_knowledge_service: 获取知识库管理服务
 - get_analytics_service: 获取分析汇总服务
 - get_settings: 获取全局配置
 
@@ -24,7 +23,7 @@ from loguru import logger
 from src.config import Settings, settings
 
 if TYPE_CHECKING:
-    from src.services import AnalyticsService, KnowledgeService, QAService
+    from src.services import AnalyticsService, QAService
 
 
 def get_settings() -> Settings:
@@ -58,28 +57,6 @@ def get_qa_service(request: Request) -> "QAService":
         logger.error("QAService 未初始化，请检查 main.py 中的启动逻辑")
         raise RuntimeError("QAService 未初始化")
     return qa_service
-
-
-def get_knowledge_service(request: Request) -> "KnowledgeService":
-    """
-    获取知识库管理服务实例。
-
-    从 FastAPI 的 app.state 中获取 KnowledgeService 实例。
-
-    Args:
-        request: FastAPI 请求对象
-
-    Returns:
-        KnowledgeService 实例
-
-    Raises:
-        RuntimeError: 服务未初始化
-    """
-    knowledge_service = getattr(request.app.state, "knowledge_service", None)
-    if knowledge_service is None:
-        logger.error("KnowledgeService 未初始化，请检查 main.py 中的启动逻辑")
-        raise RuntimeError("KnowledgeService 未初始化")
-    return knowledge_service
 
 
 def get_analytics_service(request: Request) -> "AnalyticsService":

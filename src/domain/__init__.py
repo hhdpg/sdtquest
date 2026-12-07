@@ -39,7 +39,6 @@ from src.domain.exceptions import (
     DingTalkAPIError,
     KnowledgeNotFoundError,
     LLMServiceError,
-    ParserError,
     QuestionProcessingError,
     VectorStoreError,
 )
@@ -68,6 +67,5 @@ __all__ = [
     "LLMServiceError",
     "VectorStoreError",
     "DingTalkAPIError",
-    "ParserError",
     "ConfigurationError",
 ]

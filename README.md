@@ -161,13 +161,17 @@ make format
 
 ### 知识库构建
 
-```bash
-# 解析前端代码
-make parse-code PROJECT_ROOT=/path/to/frontend
+知识以 `data/cards/**/*.yaml` 为唯一真相源，建索引：
 
-# 构建知识库
-make build-knowledge
+```bash
+# 本地 bge-m3 建索引
+make build-index
+
+# 远程 GLM embedding-3 建索引
+make build-index provider=glm
 ```
+
+新增/修改知识请直接改卡片 YAML，然后重建索引。
 
 ## 文档
 

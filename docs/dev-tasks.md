@@ -99,7 +99,7 @@
 
 **任务内容**：
 - 创建 `pyproject.toml`，声明所有依赖（fastapi, uvicorn, dingtalk-stream, chromadb, llama-index, tree-sitter, httpx, pydantic, loguru 等）
-- 创建完整目录结构（src/api, src/bot, src/services, src/domain, src/rag, src/parser, src/llm, src/analyzer, src/infrastructure, src/shared, scripts, tests, data）
+- 创建完整目录结构（src/api, src/bot, src/services, src/domain, src/rag, src/llm, src/analyzer, src/infrastructure, src/shared, scripts, tests, data）
 - 实现 `src/config.py` — Pydantic Settings 全局配置类
 - 实现 `src/main.py` — 最小启动入口（FastAPI app 创建）
 - 创建 `Makefile` — install, dev, run, test, lint 等常用命令
@@ -217,7 +217,10 @@
 
 ---
 
-### ✅ #5 Parser 模块 — Vue 2 代码解析器（路由/组件/Store/API）
+### ❌ #5 Parser 模块 — Vue 2 代码解析器（已于 2026-12-07 移除）
+
+> 本任务当年建设的 `src/parser/` 已随「代码解析建库」路径下线删除；
+> 以下为历史记录，仅存档。知识现以 `data/cards/**/*.yaml` 手工维护。
 
 | 属性 | 值 |
 |------|-----|
@@ -328,7 +331,7 @@
 - 容错设计：KnowledgeNotFoundError 生成友好提示、LLM 异常兜底返回 ERROR 状态答案
 - 置信度计算：基于检索文档数量和分类动态调整
 
-**知识库管理服务** (`src/services/knowledge_service.py`):
+**知识库管理服务** (`src/services/knowledge_service.py`)（⚠️ 已于 2026-12-07 下线，以下为历史记录）:
 - KnowledgeService 类
 - build_from_code(): 调用 Parser 解析结果 → LLM 丰富（build_enrichment_prompt） → 向量化（EmbeddingService） → 写入 ChromaDB + SQLite
 - import_document(): 导入手动文档
@@ -347,7 +350,7 @@
 - save_daily_summary(): 持久化到 daily_summary 表
 
 **模块导出** (`src/services/__init__.py`):
-- 导出 QAService、KnowledgeService、AnalyticsService 及对应异常类
+- 导出 QAService、AnalyticsService 及对应异常类（KnowledgeService 已于 2026-12-07 移除）
 
 **设计说明**：
 - 通过 Protocol 定义 Classifier、SessionManager 可选依赖，不硬依赖尚未完成的 parser/ 和 analyzer/ 模块
@@ -492,19 +495,20 @@
 
 **依赖注入** (`src/api/deps.py`):
 - ✅ 从 app.state 获取 service 实例
-- ✅ 提供 get_qa_service()、get_knowledge_service()、get_analytics_service() 等依赖函数
+- ✅ 提供 get_qa_service()、get_analytics_service() 等依赖函数
 
 **API 路由** (`src/api/routes/`):
 - ✅ `health.py` — GET /health 健康检查、GET /health/detailed 详细健康检查
 - ✅ `chat.py` — POST /api/chat 调试用对话接口、POST /api/chat/simple 简化接口
-- ✅ `knowledge.py` — POST /api/knowledge/build 触发构建、GET /api/knowledge/stats 统计、GET /api/knowledge/items 查询、DELETE /api/knowledge/items/{item_id} 删除、POST /api/knowledge/import 导入
 - ✅ `analytics.py` — GET /api/analytics/summary 统计摘要、GET /api/analytics/top-questions 高频问题、GET /api/analytics/unanswered 未回答问题、GET /api/analytics/report 生成报告、POST /api/analytics/report/save 保存报告
+
+> 注：原 `POST /api/knowledge/build`、`GET /api/knowledge/stats|items|pages`、`DELETE /api/knowledge/items/{id}`、`POST /api/knowledge/import` 已于 2026-12-07 下线。知识以 `data/cards/**/*.yaml` 为唯一真相源，统一用 `make build-index` 建索引。
 
 **应用启动入口** (`src/main.py`):
 - ✅ 完善启动逻辑：
   1. ✅ 加载配置
   2. ✅ 初始化基础设施（SQLite、ChromaDB）
-  3. ✅ 创建服务实例（QAService、KnowledgeService、AnalyticsService）
+  3. ✅ 创建服务实例（QAService、AnalyticsService）
   4. ✅ 启动 FastAPI（uvicorn）
   5. ✅ 启动 DingTalk Stream（异步任务）
   6. ✅ 注册定时任务（每日汇总）
@@ -537,43 +541,19 @@
 
 **任务内容**：
 
-**代码解析脚本** (`scripts/parse_code.py`):
-- ✅ 命令行参数：--project-root（前端项目路径）
-- ✅ 调用 Parser 模块解析代码
-- ✅ 输出解析结果统计（页面数、按钮数、表单数等）
-- ✅ 可选输出 JSON 格式的解析详情（--json）
-- ✅ 可选输出到文件（--output）
-
-**知识库构建脚本** (`scripts/build_knowledge.py`):
-- ✅ 命令行参数：--project-root, --enrich（是否用 LLM 丰富描述）
-- ✅ 完整流程：解析代码 → LLM 丰富 → 向量化 → 写入 ChromaDB
-- ✅ 支持全量构建和增量构建（--incremental）
-- ✅ 支持跳过向量化（--no-embedding）
-- ✅ 支持清空现有知识库（--clear）
-- ✅ 输出构建统计
-
-**手动文档导入脚本** (`scripts/import_docs.py`):
-- ✅ 命令行参数：--file（文件路径）或 --dir（目录路径）
-- ✅ 支持 Markdown、纯文本文件
-- ✅ 自动分块、向量化、入库
-- ✅ 支持递归扫描（--recursive）
-- ✅ 支持 LLM 丰富（--enrich）
-
 **分类器种子数据脚本** (`scripts/seed_classifier.py`):
 - ✅ 预置分类样本数据（每类 30 条，共 120 条）
 - ✅ 写入 SQLite 供分类器使用
 - ✅ 支持清空、显示、统计等操作
 
+> 注：原「代码解析脚本 parse_code.py」「知识库构建脚本 build_knowledge.py」「手动文档导入脚本 import_docs.py」已随代码解析建库路径于 2026-12-07 下线；知识改由 `data/cards/**/*.yaml` 承载，用 `make build-index` 建索引。
+
 **交付清单**:
-- `scripts/parse_code.py` — 代码解析脚本（支持 JSON 输出）
-- `scripts/build_knowledge.py` — 知识库构建脚本（支持增量/全量）
-- `scripts/import_docs.py` — 文档导入脚本（支持文件/目录）
 - `scripts/seed_classifier.py` — 分类器种子数据脚本（120条样本）
 
 **验证结果**:
 - ✅ 所有脚本 --help 正常显示
 - ✅ seed_classifier.py 成功导入 120 条种子数据
-- ✅ parse_code.py 成功解析测试项目（3页面/10按钮/2表单）
 - ✅ 183 个单元测试全部通过（无回归）
 
 ---
@@ -633,9 +613,8 @@
 - 准备实际前端代码路径
 
 **知识库构建**:
-- 用实际前端代码运行 build_knowledge.py
-- 验证解析结果质量（页面数、按钮数是否合理）
-- 手动检查部分知识条目的描述质量
+- 知识以 `data/cards/**/*.yaml` 维护，运行 `make build-index` 生成卡片向量索引
+- 改卡后核对启动自检（索引指纹）与 `make eval` 指标
 
 **端到端验证**:
 - 启动完整服务（Ollama + FastAPI + DingTalk Stream）

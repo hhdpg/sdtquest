@@ -222,13 +222,13 @@ result = (a) + (b)  # 不必要的括号
 ```python
 # ✅ 正确: 使用 snake_case
 qa_service.py
-knowledge_service.py
+analytics_service.py
 vector_store.py
-router_parser.py
+card_loader.py
 
 # ❌ 错误: 使用 camelCase 或其他格式
 qaService.py
-KnowledgeService.py
+AnalyticsService.py
 vectorStore.py
 ```
 
@@ -2089,7 +2089,6 @@ src/
 │   └── session.py          # 会话管理
 ├── services/               # 业务服务层
 │   ├── qa_service.py       # 问答服务
-│   ├── knowledge_service.py # 知识库管理
 │   └── analytics_service.py # 分析汇总
 ├── domain/                 # 领域模型
 │   ├── models/             # 数据模型
@@ -2130,15 +2129,15 @@ src/
 # src/api/deps.py
 from fastapi import Depends, Request
 from src.services.qa_service import QAService
-from src.services.knowledge_service import KnowledgeService
+from src.services.analytics_service import AnalyticsService
 
 def get_qa_service(request: Request) -> QAService:
     """获取问答服务"""
     return request.app.state.qa_service
 
-def get_knowledge_service(request: Request) -> KnowledgeService:
-    """获取知识库服务"""
-    return request.app.state.knowledge_service
+def get_analytics_service(request: Request) -> AnalyticsService:
+    """获取分析汇总服务"""
+    return request.app.state.analytics_service
 
 # 使用
 @app.post("/api/chat")
@@ -2213,8 +2212,8 @@ uv run pytest tests/ -v --cov=src
 # 运行开发服务器
 uv run uvicorn "src.main:create_app" --factory --reload
 
-# 构建知识库
-uv run scripts/build_knowledge.py
+# 构建卡片向量索引（知识以 data/cards/**/*.yaml 为唯一真相源）
+make build-index
 ```
 
 ### 参考链接

@@ -450,7 +450,7 @@ verified_at: 2026-11-24
 | `*Enum.java`（406 个） | 枚举 code + desc | state、glossary | 待开发脚本 |
 | `*Controller.java`（368 个） | 接口路径、权限点 | task 的 anchors | 待开发脚本 |
 | `ErrorCode.java`、校验文案 | 错误码、中文报错 | trouble | 待开发脚本 |
-| 前端 `src/pages/**/*.vue`（741 个） | 页面 → 路由 → 按钮 → 表单字段 → 调用接口 | **task 的素材** | 已有 `parser/`，改造输出 |
+| 前端 `src/pages/**/*.vue`（741 个） | 页面 → 路由 → 按钮 → 表单字段 → 调用接口 | **task 的素材** | `scripts/extract_code_facts.py` 抽事实（原 `parser/` 已下线） |
 | **Word 操作手册（docx）** | 业务视角的步骤、字段、限制、截图 | **task、flow、faq（主力）** | 新增 `scripts/import_docx.py`，见 §6.7 |
 | `question_records`（148 条） | 真实问题、未命中问题 | faq、待补清单 | 已有数据，从未使用 |
 | 人工编写 | 审核、补全、纠错 | 全部 | 新增 |
@@ -510,17 +510,17 @@ CREATED(0, "已创建"), WAIT_ALLOCATE(1, "待分配"), ...
               合成一张 task 卡（入口+步骤来自前端，限制来自后端）
 ```
 
-- 现有 `parser/builder.py` 的"按钮→方法→API"链路逻辑保留，但**输出物改为素材**（JSON），不再直接生成 KnowledgeItem。
+- 前端事实由 `scripts/extract_code_facts.py` 抽取为 JSON 素材，不直接生成 KnowledgeItem（原 `parser/builder.py` 已于 2026-12-07 下线）。
 - 任务卡的 `【注意】` 段若后端未找到对应规则，留空并标记"待补"，不得编造。
 
-### 6.5 必须废除的现有做法
+### 6.5 必须废除的现有做法（清单里的旧实现均已随 2026-12-07 代码解析建库路径下线）
 
 | 现有做法 | 位置 | 为什么废除 |
 |---|---|---|
-| 按 3000 字硬切块 | `knowledge_service._split_content` | 产生 `Business Domain (第2部分)` 无标题碎片 |
-| 用 LLM"丰富"页面描述 | `knowledge_service._enrich_items` | 纯润色产出空话，无事实增量，是"答得浅"的成因 |
-| 一个页面一条知识 | `builder._build_page_document` | 界面清单不是业务知识 |
-| 技术名直接进正文 | `builder._describe_button_action` | 违反双视图规范 |
+| 按 3000 字硬切块 | ~~`knowledge_service._split_content`~~（已删） | 产生 `Business Domain (第2部分)` 无标题碎片 |
+| 用 LLM"丰富"页面描述 | ~~`knowledge_service._enrich_items`~~（已删） | 纯润色产出空话，无事实增量，是"答得浅"的成因 |
+| 一个页面一条知识 | ~~`builder._build_page_document`~~（已删） | 界面清单不是业务知识 |
+| 技术名直接进正文 | ~~`builder._describe_button_action`~~（已删） | 违反双视图规范 |
 | 阈值调参救召回 | `config.RAG_THRESHOLD_*` | 掩盖知识质量问题（见 §1.4） |
 
 ### 6.6 旧知识的处置
@@ -867,10 +867,9 @@ def to_presentation(card: dict) -> str:
 | `src/domain/enums.py` | 新增 `CardType`（七类），`KnowledgeType` 保留兼容期别名 |
 | `src/rag/retriever.py` | 加入术语归一（§7.2）、模块过滤、rerank 钩子 |
 | `src/rag/context.py` | 双视图分离（§7.3），向量化对象调整 |
-| `src/services/knowledge_service.py` | 删除 `_split_content` 硬切、`_enrich_items` 润色；新增 YAML 卡片加载与校验 |
-| `src/parser/builder.py` | 输出物改为素材 JSON，不直接产 KnowledgeItem |
+| `src/rag/card_loader.py` | YAML 卡片加载、视图生成与校验（已实现） |
 | `src/llm/prompts/qa.py` | 按 §7.5 重写系统提示词 |
-| `scripts/build_knowledge.py` | 改为读取 `data/cards/**/*.yaml` 构建 |
+| `scripts/build_index.py` | 读取 `data/cards/**/*.yaml` 构建多视角索引（已实现） |
 
 ---
 

@@ -99,50 +99,6 @@ class ChromaVectorStore:
             self.persist_dir, self.collection_name
         )
 
-    async def add(self, items: list[KnowledgeItem]) -> None:
-        """
-        添加知识文档到向量库
-
-        Args:
-            items: 知识条目列表
-
-        Raises:
-            VectorStoreError: 添加失败
-        """
-        if not items:
-            return
-
-        try:
-            ids = [item.id for item in items]
-            documents = [item.to_document_string() for item in items]
-            metadatas = [item.get_metadata() for item in items]
-
-            # 集合由外部 embedding（bge-m3, 1024 维）创建，
-            # 若缺少 embedding 而交给 ChromaDB 默认函数（384 维）会触发维度冲突，
-            # 因此这里要求调用方先向量化，避免静默写入错误维度的数据。
-            embeddings = [item.embedding for item in items]
-            if any(e is None for e in embeddings):
-                raise VectorStoreError(
-                    "知识条目缺少 embedding，请先调用向量化（embed_documents）后再写入"
-                )
-
-            self.collection.add(
-                ids=ids,
-                documents=documents,
-                metadatas=metadatas,
-                embeddings=embeddings,
-            )
-
-            logger.info(
-                "添加文档到向量库 | count={} | total={}",
-                len(items), self.collection.count()
-            )
-        except VectorStoreError:
-            raise
-        except Exception as e:
-            logger.error("添加文档失败 | error={}", str(e))
-            raise VectorStoreError(f"添加文档失败: {e}") from e
-
     async def add_with_embeddings(
         self,
         items: list[KnowledgeItem],

@@ -104,7 +104,7 @@
 | 钉钉在线文档 | dws CLI | 先取 nodeId，再 `dws drive download --node <id>` |
 | Markdown 规则文档 | 直接读 | — |
 | 后端枚举 / ErrorCode | 脚本扫描 | 见 §6.5 |
-| 前端代码 | `src/parser/` | 只当素材，不直接产卡 |
+| 前端代码 | `scripts/extract_code_facts.py` | 只当素材，不直接产卡（原 `src/parser/` 已于 2026-12-07 下线） |
 | 线上日志 | SQL 查询 | `question_records` 表 |
 
 ### 4.2 钉钉文档的权限陷阱（实测）

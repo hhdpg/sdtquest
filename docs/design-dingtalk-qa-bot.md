@@ -506,9 +506,9 @@ dingtalk-qa-bot/
 │   └── main.py                       # 应用入口
 │
 ├── scripts/
-│   ├── build_knowledge.py            # 知识库构建脚本
-│   ├── parse_code.py                 # 代码解析脚本
+│   ├── build_index.py                # 卡片 → 多视角向量索引
 │   └── train_classifier.py           # 分类器训练脚本
+│   （注：build_knowledge.py / parse_code.py 已于 2026-12-07 下线，见文末说明）
 │
 ├── data/
 │   ├── knowledge_base/               # 生成的知识库文件
@@ -554,9 +554,8 @@ ollama serve
 ollama pull qwen3.5:35b-a3b-instruct-4bit
 ollama pull bge-m3
 
-# 3. 构建知识库 (首次 / 代码更新时)
-uv run scripts/parse_code.py --project-root /path/to/frontend
-uv run scripts/build_knowledge.py
+# 3. 构建知识索引 (首次 / 改卡后)
+make build-index
 
 # 4. 启动机器人服务
 uv run src/main.py

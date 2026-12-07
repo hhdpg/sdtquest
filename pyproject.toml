@@ -16,11 +16,6 @@ dependencies = [
     # LLM
     "httpx>=0.27",             # 异步 HTTP 客户端
 
-    # 代码解析
-    "tree-sitter>=0.22",
-    "tree-sitter-javascript>=0.21",
-    "beautifulsoup4>=4.12",    # HTML 解析
-
     # 工具
     "pydantic>=2.6",
     "pydantic-settings>=2.2",

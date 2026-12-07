@@ -1,6 +1,6 @@
 # Makefile for dingtalk-qa-bot
 
-.PHONY: install run dev test lint format build-knowledge build-index parse-code clean push facts coverage eval eval-gate ab-rerank check-monitoring
+.PHONY: install run dev test lint format build-index clean push facts coverage eval eval-gate ab-rerank check-monitoring
 
 # 安装依赖
 install:
@@ -31,20 +31,12 @@ lint:
 format:
 	uv run ruff format src/ tests/
 
-# 构建知识库
-build-knowledge:
-	uv run scripts/build_knowledge.py
-
 # 构建卡片向量索引（默认本地；可选 provider=glm 或 all）
 # 用法: make build-index              → 本地 bge-m3
 #       make build-index provider=glm → 远程 GLM embedding-3
 #       make build-index provider=all → 两份都建
 build-index:
 	uv run scripts/build_index.py --provider $(or $(provider),local)
-
-# 解析代码
-parse-code:
-	uv run scripts/parse_code.py --project-root $(PROJECT_ROOT)
 
 # 抽取前后端代码事实（菜单路径/页面/按钮/权限点/接口/报错文案）
 # 仓库位置可用环境变量覆盖：SDT_FE_ROOT / SDT_BE_ROOT
