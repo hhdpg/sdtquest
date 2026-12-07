@@ -558,7 +558,7 @@ class ChromaVectorStore:
             # 注意不能用 `TYPE_MAP.get(raw, KnowledgeType(raw))`——Python 会
             # 先求值默认参数，对 "task" 等卡型直接抛 ValueError。
             try:
-                from scripts.card_loader import TYPE_MAP
+                from src.rag.card_loader import TYPE_MAP
 
                 if raw_type in TYPE_MAP:
                     item_type = TYPE_MAP[raw_type]

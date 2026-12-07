@@ -23,10 +23,10 @@ from src.rag.embedding import EmbeddingService
 from src.rag.retriever import HybridRetriever
 from src.rag.vectorstore import ChromaVectorStore
 from src.llm.factory import collection_for
-from scripts.card_loader import load_cards
+from src.rag.card_loader import load_cards
 from scripts.eval_cards import CASES, REAL_QUESTIONS
 
-# 卡片加载与转换统一走 scripts/card_loader.py，
+# 卡片加载与转换统一走 src/rag/card_loader.py，
 # 保证「评估时向量化什么」与「建库时向量化什么」完全一致。
 
 
@@ -50,7 +50,7 @@ async def build_index(cards: list[dict], clear: bool = True, provider: str = "lo
         await store.clear()
 
     print(f"🔢 [{provider}] {len(cards)} 张卡 → 多视角视图...")
-    from scripts.card_loader import build_views
+    from src.rag.card_loader import build_views
 
     views = [v for c in cards for v in build_views(c)]
     # 与 build_index.py 用同一份视图文本，避免建库/评估两处漂移

@@ -138,14 +138,14 @@ class TestBuildViews:
     """build_views 产出三类视图。"""
 
     def test_has_three_view_types(self):
-        from scripts.card_loader import build_views
+        from src.rag.card_loader import build_views
 
         views = build_views(_card())
         kinds = {v.view for v in views}
         assert kinds == {"qa", "summary", "detail"}
 
     def test_vector_id_format(self):
-        from scripts.card_loader import build_views
+        from src.rag.card_loader import build_views
 
         views = build_views(_card())
         for v in views:
@@ -153,7 +153,7 @@ class TestBuildViews:
             assert v.vector_id.startswith("order-flow-approval#")
 
     def test_qa_view_has_question_patterns(self):
-        from scripts.card_loader import build_views
+        from src.rag.card_loader import build_views
 
         card = _card(question_patterns=["为什么我的单一直在待审批"])
         qa = next(v for v in build_views(card) if v.view == "qa")
@@ -161,7 +161,7 @@ class TestBuildViews:
 
     def test_qa_view_has_error_signatures(self):
         # 用户直接粘贴报错来问时，报错原文必须在 qa 视图里才能被召回
-        from scripts.card_loader import build_views
+        from src.rag.card_loader import build_views
 
         card = _card(error_signatures=["当前时间不在店铺配送时间内，请更改"])
         views = build_views(card)
@@ -170,7 +170,7 @@ class TestBuildViews:
         assert "当前时间不在店铺配送时间内" in qa.metadata.get("error_signatures", "")
 
     def test_detail_view_falls_back_to_body(self):
-        from scripts.card_loader import build_views
+        from src.rag.card_loader import build_views
 
         views = build_views(_card())  # 无 detail
         detail_views = [v for v in views if v.view == "detail"]
@@ -178,7 +178,7 @@ class TestBuildViews:
         assert "流程" in detail_views[0].text
 
     def test_detail_view_used_when_present(self):
-        from scripts.card_loader import build_views
+        from src.rag.card_loader import build_views
 
         card = _card(detail="## 细节\n这是详情层的内容。")
         views = build_views(card)
@@ -186,7 +186,7 @@ class TestBuildViews:
         assert "这是详情层的内容" in detail_text
 
     def test_metadata_complete(self):
-        from scripts.card_loader import build_views
+        from src.rag.card_loader import build_views
 
         for v in build_views(_card()):
             assert v.metadata["card_id"] == "order-flow-approval"

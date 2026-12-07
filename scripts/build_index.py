@@ -35,14 +35,14 @@ from src.config import settings
 from src.llm.factory import SUPPORTED_PROVIDERS, collection_for
 from src.rag.embedding import EmbeddingService
 from src.rag.vectorstore import ChromaVectorStore
-from scripts.card_loader import (
+from src.rag.card_loader import (
     build_views,
     compute_fingerprint,
     load_cards,
     write_manifest,
 )
 
-# 卡片加载与转换统一走 scripts/card_loader.py，避免与评估脚本两处漂移
+# 卡片加载与转换统一走 src/rag/card_loader.py，避免与评估脚本两处漂移
 
 
 async def build_for_provider(provider: str, cards: list[dict], clear: bool) -> int:

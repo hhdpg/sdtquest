@@ -802,6 +802,6 @@ def card_ids() -> set[str]:
     """已知卡片 ID 集合（用于校验黄金集不写错卡名）。"""
     from pathlib import Path
 
-    from scripts.card_loader import load_cards
+    from src.rag.card_loader import load_cards
 
     return {c["card_id"] for c in load_cards(Path("data/cards"))}
