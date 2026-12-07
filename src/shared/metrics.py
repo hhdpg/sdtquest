@@ -119,6 +119,24 @@ def set_help(name: str, text: str) -> None:
     _help[name] = text
 
 
+def register_histogram(name: str, labels: dict[str, str] | None = None) -> None:
+    """
+    登记一个空直方图（count=0），让指标在「尚无观测」时就出现在输出里。
+
+    为什么不直接 observe(0)：那会污染分位数（把 0 秒当成一次真实耗时）。
+    这里只建空桶，渲染出 `_bucket{le=...} 0` / `_count 0` / `_sum 0`，
+    使 rate()/histogram_quantile() 在冷启动期间也有可计算的序列。
+
+    Args:
+        name: 指标名
+        labels: 标签字典
+    """
+    key = _label_key(labels)
+    with _LOCK:
+        if key not in _histograms[name]:
+            _histograms[name][key] = {"buckets": [0] * len(_BUCKETS), "sum": 0.0, "count": 0}
+
+
 def _render_one(name: str, kind: str) -> list[str]:
     lines: list[str] = []
     help_text = _help.get(name)

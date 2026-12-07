@@ -232,6 +232,87 @@ async def _check_index_consistency() -> dict:
     return result
 
 
+def _prime_metrics() -> None:
+    """
+    启动时预置核心计数器为 0，避免冷启动期间指标缺失。
+
+    Prometheus 对「从未出现」的计数器算不出 rate/increase，告警与看板会
+    在重启后到第一次流量之间出现空窗。这里按受控标签基数提前登记 0 值。
+    仅登记「有限且固定的标签组合」，不引入高基数。
+    """
+    from src.shared.metrics import inc, register_histogram
+
+    # 检索结果分布
+    for outcome in ("confirmed", "unconfirmed", "empty", "error"):
+        inc("sdt_retrieval_total", {"outcome": outcome}, 0)
+    # 问答状态
+    for status in ("success", "no_match", "error"):
+        inc("sdt_qa_answers_total", {"status": status}, 0)
+    # 未命中分型
+    for reason in ("refusal", "gap", "low_relevance", "clarify"):
+        inc("sdt_qa_no_match_total", {"reason": reason}, 0)
+    # LLM 错误/降级
+    inc("sdt_llm_errors_total", {"stage": "generate"}, 0)
+    inc("sdt_llm_errors_total", {"stage": "service"}, 0)
+    inc("sdt_llm_degraded_total", None, 0)
+    # 精排
+    for outcome in ("ok", "fallback", "error"):
+        inc("sdt_rerank_total", {"outcome": outcome}, 0)
+    # 运行时状态
+    for component in ("dedup", "rate_touch", "rate_read", "image"):
+        inc("sdt_redis_fallback_total", {"component": component}, 0)
+    for reason in ("not_ready", "full"):
+        inc("sdt_bot_queue_dropped_total", {"reason": reason}, 0)
+    # 耗时直方图：登记空桶（不 observe 0，避免污染分位数）
+    register_histogram("sdt_qa_seconds")
+    register_histogram("sdt_retrieval_seconds")
+    register_histogram("sdt_rerank_seconds", {"mode": settings.RERANKER_MODE or "off"})
+
+
+def _create_question_repo(db_manager):
+    """
+    按 QUESTION_SOURCE 组装问答仓储。
+
+    - sqlite（默认）：本地单机，行为与改造前一致。
+    - mysql：读 qa_bot_record（多副本共享）。MySQL 未启用或连通性探测
+      失败时**自动回退 sqlite**，保证日报/看板/洞察不因读源故障而空白。
+
+    Args:
+        db_manager: SQLite 管理器（sqlite 源与回退都依赖它）
+
+    Returns:
+        实现了 QuestionRepository 接口的实例
+    """
+    from src.infrastructure.repositories.question_repo import SQLiteQuestionRepository
+
+    source = (settings.QUESTION_SOURCE or "sqlite").strip().lower()
+    if source == "mysql":
+        if not settings.MYSQL_ENABLED:
+            logger.warning("QUESTION_SOURCE=mysql 但 MYSQL_ENABLED=false，回退 sqlite")
+            return SQLiteQuestionRepository(db_manager=db_manager)
+        try:
+            from src.infrastructure.repositories.mysql_question_repo import (
+                MySQLQuestionRepository,
+                warmup,
+            )
+
+            repo = MySQLQuestionRepository()
+            # 预热连接池：首次 TCP 握手到远程库可达数秒。启动阶段同步预热，
+            # 保证服务 ready 时池里已有连接，首个请求不必付建连代价。
+            # 预热满池（池大小），并发请求都能复用而非竞相建连。
+            warmup(settings.MYSQL_POOL_SIZE)
+            logger.info("问答仓储：MySQL（读 qa_bot_record，连接池已预热）")
+            return repo
+        except Exception as e:
+            logger.warning(
+                "MySQL 问答读源不可用，回退 sqlite | error={}", str(e)
+            )
+            return SQLiteQuestionRepository(db_manager=db_manager)
+
+    logger.info("问答仓储：SQLite（读 question_records）")
+    return SQLiteQuestionRepository(db_manager=db_manager)
+
+
 def create_services(infra: dict) -> dict:
     """
     创建业务服务实例。
@@ -662,6 +743,11 @@ async def lifespan(app):
 
     # 索引一致性检查（卡片与向量集合是否同步，不同步仅告警不阻断）
     index_status = await _check_index_consistency()
+
+    # 预置核心指标为 0：Prometheus 的 rate()/increase() 对「尚未出现」的
+    # 指标算不出值，若等第一次流量才产生，冷启动期间告警会漏报。这里把
+    # 计数器提前登记为 0，让 /metrics 从一开始就有完整结构（看板/告警可见）。
+    _prime_metrics()
 
     # 创建服务
     services = create_services(infra)
