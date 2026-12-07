@@ -14,6 +14,7 @@ import time
 from loguru import logger
 
 from src.config import settings
+from src.shared.metrics import inc
 
 
 class MessageDeduper:
@@ -53,6 +54,7 @@ class MessageDeduper:
                 return not bool(acquired)
             except Exception as e:
                 logger.warning("Redis 去重失败，回退内存 | error={}", str(e))
+                inc("sdt_redis_fallback_total", {"component": "dedup"})
         return self._mem_is_duplicate(message_id)
 
     def _mem_is_duplicate(self, message_id: str) -> bool:
@@ -120,6 +122,7 @@ class RateLimiter:
                 return
             except Exception as e:
                 logger.warning("Redis 更新限流失效，回退内存 | error={}", str(e))
+                inc("sdt_redis_fallback_total", {"component": "rate_touch"})
         self._last[sender_id] = now
         if len(self._last) > 5000:
             cutoff = now - 600
@@ -135,6 +138,7 @@ class RateLimiter:
                 return float(raw) if raw else 0.0
             except Exception as e:
                 logger.warning("Redis 读限流失效，回退内存 | error={}", str(e))
+                inc("sdt_redis_fallback_total", {"component": "rate_read"})
         return self._last.get(sender_id, 0.0)
 
 
@@ -162,6 +166,7 @@ class ImageContextCache:
                 return
             except Exception as e:
                 logger.warning("Redis 写截图缓存失败，回退内存 | error={}", str(e))
+                inc("sdt_redis_fallback_total", {"component": "image"})
         self._memory[session_key] = (context, time.time())
         if len(self._memory) > 500:
             cutoff = time.time() - self._ttl

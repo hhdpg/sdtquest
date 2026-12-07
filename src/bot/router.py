@@ -24,6 +24,7 @@ from src.bot.handler import BotHandler
 from src.config import settings
 from src.domain.exceptions import DingTalkAPIError
 from src.infrastructure.external.dingtalk_client import DingTalkClient
+from src.shared.metrics import inc
 
 
 def _load_json_maybe(value: Any) -> Any:
@@ -347,6 +348,7 @@ class BotRouter:
                 "后台队列不可用，丢弃消息 | msg_id={}",
                 str(message_data.get("message_id", ""))[:20],
             )
+            inc("sdt_bot_queue_dropped_total", {"reason": "not_ready"})
             return
 
         self._loop.call_soon_threadsafe(self._enqueue, message_data)
@@ -363,6 +365,7 @@ class BotRouter:
                 settings.BOT_QUEUE_SIZE,
                 str(message_data.get("message_id", ""))[:20],
             )
+            inc("sdt_bot_queue_dropped_total", {"reason": "full"})
 
     @staticmethod
     def _parse_card_callback(callback: Any) -> dict[str, Any] | None:

@@ -23,6 +23,7 @@ import uvicorn
 from loguru import logger
 
 from src.config import settings
+from src.shared.metrics import set_gauge
 
 
 # ============================================================================
@@ -143,7 +144,7 @@ async def _check_index_consistency() -> dict:
 
     result: dict[str, dict] = {}
     try:
-        from scripts.card_loader import compute_fingerprint, load_cards, read_manifest
+        from src.rag.card_loader import compute_fingerprint, load_cards, read_manifest
 
         cards = load_cards(Path("data/cards"))
         card_count = len(cards)
@@ -201,6 +202,11 @@ async def _check_index_consistency() -> dict:
             "cards": card_count,
             "fingerprint": current_fp,
         }
+
+        # 指标：索引条数与卡数（按 provider），供看板发现「索引空/过期」
+        set_gauge("sdt_index_vectors", n, {"provider": provider})
+        set_gauge("sdt_index_cards", card_count, {"provider": provider})
+        set_gauge("sdt_index_consistent", 1 if consistent else 0, {"provider": provider})
 
         if is_current and not consistent:
             # 当前生效 provider 不一致 → error，需立即修复

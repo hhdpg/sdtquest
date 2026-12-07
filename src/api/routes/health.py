@@ -6,11 +6,31 @@
 from pathlib import Path
 
 from fastapi import APIRouter, Request
+from fastapi.responses import PlainTextResponse
 from loguru import logger
 
 from src.config import settings
+from src.shared.metrics import render_prometheus
 
 router = APIRouter(tags=["health"])
+
+
+@router.get("/metrics", summary="Prometheus 指标", response_class=PlainTextResponse)
+async def metrics() -> PlainTextResponse:
+    """
+    Prometheus 文本格式指标端点。
+
+    暴露检索/问答/LLM/索引/Redis 回退等运行时指标，供 Prometheus 抓取。
+    指标为进程内聚合，重启清零（需要跨重启保留时由 Prometheus 侧持久化）。
+
+    Returns:
+        Prometheus 文本格式响应
+    """
+    return PlainTextResponse(
+        render_prometheus(),
+        media_type="text/plain; version=0.0.4; charset=utf-8",
+    )
+
 
 
 @router.get("/health", summary="健康检查")

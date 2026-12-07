@@ -38,6 +38,7 @@ from src.rag.pipeline import RAGPipeline, RAGResult
 from src.rag.query_rewrite import QueryRewriter
 from src.rag.thresholds import dense_confirm_threshold
 from src.shared.constants import REFUSAL_MARKERS
+from src.shared.metrics import inc, observe
 from src.shared.utils import strip_think_tags
 
 
@@ -371,6 +372,7 @@ class QAService:
                 logger.info("缺上下文需澄清 | question={}", question_text[:50])
                 answer = self._create_clarify_answer(question, clarify)
                 self._save_record(question, answer)
+                self._record_answer_metrics(answer, start_time)
                 return answer
 
             # RAG 检索
@@ -390,6 +392,8 @@ class QAService:
                     "LLM 生成失败，降级返回检索原文 | question_id={} | error={}",
                     question.id, str(e),
                 )
+                inc("sdt_llm_errors_total", {"stage": "generate"})
+                inc("sdt_llm_degraded_total")
                 answer = self._build_degrade_answer(question, rag_result, category)
                 degraded = True
 
@@ -401,6 +405,7 @@ class QAService:
                     "问答完成（降级）| status={} | latency={:.1f}s | sources={}",
                     answer.status.value, latency, len(answer.sources),
                 )
+                self._record_answer_metrics(answer, start_time)
                 return answer
 
             # 后处理
@@ -486,6 +491,7 @@ class QAService:
 
         except LLMServiceError as e:
             logger.error("LLM 服务错误 | question_id={} | error={}", question.id, str(e))
+            inc("sdt_llm_errors_total", {"stage": "service"})
             answer = self._create_error_answer(question, "服务繁忙，请稍后再试")
 
         except Exception as e:
@@ -504,7 +510,24 @@ class QAService:
             len(answer.sources),
         )
 
+        # 埋点：总耗时 + 状态分布 + 未命中分型（标签基数受控）
+        self._record_answer_metrics(answer, start_time)
+
         return answer
+
+    @staticmethod
+    def _record_answer_metrics(answer: Answer, start_time: float) -> None:
+        """
+        记录一次问答的结果埋点。
+
+        Args:
+            answer: 最终答案
+            start_time: 本次问答开始的时间戳（time.time）
+        """
+        observe("sdt_qa_seconds", time.time() - start_time)
+        inc("sdt_qa_answers_total", {"status": answer.status.value})
+        if answer.no_match_reason:
+            inc("sdt_qa_no_match_total", {"reason": answer.no_match_reason})
 
     async def _classify_question(self, question_text: str) -> QuestionCategory | None:
         """
