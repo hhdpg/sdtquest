@@ -1,6 +1,6 @@
 # Makefile for dingtalk-qa-bot
 
-.PHONY: install run dev test lint format build-knowledge build-index parse-code clean push facts coverage
+.PHONY: install run dev test lint format build-knowledge build-index parse-code clean push facts coverage eval eval-gate ab-rerank
 
 # 安装依赖
 install:
@@ -54,6 +54,24 @@ facts:
 # 路由 × 卡片覆盖率盘点（补卡优先级依据）
 coverage:
 	uv run scripts/route_coverage.py
+
+# 真实问答集回归（打印 Top-1 / Recall@k / MRR / 误确认 / 延迟）
+# 用法: make eval              → 本地 bge-m3
+#       make eval provider=glm → 远程 GLM embedding-3
+eval:
+	uv run scripts/eval_real.py --provider $(or $(provider),local) --verbose
+
+# 发布门禁：指标不达标返回非 0（供 CI 调用）
+eval-gate:
+	uv run scripts/eval_real.py --provider $(or $(provider),local)
+
+# rerank AB 对比（同一候选池上 rule vs onnx）
+# 前提：装可选依赖 `uv sync --extra rerank`，并准备 ONNX 模型目录
+# 用法: make ab-rerank                    → 默认 data/models/bge-reranker-v2-m3
+#       make ab-rerank model=/path/to/dir
+ab-rerank:
+	uv run scripts/ab_rerank.py --provider $(or $(provider),local) \
+		--onnx-model $(or $(model),data/models/bge-reranker-v2-m3) --verbose
 
 # 清理临时文件
 clean:

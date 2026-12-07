@@ -6,10 +6,12 @@
     · golden_cases（145 条）：生成层要点覆盖评测集。
     · **本文件**：只收真实钉钉用户的原话，用来检验「真实问法能否召回正确卡」。
 
-重要背景（2026-12-01 核查）:
+重要背景（2026-12-01 核查，2026-12-04 补充）:
     question_records 共 187 条，其中 **160 条是假数据**
     （`seed_classifier` 120 条模板问法 + `api_debug` 40 条），
-    真实用户提问只有 26 条、去重约 20 条。因此本集规模小，
+    真实用户提问只有 26 条、去重约 20 条。2026-12-04 再次从
+    `question_records` 去重抽取真实提问（含反馈标记样本），逐条人工
+    判定 gold 后补充到本集；至此真实问法约 28 条。规模仍小，
     但它是唯一没有循环验证污染的样本，每新增一条都很珍贵。
 
 维护约定:
@@ -34,6 +36,10 @@ class RealCase:
     answerable: bool = True
     # 缺什么才能回答，用于收起时的提示语（如「需要截图或报错原文」）
     missing_context: str = ""
+    # 主题相关但答不了细节：库里有同主题卡，却不覆盖用户问的具体字段/参数。
+    # 正确行为是给相关卡并说明不覆盖、或先澄清，而不是拿相关卡硬答。
+    # 这类单列统计，不与「完全无卡」的澄清样本混算。
+    partial: bool = False
 
 
 REAL_CASES: tuple[RealCase, ...] = (
@@ -77,6 +83,24 @@ REAL_CASES: tuple[RealCase, ...] = (
         "sdt-rule-order-creator-trace",
     ),
     RealCase("顺店通 的这个标签是怎么用的呀", "sdt-task-order-tag"),
+    # ── 下单配置 / 三方物流（2026-12-04 从 question_records 去重补充）──
+    # 「批量下单能否发非顺丰」的答案是三方物流导入，而非普通批量导入；
+    # 配置入口在 sdt-task-third-logistics，答案卡取导入流程那张。
+    RealCase("批量下单能下非顺丰单吗", "order-task-third-logistics-import"),
+    RealCase("三方物流配置怎么配置的", "sdt-task-third-logistics"),
+    # 「月结卡号未验证」与既有样本同义，gold 一并归到月结验证卡
+    RealCase("接口下单报月结卡号未验证，怎么处理", "sdt-task-verify-monthly-account"),
+    # ── 主题相关但答不了细节（2026-12-04 从 question_records 去重补充）──
+    # 库里有同主题卡（参数/字段/配置表），但都不覆盖用户问的具体项；
+    # 正确行为是说明不覆盖或澄清，拿相关卡硬答属于「部分相关误确认」。
+    RealCase("接口下单需要哪些参数", answerable=False, partial=True,
+             missing_context="具体接口名或对接文档"),
+    RealCase("运单列表也能返回保价信息吗", answerable=False, partial=True,
+             missing_context="具体查询接口或字段名"),
+    RealCase("安踏月结配置表导入哪些字段", answerable=False, partial=True,
+             missing_context="配置表模板或字段清单"),
+    RealCase("安踏月季配置表导入有哪些字段", answerable=False, partial=True,
+             missing_context="配置表模板或字段清单"),
     # ── 无法作答：缺必要条件 ──
     RealCase("图片中报的什么问题", answerable=False,
              missing_context="截图或报错原文"),
@@ -97,5 +121,10 @@ def answerable_cases() -> tuple[RealCase, ...]:
 
 
 def unanswerable_cases() -> tuple[RealCase, ...]:
-    """取「应当澄清或拒答」的样本，用于误答率统计。"""
-    return tuple(c for c in REAL_CASES if not c.answerable)
+    """取「应当澄清或拒答」的样本（不含主题相关但答不了细节的 partial）。"""
+    return tuple(c for c in REAL_CASES if not c.answerable and not c.partial)
+
+
+def partial_cases() -> tuple[RealCase, ...]:
+    """取「主题有卡但不覆盖细节」的样本，单列统计误确认率。"""
+    return tuple(c for c in REAL_CASES if not c.answerable and c.partial)
