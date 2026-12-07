@@ -784,9 +784,5 @@ def main() -> None:
     )
 
 
-# 创建应用实例（兼容旧的启动方式）
-app = create_app()
-
-
 if __name__ == "__main__":
     main()

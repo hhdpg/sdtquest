@@ -8,11 +8,11 @@ install:
 
 # 开发模式运行(热重载)
 dev:
-	uv run uvicorn src.main:app --reload --host 0.0.0.0 --port 8000
+	uv run uvicorn "src.main:create_app" --factory --reload --host 0.0.0.0 --port 8000
 
 # 生产模式运行
 run:
-	uv run uvicorn src.main:app --host 0.0.0.0 --port 8000
+	uv run uvicorn "src.main:create_app" --factory --host 0.0.0.0 --port 8000
 
 # 运行所有测试
 test:

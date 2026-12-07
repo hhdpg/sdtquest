@@ -2211,7 +2211,7 @@ uv run mypy src/
 uv run pytest tests/ -v --cov=src
 
 # 运行开发服务器
-uv run uvicorn src.main:app --reload
+uv run uvicorn "src.main:create_app" --factory --reload
 
 # 构建知识库
 uv run scripts/build_knowledge.py
