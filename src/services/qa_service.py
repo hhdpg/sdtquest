@@ -37,6 +37,7 @@ from src.domain.ports import LLMClient, GenerateOptions
 from src.rag.pipeline import RAGPipeline, RAGResult
 from src.rag.query_rewrite import QueryRewriter
 from src.rag.thresholds import dense_confirm_threshold
+from src.shared.commands import clarify_missing_context
 from src.shared.constants import REFUSAL_MARKERS
 from src.shared.metrics import inc, observe
 from src.shared.utils import strip_think_tags
@@ -586,26 +587,9 @@ class QAService:
         if getattr(question, "image_context", "").strip():
             return ""
 
-        # 指代类提问：指向「刚才那张图 / 那个报错」但没有可指代的内容
-        image_refs = ("图片", "截图", "图里", "图中", "看图", "这张图", "上面那张")
-        error_refs = ("这个报错", "这个错误", "这是什么报错", "报的什么错", "报什么错")
-        if any(m in text for m in image_refs):
-            return "请把出问题的截图发出来，或粘贴完整的报错提示原文"
-        if any(m in text for m in error_refs) and len(text) <= 20:
-            return "请粘贴完整的报错提示原文或截图"
-
-        # 「帮忙看下什么情况」这类泛化求助：没说现象，无从检索。
-        # 注意要求同时含「看/什么情况」且整体很短，避免误伤正常提问。
-        vague_help = ("帮忙看下", "帮忙看看", "看下什么情况", "这是怎么回事")
-        if any(m in text for m in vague_help) and len(text) <= 25:
-            return "请补充具体现象：在哪个页面、点了什么操作、看到什么提示"
-
-        # 纯追问/表态（「你确定？」「真的吗」）：没有可检索的业务内容
-        chit_chat = {"你确定？", "你确定", "真的吗", "是吗", "确定吗", "是吗？"}
-        if text.rstrip("？?。.") in {c.rstrip("？?。.") for c in chit_chat}:
-            return "请描述具体的业务问题，我来帮你查"
-
-        return ""
+        # 词表与匹配逻辑集中在 src/shared/commands.py，与 handler 共用同一份，
+        # 避免「图片指代词」等在两处各写一份导致漂移。
+        return clarify_missing_context(text)
 
     def _create_clarify_answer(self, question: Question, missing: str) -> Answer:
         """

@@ -98,3 +98,103 @@ class TestDescribeImages:
         )
         result = await service.describe_images(["bad", "good"])
         assert result.ok
+
+
+class TestVisionBackendAndCache:
+    """视觉后端可切换 + 识别结果缓存（5.6 解耦）。"""
+
+    def _make(self, monkeypatch, tmp_path, backend, glm, ollama):
+        from src.config import settings
+        from src.shared.cache import LRUCache
+
+        monkeypatch.setattr(settings, "VISION_ENABLED", True)
+        monkeypatch.setattr(settings, "VISION_BACKEND", backend)
+        cache = LRUCache(max_size=8, ttl_seconds=300, name="vision-test")
+        return VisionService(
+            dingtalk=glm.dingtalk,
+            glm=glm.client,
+            ollama=ollama.client,
+            backend=backend,
+            cache=cache,
+        )
+
+    def _clients(self):
+        from types import SimpleNamespace
+        from unittest.mock import AsyncMock, MagicMock
+
+        dingtalk = MagicMock()
+        dingtalk.download_robot_image = AsyncMock(return_value=PNG_BYTES)
+        glm_client = MagicMock()
+        glm_client.generate_with_image = AsyncMock(return_value="GLM 识别结果")
+        ollama_client = MagicMock()
+        ollama_client.generate_vision = AsyncMock(return_value="本地识别结果")
+        return (
+            SimpleNamespace(client=glm_client, dingtalk=dingtalk),
+            SimpleNamespace(client=ollama_client),
+        )
+
+    @pytest.mark.asyncio
+    async def test_local_backend_no_glm_key(self, monkeypatch, tmp_path):
+        """local 后端即使没有 GLM Key 也启用并走本地模型"""
+        from src.config import settings
+
+        glm, ollama = self._clients()
+        svc = self._make(monkeypatch, tmp_path, "local", glm, ollama)
+        monkeypatch.setattr(settings, "GLM_API_KEY", "")
+
+        assert svc.enabled is True
+        result = await svc.describe_images(["c1"])
+        assert result.ok
+        assert result.text == "本地识别结果"
+        ollama.client.generate_vision.assert_awaited_once()
+        glm.client.generate_with_image.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_glm_backend_requires_key(self, monkeypatch, tmp_path):
+        """glm 后端缺少 Key 时判定为未启用"""
+        from src.config import settings
+
+        glm, ollama = self._clients()
+        svc = self._make(monkeypatch, tmp_path, "glm", glm, ollama)
+        monkeypatch.setattr(settings, "GLM_API_KEY", "")
+
+        assert svc.enabled is False
+        result = await svc.describe_images(["c1"])
+        assert not result.ok
+        assert "GLM_API_KEY" in result.error
+
+    @pytest.mark.asyncio
+    async def test_cache_hit_skips_second_call(self, monkeypatch, tmp_path):
+        """同一张图第二次识别命中缓存，不再调用视觉模型"""
+        glm, ollama = self._clients()
+        svc = self._make(monkeypatch, tmp_path, "glm", glm, ollama)
+
+        first = await svc.describe_images(["c1"], user_text="这是什么")
+        assert first.ok and not first.cached
+        second = await svc.describe_images(["c1"], user_text="这是什么")
+        assert second.ok and second.cached
+        assert second.text == first.text
+        glm.client.generate_with_image.assert_awaited_once()
+
+    @pytest.mark.asyncio
+    async def test_cache_key_differs_by_user_text(self, monkeypatch, tmp_path):
+        """同一张图但用户说明不同，视为不同请求，不命中缓存"""
+        glm, ollama = self._clients()
+        svc = self._make(monkeypatch, tmp_path, "glm", glm, ollama)
+
+        await svc.describe_images(["c1"], user_text="这是什么报错")
+        await svc.describe_images(["c1"], user_text="怎么处理")
+        assert glm.client.generate_with_image.await_count == 2
+
+    @pytest.mark.asyncio
+    async def test_error_not_cached(self, monkeypatch, tmp_path):
+        """识别失败不写缓存"""
+        from src.domain.exceptions import LLMServiceError
+
+        glm, ollama = self._clients()
+        glm.client.generate_with_image = AsyncMock(side_effect=LLMServiceError("限流"))
+        svc = self._make(monkeypatch, tmp_path, "glm", glm, ollama)
+
+        r1 = await svc.describe_images(["c1"])
+        assert not r1.ok
+        assert svc.cache.size == 0

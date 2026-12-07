@@ -30,29 +30,16 @@ from src.domain.enums import AnswerStatus
 from src.domain.exceptions import LLMServiceError, QuestionProcessingError
 from src.domain.models import Answer, Message
 from src.services.qa_service import QAService
+from src.shared.commands import (
+    is_negative_feedback,
+    match_command,
+    refers_to_image,
+)
 from src.shared.constants import DISCLAIMER_MESSAGE
 
 if TYPE_CHECKING:
     from src.services.duty_service import DutyService
     from src.services.vision_service import VisionService
-
-
-# 反馈词表：短消息（≤6 字）包含任一即视为反馈指令。
-# 覆盖「已解决 / 解决了 / 问题已解决 / 有用」与「没用 / 未解决 / 答非所问」
-# 及带修饰的口语（「已解决，谢谢」由标点剥离 + 包含匹配覆盖）。
-FEEDBACK_WORDS: tuple[str, ...] = (
-    "已解决", "解决了", "解决啦", "有用", "好用",
-    "没用", "没有用", "没啥用", "用不了", "不好用", "未解决", "没解决",
-    "还是不行", "答非所问", "不对", "不准确",
-)
-
-# 负面反馈词：命中即判 useless，其余判 resolved。
-# 注意「没有用 / 没啥用」必须显式列出：它们不含连续子串「没用」，
-# 且「没有用」含正向词「有用」，漏列会被误判成已解决。
-NEGATIVE_FEEDBACK_WORDS: tuple[str, ...] = (
-    "没用", "没有用", "没啥用", "用不了", "不好用", "未解决", "没解决",
-    "还是不行", "答非所问", "不对", "不准确",
-)
 
 
 class BotHandler:
@@ -568,7 +555,7 @@ class BotHandler:
 
     def _refers_to_image(self, text: str) -> bool:
         """
-        判断一句文字提问是否在指代「刚才那张图」。
+        判断一句文字提问是否在指代「刚才那张图」（词表见 `src/shared/commands.py`）。
 
         Args:
             text: 用户文本
@@ -576,10 +563,7 @@ class BotHandler:
         Returns:
             True 表示文本提到图片/截图相关内容
         """
-        if not text:
-            return False
-        markers = ("图片", "截图", "图里", "图中", "看图", "这张图", "上面那张")
-        return any(m in text for m in markers)
+        return refers_to_image(text)
 
     async def _remember_image(self, session_key: str, context: str) -> None:
         """缓存会话最近一次的截图识别内容（10 分钟有效）。"""
@@ -591,11 +575,7 @@ class BotHandler:
 
     def _looks_like_feedback(self, text: str) -> bool:
         """
-        判断一条消息是否为反馈指令。
-
-        只认短句（剥掉标点后 ≤6 字），避免把「这个问题已解决了吗」之类的
-        正常提问误当反馈；短句含明确反馈词即视为反馈，容忍「已解决，谢谢」
-        「用不了」「没啥用」这类带修饰的说法。
+        判断一条消息是否为反馈指令（词表见 `src/shared/commands.py`）。
 
         Args:
             text: 已剥离 @ 的文本
@@ -603,12 +583,8 @@ class BotHandler:
         Returns:
             True 表示应按反馈处理
         """
-        compact = (text or "").strip()
-        # 去掉常见标点/空白，只留文字，便于包含匹配
-        normalized = re.sub(r"[\s，。,.!！?？~～、；;：:]+", "", compact)
-        if not normalized or len(normalized) > 6:
-            return False
-        return any(word in normalized for word in FEEDBACK_WORDS)
+        spec = match_command(text)
+        return spec is not None and spec.name == "feedback"
 
     async def _handle_feedback(
         self,
@@ -631,8 +607,7 @@ class BotHandler:
             await self._reply_plain(conversation_id, session_webhook, "收到你的反馈，谢谢。")
             return
 
-        normalized = re.sub(r"[\s，。,.!！?？~～、；;：:]+", "", (text or "").strip())
-        negative = any(word in normalized for word in NEGATIVE_FEEDBACK_WORDS)
+        negative = is_negative_feedback(text)
         feedback = "useless" if negative else "resolved"
 
         record_id = repo.find_latest_unresolved(sender_id)
@@ -656,10 +631,7 @@ class BotHandler:
 
     def _looks_like_registration(self, text: str, at_users: list[dict]) -> bool:
         """
-        判断一条消息是否为值班登记指令。
-
-        条件：文本含「值班/排班」关键词，且至少 @ 了一个带 staffId 的人。
-        这样普通提问里出现「值班」二字不会误触发。
+        判断一条消息是否为值班登记指令（词表见 `src/shared/commands.py`）。
 
         Args:
             text: 已剥离 @ 的消息文本
@@ -668,9 +640,8 @@ class BotHandler:
         Returns:
             True 表示应按登记处理
         """
-        if not any(kw in text for kw in ("值班", "排班")):
-            return False
-        return any((u.get("staff_id") or "").strip() for u in at_users or [])
+        spec = match_command(text, at_users=at_users)
+        return spec is not None and spec.name == "duty_registration"
 
     async def _handle_duty_registration(
         self,

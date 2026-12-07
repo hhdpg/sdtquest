@@ -60,12 +60,21 @@ class Settings(BaseSettings):
     # 截图先用视觉模型转成文字描述，再合并进同一 RAG 链路作答。
     # 视觉模型独立于 LLM_PROVIDER：即使切到本地文本模型，看图仍走 GLM。
     VISION_ENABLED: bool = True
+    # 视觉后端：glm（默认，远程 glm-4v-flash）| local（本地 Ollama 多模态模型）。
+    # 选 local 时不再强制要求 GLM_API_KEY：GLM 挂掉/无 key 也能继续识图。
+    VISION_BACKEND: str = "glm"
+    # 本地视觉模型（VISION_BACKEND=local 时生效，需 Ollama 已 pull 该模型）
+    OLLAMA_VISION_MODEL: str = "qwen2.5vl:7b"
     GLM_VISION_MODEL: str = "glm-4v-flash"
     VISION_TIMEOUT: int = 60
     # 单张图片超过该大小先压缩，避免 base64 过大撑爆请求
     VISION_MAX_IMAGE_MB: float = 5.0
     # 一次最多处理几张图（多图只取前几张，控制 token）
     VISION_MAX_IMAGES: int = 2
+    # 识别结果缓存条数与有效期：同一张图重复发送（如连发两次报错截图）
+    # 直接命中缓存，省一次视觉调用。按图片内容的 sha1 做 key。
+    VISION_CACHE_SIZE: int = 128
+    VISION_CACHE_TTL_SECONDS: int = 1800
 
     # ── RAG ──
     CHROMA_PERSIST_DIR: str = "./data/chroma_db"

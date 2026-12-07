@@ -159,6 +159,84 @@ class OllamaClient:
                 logger.error("LLM 生成失败 | error={}", str(e))
                 raise LLMServiceError(f"LLM 生成失败: {e}") from e
 
+    async def generate_vision(
+        self,
+        prompt: str,
+        images_b64: list[str],
+        model: str | None = None,
+        options: GenerateOptions | None = None,
+    ) -> str:
+        """
+        使用本地 Ollama 多模态模型识别图片 + 文本（原生 /api/generate images）。
+
+        与 GLM 视觉方法同签名，供 VisionService 在 VISION_BACKEND=local 时使用，
+        使视觉能力不再强依赖 GLM Key。
+
+        Args:
+            prompt: 文本提示词
+            images_b64: 图片 base64 字符串列表（不含 data: 前缀）
+            model: 视觉模型名，默认取 OLLAMA_VISION_MODEL
+            options: 生成选项
+
+        Returns:
+            生成的文本
+
+        Raises:
+            LLMServiceError: 调用失败
+        """
+        async with self._semaphore:
+            try:
+                opts = options or GenerateOptions(temperature=0.2)
+                target_model = model or settings.OLLAMA_VISION_MODEL
+                timeout = float(getattr(settings, "VISION_TIMEOUT", self.timeout))
+
+                payload = {
+                    "model": target_model,
+                    "prompt": prompt,
+                    "images": images_b64,
+                    "stream": False,
+                    "options": {
+                        "temperature": opts.temperature,
+                        "num_predict": opts.max_tokens,
+                    },
+                }
+
+                async with create_direct_client(timeout=timeout) as client:
+                    response = await client.post(
+                        f"{self.base_url}/api/generate",
+                        json=payload,
+                    )
+                    response.raise_for_status()
+                    result = response.json()
+
+                text = result.get("response", "")
+                if not text.strip():
+                    raise LLMServiceError("本地视觉模型返回为空")
+                logger.info(
+                    "本地视觉识别完成 | model={} | text_len={}", target_model, len(text)
+                )
+                return text
+
+            except httpx.TimeoutException as e:
+                logger.error("本地视觉超时 | timeout={}s", self.timeout)
+                raise LLMServiceError("本地视觉识别超时") from e
+            except httpx.ConnectError as e:
+                logger.error("本地视觉连接失败 | url={}", self.base_url)
+                raise LLMServiceError(f"无法连接 Ollama 服务: {self.base_url}") from e
+            except httpx.HTTPStatusError as e:
+                logger.error(
+                    "本地视觉 HTTP 错误 | status={} | body={}",
+                    e.response.status_code, e.response.text[:200],
+                )
+                raise LLMServiceError(
+                    f"本地视觉 HTTP 错误: {e.response.status_code}"
+                ) from e
+            except LLMServiceError:
+                raise
+            except Exception as e:
+                logger.error("本地视觉识别失败 | error={}", str(e))
+                raise LLMServiceError(f"本地视觉识别失败: {e}") from e
+
     async def generate_stream(
         self,
         prompt: str,
