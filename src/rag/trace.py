@@ -37,6 +37,10 @@ class RetrievalTrace:
     rrf: list[str] = field(default_factory=list)
     # 规则重排后：[card_id, rule_score, dense_sim]
     rerank: list[tuple[str, float, float]] = field(default_factory=list)
+    # 精排 shadow 结果（reranker 只算不生效）：[card_id, reranker_score]
+    # 与 rerank 并列落库，便于事后对比「规则 vs reranker」逐条差异。
+    rerank_shadow: list[tuple[str, float]] = field(default_factory=list)
+    rerank_shadow_backend: str = ""
     # 最终进入 Prompt 的卡
     prompt_cards: list[str] = field(default_factory=list)
     prompt_truncated: bool = False
@@ -61,6 +65,10 @@ class RetrievalTrace:
                 [cid, round(rule, 3), round(sim, 4)]
                 for cid, rule, sim in self.rerank[:TOP_N]
             ],
+            "rerank_shadow": [
+                [cid, round(score, 4)] for cid, score in self.rerank_shadow[:TOP_N]
+            ],
+            "rerank_shadow_backend": self.rerank_shadow_backend,
             "prompt_cards": self.prompt_cards[:TOP_N],
             "prompt_truncated": self.prompt_truncated,
             "prompt_text": self.prompt_text,

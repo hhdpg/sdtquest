@@ -3,7 +3,9 @@
 实现 Dense + Sparse 混合检索，使用 RRF 融合排序。
 """
 
+import asyncio
 import re
+import time
 from collections import defaultdict
 from typing import Any
 
@@ -16,7 +18,7 @@ from src.rag.embedding import EmbeddingService
 from src.rag.thresholds import dense_confirm_threshold, is_glm_embedding
 from src.rag.trace import RetrievalTrace
 from src.rag.vectorstore import ChromaVectorStore
-
+from src.shared.metrics import inc, observe
 
 # 关键词检索的停用词：这些疑问/虚词几乎出现在任何问句中，
 # 作为 OR 条件只会引入噪声，不能反映问题的具体主题。
@@ -127,6 +129,33 @@ class HybridRetriever:
         Returns:
             按相关性排序的知识条目列表
         """
+        _start = time.perf_counter()
+        try:
+            items = await self._retrieve_impl(
+                query, top_k, threshold, category, filters, trace
+            )
+        except Exception:
+            # _retrieve_impl 内部已兜底返回 []，这里只兜极端异常，保证埋点不丢
+            observe("sdt_retrieval_seconds", time.perf_counter() - _start)
+            inc("sdt_retrieval_total", {"outcome": "error"})
+            raise
+        observe("sdt_retrieval_seconds", time.perf_counter() - _start)
+        outcome = "empty" if not items else (
+            "confirmed" if items[0].relevance_source in ("rule", "dense") else "unconfirmed"
+        )
+        inc("sdt_retrieval_total", {"outcome": outcome})
+        return items
+
+    async def _retrieve_impl(
+        self,
+        query: str,
+        top_k: int | None = None,
+        threshold: float | None = None,
+        category: QuestionCategory | None = None,
+        filters: dict[str, Any] | None = None,
+        trace: "RetrievalTrace | None" = None,
+    ) -> list[KnowledgeItem]:
+        """混合检索主体（原 retrieve 逻辑，埋点在外层包装）。"""
         # 根据问题类型调整参数
         if category:
             top_k = top_k or self._get_top_k_by_category(category)
@@ -210,6 +239,16 @@ class HybridRetriever:
                 query, candidates, dense_scored, top_k, dense_sim_by_id=dense_sim_by_id
             )
 
+            # ── 精排 shadow/on（可插拔 reranker）──
+            # off（默认）：什么都不做，下面这段直接返回，行为与本模块引入前一致。
+            # shadow：规则排序照常生效，reranker 只算分写入 trace 供对比，不改变结果。
+            # on：reranker 结果替换规则排序（后续灰度阶段启用）。
+            mode = (settings.RERANKER_MODE or "off").strip().lower()
+            if mode in ("shadow", "on"):
+                items = await self._apply_reranker(
+                    query, items, candidates, dense_sim_by_id, top_k, mode, trace
+                )
+
             # 规则只看 title/one_liner/anchors 的字面重合，口语换说法时会
             # 判 0，但语义召回（Dense 相似度）可能已经确认相关。这里把
             # 「语义已确认、规则未确认」的卡标记为 dense 来源，避免上层
@@ -250,6 +289,81 @@ class HybridRetriever:
         except Exception as e:
             logger.error("混合检索失败 | error={}", str(e))
             return []
+
+    async def _apply_reranker(
+        self,
+        query: str,
+        items: list[KnowledgeItem],
+        candidates: list[KnowledgeItem],
+        dense_sim_by_id: dict[str, float],
+        top_k: int,
+        mode: str,
+        trace: "RetrievalTrace | None",
+    ) -> list[KnowledgeItem]:
+        """
+        对规则重排结果叠加可插拔 reranker（shadow / on）。
+
+        shadow：只计算、只记录，**返回原 items**，绝不改变排序。
+        on：用 reranker 顺序替换规则顺序（relevance_source/dense_similarity 保留）。
+        任何异常都回退到原 items，保证问答主链路不因精排失败而中断。
+
+        Args:
+            query: 检索词
+            items: 规则重排后的候选（将作为基准）
+            candidates: 融合后的候选池（reranker 输入，顺序无关）
+            dense_sim_by_id: card_id → Dense 相似度
+            top_k: 返回条数
+            mode: shadow / on
+            trace: 分阶段记录（可写 shadow 结果）
+
+        Returns:
+            生效的候选（shadow 下恒等于入参 items）
+        """
+        from src.rag.rerank import RerankCandidate, create_reranker
+
+        try:
+            reranker = create_reranker(corpus_provider=self._load_corpus)
+            pool = candidates[: max(settings.RERANKER_TOP_N, 1)]
+            rerank_cands = [
+                RerankCandidate(
+                    card_id=it.id,
+                    card={"title": it.title, "body": it.content, "one_liner": it.one_liner},
+                    dense_similarity=dense_sim_by_id.get(it.id, 0.0),
+                )
+                for it in pool
+            ]
+            t0 = time.perf_counter()
+            result = await asyncio.wait_for(
+                reranker.rerank(query, rerank_cands, top_n=top_k),
+                timeout=settings.RERANKER_TIMEOUT_MS / 1000,
+            )
+            elapsed = time.perf_counter() - t0
+            observe("sdt_rerank_seconds", elapsed, {"mode": mode})
+            inc("sdt_rerank_total", {"outcome": "fallback" if result.fallback else "ok"})
+
+            if trace is not None:
+                # shadow 结果单独记录，不覆盖规则 rerank 字段
+                trace.rerank_shadow = [(cid, round(score, 4)) for cid, score in result.ranked]
+                trace.rerank_shadow_backend = f"{result.backend}:{mode}"
+
+            if mode == "shadow":
+                return items
+
+            # on：按 reranker 顺序重排，保留每张卡已有的分数/来源
+            by_id = {it.id: it for it in items}
+            ordered = [by_id[cid] for cid, _ in result.ranked if cid in by_id]
+            seen = {it.id for it in ordered}
+            ordered.extend(it for it in items if it.id not in seen)
+            return ordered or items
+
+        except Exception as e:
+            # 超时/模型缺失/后端异常：shadow 无所谓，on 也必须回退规则
+            inc("sdt_rerank_total", {"outcome": "error"})
+            logger.warning(
+                "精排未生效，保留规则排序 | mode={} | error={} | detail={}",
+                mode, str(e) or e.__class__.__name__, repr(e),
+            )
+            return items
 
     def _rerank_with_rules(
         self,
@@ -451,7 +565,7 @@ class HybridRetriever:
             return items
         by_cid = {c["card_id"]: c for c in corpus}
 
-        from scripts.card_loader import to_knowledge_item
+        from src.rag.card_loader import to_knowledge_item
 
         hydrated: list[KnowledgeItem] = []
         for it in items:
@@ -556,7 +670,7 @@ class HybridRetriever:
                 break
             if cid in seen or cid not in by_cid:
                 continue
-            from scripts.card_loader import to_knowledge_item
+            from src.rag.card_loader import to_knowledge_item
 
             try:
                 extra = to_knowledge_item(by_cid[cid])

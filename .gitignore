@@ -46,6 +46,7 @@ data/analytics.db-shm
 data/analytics.db-wal
 # 审核库补推缓冲（运行期数据，不入库）
 data/mysql_outbox.db
+data/models/
 data/cache/
 data/knowledge/
 data/logs/

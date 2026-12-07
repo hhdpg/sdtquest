@@ -106,6 +106,22 @@ class Settings(BaseSettings):
     # 0.03 约为 GLM 上相邻两名相似度差的常见量级，能触发明显误压、放过噪声抖动。
     RAG_DENSE_PROTECT_MARGIN: float = 0.03
 
+    # ── 检索精排（rerank）──
+    # 后端：rule（九条规则）/ onnx（本地 cross-encoder）/ http（远程 TEI）
+    # 模式：off（只规则）/ shadow（规则生效，reranker 只算分记录）/ on（reranker 生效）
+    # 默认 rule/off，等价于本模块引入前的行为；上线按 off→shadow→on 灰度。
+    RERANKER_BACKEND: str = "rule"
+    RERANKER_MODE: str = "off"
+    RERANKER_TOP_N: int = 10        # 送 cross-encoder 的候选上限（本地 AB 实测前 10 足够）
+    # 超时回退规则。本地 ONNX（CPU）实测 p50≈0.76s、p95≈0.96s，
+    # 默认 300ms 会全部超时；取 2000ms 覆盖 CPU 抖动。生产走 TEI（GPU 或
+    # 更快的 CPU 服务）时可按实测下调。
+    RERANKER_TIMEOUT_MS: int = 2000
+    RERANKER_URL: str = ""          # http 后端：TEI /rerank 地址
+    # onnx 后端：本地模型目录。shadow/on 且 backend=onnx 时生效；
+    # 留空则精排静默跳过、保留规则排序（不影响问答）。
+    ONNX_RERANKER_MODEL: str = "data/models/bge-reranker-v2-m3"
+
     # 上下文长度控制（字符数）：默认值面向本地 9B 的 8k 窗口。
     # GLM 窗口远大于此，用 *_GLM 放宽，避免长卡片被截断丢要点。
     RAG_MAX_DOC_CHARS: int = 1500            # 单篇知识文档最大字符数

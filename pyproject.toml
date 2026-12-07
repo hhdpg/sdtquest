@@ -46,6 +46,12 @@ dev = [
 dashboard = [
     "streamlit>=1.32",
 ]
+# 本地 cross-encoder 精排（阶段 1）：不装 torch，直接跑 ONNX 模型。
+# 生产走独立 TEI 服务时无需安装，故设为可选依赖。
+rerank = [
+    "onnxruntime>=1.20",
+    "tokenizers>=0.20",
+]
 
 [build-system]
 requires = ["hatchling"]

@@ -739,6 +739,10 @@ dev = [
     { name = "pytest-cov" },
     { name = "ruff" },
 ]
+rerank = [
+    { name = "onnxruntime" },
+    { name = "tokenizers" },
+]
 
 [package.metadata]
 requires-dist = [
@@ -752,6 +756,7 @@ requires-dist = [
     { name = "loguru", specifier = ">=0.7" },
     { name = "mypy", marker = "extra == 'dev'", specifier = ">=1.10" },
     { name = "numpy", specifier = ">=1.26" },
+    { name = "onnxruntime", marker = "extra == 'rerank'", specifier = ">=1.20" },
     { name = "pydantic", specifier = ">=2.6" },
     { name = "pydantic-settings", specifier = ">=2.2" },
     { name = "pymysql", specifier = ">=1.1" },
@@ -762,11 +767,12 @@ requires-dist = [
     { name = "redis", specifier = ">=5.0" },
     { name = "ruff", marker = "extra == 'dev'", specifier = ">=0.4" },
     { name = "streamlit", marker = "extra == 'dashboard'", specifier = ">=1.32" },
+    { name = "tokenizers", marker = "extra == 'rerank'", specifier = ">=0.20" },
     { name = "tree-sitter", specifier = ">=0.22" },
     { name = "tree-sitter-javascript", specifier = ">=0.21" },
     { name = "uvicorn", specifier = ">=0.27" },
 ]
-provides-extras = ["dev", "dashboard"]
+provides-extras = ["dev", "dashboard", "rerank"]
 
 [[package]]
 name = "dingtalk-stream"
