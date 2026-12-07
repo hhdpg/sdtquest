@@ -1192,6 +1192,11 @@ class QAService:
                         trace.get("prompt_cards") or [], ensure_ascii=False
                     ),
                     "prompt_text": trace.get("prompt_text") or "",
+                    "no_match_reason": answer.no_match_reason or None,
+                    "retrieval_trace": (
+                        json.dumps(answer.retrieval_trace, ensure_ascii=False)
+                        if answer.retrieval_trace else None
+                    ),
                     "user_id": question.sender_id,
                     "conversation_id": question.conversation_id,
                     "is_synthetic": _is_synthetic_sender(question.sender_id),

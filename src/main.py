@@ -96,9 +96,8 @@ def init_infrastructure() -> dict:
 
     # ── Repository 实例 ──
     from src.infrastructure.repositories.knowledge_repo import SQLiteKnowledgeRepository
-    from src.infrastructure.repositories.question_repo import SQLiteQuestionRepository
 
-    question_repo = SQLiteQuestionRepository(db_manager=db_manager)
+    question_repo = _create_question_repo(db_manager)
     knowledge_repo = SQLiteKnowledgeRepository(db_manager=db_manager)
 
     # ── ChromaDB 向量库 ──

@@ -154,6 +154,11 @@ class Settings(BaseSettings):
     # ── 数据库 ──
     ANALYTICS_DB_PATH: str = "./data/analytics.db"
 
+    # ── 运营看板（scripts/dashboard.py）──
+    # 运行中机器人的 /metrics 地址。默认 8000 端口常被其他服务占用，
+    # 机器人本机改用 8010（make run 默认）；改端口时这里同步改。
+    DASHBOARD_METRICS_URL: str = "http://127.0.0.1:8010/metrics"
+
     # ── 代码解析 ──
     PARSER_DEFAULT_PROJECT_ROOT: str = ""
     PARSER_SUPPORTED_EXTENSIONS: list[str] = [".vue", ".js", ".ts", ".json"]
@@ -202,6 +207,14 @@ class Settings(BaseSettings):
     # 本地补推队列（未成功写入 MySQL 的暂存，仅作缓冲，不是第二真相源）
     MYSQL_OUTBOX_PATH: str = "./data/mysql_outbox.db"
     MYSQL_RETRY_INTERVAL: int = 30          # 补推间隔（秒）
+    # 问答读源连接池大小 / 取连接最长等待（秒）。远程库单次建连可达数秒，
+    # 并发高时靠复用而非新建；池大小应 ≥ 常见并发查询数。
+    MYSQL_POOL_SIZE: int = 8
+    MYSQL_POOL_TIMEOUT: int = 10
+    # 问答记录**读源**：sqlite（默认，本地单机）| mysql（多副本/共享，读 qa_bot_record）。
+    # 写路径始终双写（SQLite + MySQL 异步），读源切换不影响写入；MySQL 不可用时
+    # 自动回退 sqlite，保证统计不断。
+    QUESTION_SOURCE: str = "sqlite"
 
     # ── 值班排班 ──
     DUTY_ENABLED: bool = True

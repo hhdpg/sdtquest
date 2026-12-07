@@ -19,6 +19,17 @@ from src.infrastructure.database import DatabaseManager, get_db_manager
 SYNTHETIC_SENDER_IDS: frozenset[str] = frozenset({"seed_classifier", "api_debug"})
 
 
+def _empty_dashboard() -> dict:
+    """看板聚合的空结构（表不存在/查询失败时用）。"""
+    return {
+        "summary": {"total": 0, "success": 0, "success_rate": 0.0,
+                    "no_match": 0, "error": 0, "satisfaction": 0.0, "feedback_count": 0},
+        "by_day": [], "categories": {}, "top_questions": [],
+        "unanswered": [], "no_match_reason": {}, "feedback": {},
+        "available": False,
+    }
+
+
 def _is_synthetic_sender(sender_id: str) -> int:
     """
     判断发送人是否为合成数据，返回入库用的 0/1 标记。
@@ -536,6 +547,119 @@ class SQLiteQuestionRepository:
         except Exception as e:
             logger.error("统计用户反馈失败 | error={}", str(e))
             return {"resolved": 0, "useless": 0, "with_feedback": 0, "total": 0}
+
+    def count_by_day(self, days: int = 7) -> list[dict]:
+        """
+        按天统计问答量（看板趋势用）。
+
+        Args:
+            days: 统计最近 N 天
+
+        Returns:
+            [{"day": "YYYY-MM-DD", "count": n}, ...] 按日期升序
+        """
+        try:
+            cutoff = datetime.now() - timedelta(days=days)
+            rows = self.db.execute(
+                "SELECT substr(created_at, 1, 10) AS d, COUNT(*) AS n "
+                "FROM question_records WHERE created_at >= ? AND is_synthetic = 0 "
+                "GROUP BY d ORDER BY d",
+                (cutoff.isoformat(),),
+            ).fetchall()
+            return [{"day": r["d"], "count": r["n"]} for r in rows]
+        except Exception as e:
+            logger.error("按天统计失败 | error={}", str(e))
+            return []
+
+    def dashboard_stats(self, days: int = 7) -> dict:
+        """
+        看板所需的聚合数据（一次取齐，避免看板直连 SQL）。
+
+        Args:
+            days: 统计最近 N 天
+
+        Returns:
+            {summary, by_day, categories, top_questions, unanswered,
+             no_match_reason, feedback}
+        """
+        try:
+            cutoff = datetime.now() - timedelta(days=days)
+            base = "created_at >= ? AND is_synthetic = 0"
+            p = (cutoff.isoformat(),)
+
+            total = self.db.execute(
+                f"SELECT COUNT(*) FROM question_records WHERE {base}", p
+            ).fetchone()[0]
+            by_status = {
+                r["status"]: r["n"] for r in self.db.execute(
+                    f"SELECT status, COUNT(*) n FROM question_records WHERE {base} "
+                    "GROUP BY status", p
+                ).fetchall()
+            }
+            categories = {
+                r["c"]: r["n"] for r in self.db.execute(
+                    f"SELECT COALESCE(category,'general') c, COUNT(*) n "
+                    f"FROM question_records WHERE {base} GROUP BY c ORDER BY n DESC", p
+                ).fetchall()
+            }
+            by_day = [
+                {"day": r["d"], "count": r["n"]} for r in self.db.execute(
+                    f"SELECT substr(created_at,1,10) d, COUNT(*) n FROM question_records "
+                    f"WHERE {base} GROUP BY d ORDER BY d", p
+                ).fetchall()
+            ]
+            top_questions = [
+                {"question": r["question"], "count": r["n"]}
+                for r in self.db.execute(
+                    f"SELECT question, COUNT(*) n FROM question_records WHERE {base} "
+                    "GROUP BY question ORDER BY n DESC LIMIT 10", p
+                ).fetchall()
+            ]
+            unanswered = [
+                {"question": r["question"], "created_at": r["created_at"]}
+                for r in self.db.execute(
+                    f"SELECT question, created_at FROM question_records "
+                    f"WHERE {base} AND status = 'no_match' "
+                    "ORDER BY created_at DESC LIMIT 20", p
+                ).fetchall()
+            ]
+            no_match_reason = {
+                r["r"]: r["n"] for r in self.db.execute(
+                    f"SELECT COALESCE(no_match_reason,'unknown') r, COUNT(*) n "
+                    f"FROM question_records WHERE {base} AND status = 'no_match' "
+                    "GROUP BY r", p
+                ).fetchall()
+            }
+            feedback = {
+                r["feedback"]: r["n"] for r in self.db.execute(
+                    f"SELECT feedback, COUNT(*) n FROM question_records "
+                    f"WHERE {base} AND feedback IS NOT NULL GROUP BY feedback", p
+                ).fetchall()
+            }
+            with_fb = sum(feedback.values())
+            success = by_status.get("success", 0)
+            return {
+                "summary": {
+                    "total": total,
+                    "success": success,
+                    "success_rate": round(success / total, 3) if total else 0.0,
+                    "no_match": by_status.get("no_match", 0),
+                    "error": by_status.get("error", 0),
+                    "satisfaction": round(feedback.get("resolved", 0) / with_fb, 3)
+                    if with_fb else 0.0,
+                    "feedback_count": with_fb,
+                },
+                "by_day": by_day,
+                "categories": categories,
+                "top_questions": top_questions,
+                "unanswered": unanswered,
+                "no_match_reason": no_match_reason,
+                "feedback": feedback,
+                "available": True,
+            }
+        except Exception as e:
+            logger.error("看板聚合失败 | error={}", str(e))
+            return _empty_dashboard()
 
     def save_daily_summary(
         self,

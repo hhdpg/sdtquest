@@ -43,6 +43,8 @@ CREATE TABLE IF NOT EXISTS `{table}` (
     `prompt_text`      MEDIUMTEXT            COMMENT '发给LLM的完整Prompt',
     `feedback`         VARCHAR(16)           COMMENT 'resolved/useless',
     `feedback_reason`  VARCHAR(128)          COMMENT '没解决原因',
+    `no_match_reason`  VARCHAR(32)           COMMENT '未命中分型 refusal/gap/low_relevance',
+    `retrieval_trace`  MEDIUMTEXT            COMMENT '分阶段检索 trace(JSON)',
     `user_id`          VARCHAR(128)          COMMENT '发送人',
     `conversation_id`  VARCHAR(128)          COMMENT '会话/群ID',
     `is_synthetic`     TINYINT DEFAULT 0     COMMENT '是否合成/测试数据',
@@ -57,8 +59,8 @@ CREATE TABLE IF NOT EXISTS `{table}` (
 # 问答整行字段
 _QA_COLS = (
     "record_id", "question", "answer", "status", "category", "confidence",
-    "sources", "prompt_cards", "prompt_text", "user_id", "conversation_id",
-    "is_synthetic", "created_at",
+    "sources", "prompt_cards", "prompt_text", "no_match_reason", "retrieval_trace",
+    "user_id", "conversation_id", "is_synthetic", "created_at",
 )
 # 反馈回填字段
 _FB_COLS = ("feedback", "feedback_reason", "feedback_at")
@@ -225,6 +227,22 @@ class MySQLRecordStore:
             c = _conn()
             with c.cursor() as cur:
                 cur.execute(_TABLE_DDL.format(table=self.table))
+                # 老表补列：CREATE IF NOT EXISTS 不会给已存在的表加新列，
+                # 这里按 information_schema 判断后 ALTER，幂等。
+                cur.execute(
+                    "SELECT COLUMN_NAME FROM information_schema.COLUMNS "
+                    "WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=%s",
+                    (self.table,),
+                )
+                existing = {r[0] for r in cur.fetchall()}
+                add_cols = {
+                    "no_match_reason": "ADD COLUMN `no_match_reason` VARCHAR(32)",
+                    "retrieval_trace": "ADD COLUMN `retrieval_trace` MEDIUMTEXT",
+                }
+                for col, ddl in add_cols.items():
+                    if col not in existing:
+                        cur.execute(f"ALTER TABLE `{self.table}` {ddl}")
+                        logger.info("审核表补列 | table={} | column={}", self.table, col)
             c.close()
             logger.info("问答审核表已就绪 | table={}", self.table)
         except Exception as e:

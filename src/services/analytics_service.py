@@ -72,6 +72,12 @@ class AnalyticsService:
             len(self.report_groups),
         )
 
+    def _feedback_stats(self, days: int) -> dict[str, int]:
+        """反馈统计（供线程池并发调用；仓储无该方法时返回空结构）。"""
+        if hasattr(self.question_repo, "feedback_stats"):
+            return self.question_repo.feedback_stats(days=days)
+        return {"resolved": 0, "useless": 0, "with_feedback": 0, "total": 0}
+
     async def get_summary(
         self,
         days: int = 7,
@@ -91,11 +97,15 @@ class AnalyticsService:
             - success_rate: 成功回答比例
         """
         try:
-            # 按分类统计
-            category_counts = self.question_repo.count_by_category(days=days)
+            import asyncio
 
-            # 查询全部记录以计算置信度和成功率
-            records = self.question_repo.find_recent(days=days, limit=10000)
+            # 仓储查询可能是网络 IO（MySQL 版），同步调用会阻塞事件循环。
+            # 统一放线程池，并三路并发（分类/明细/反馈互不依赖）。
+            category_counts, records, feedback = await asyncio.gather(
+                asyncio.to_thread(self.question_repo.count_by_category, days),
+                asyncio.to_thread(self.question_repo.find_recent, days, 10000),
+                asyncio.to_thread(self._feedback_stats, days),
+            )
 
             # 计算平均置信度
             total_confidence = sum(a.confidence for _, a in records)
@@ -109,9 +119,7 @@ class AnalyticsService:
 
             # 真实用户反馈：唯一接近真相的质量指标（已解决/没用）。
             # 置信度是检索侧信号，与正确率无关，只作辅助。
-            feedback = {"resolved": 0, "useless": 0, "with_feedback": 0, "total": 0}
-            if hasattr(self.question_repo, "feedback_stats"):
-                feedback = self.question_repo.feedback_stats(days=days)
+            # （feedback 已在上面并发取回）
             with_feedback = feedback.get("with_feedback", 0)
             satisfaction = (
                 feedback.get("resolved", 0) / with_feedback
@@ -167,8 +175,11 @@ class AnalyticsService:
             - rank: 排名（从 1 开始）
         """
         try:
-            top_questions = self.question_repo.get_top_questions(
-                days=days, limit=limit
+            import asyncio
+
+            # 网络 IO（MySQL）放线程池，避免阻塞事件循环
+            top_questions = await asyncio.to_thread(
+                self.question_repo.get_top_questions, days, limit
             )
 
             result = [
@@ -206,7 +217,11 @@ class AnalyticsService:
             未回答的问题列表
         """
         try:
-            questions = self.question_repo.find_unanswered(days=days, limit=limit)
+            import asyncio
+
+            questions = await asyncio.to_thread(
+                self.question_repo.find_unanswered, days, limit
+            )
 
             result = [
                 {
