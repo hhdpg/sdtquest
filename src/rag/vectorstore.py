@@ -16,8 +16,8 @@ from src.domain.models import KnowledgeItem
 
 # 稀疏检索的放大系数与下限：Chroma 的 get 无相关度排序，
 # 需要多取一些再本地按关键词覆盖数重排，否则精确命中会被字典序截断。
-_SPARSE_FETCH_FACTOR = 5
-_SPARSE_FETCH_MIN = 50
+_SPARSE_FETCH_FACTOR = 20
+_SPARSE_FETCH_MIN = 200
 
 
 def _count_keyword_hits(keywords: list[str], item: KnowledgeItem) -> float:
@@ -317,8 +317,12 @@ class ChromaVectorStore:
 
             where_meta = self._build_where_filter(filters) if filters else None
 
-            # 放大召回再自行排序（有界放大，避免全表扫描）：
-            # Chroma 的 get 没有相关度排序，截断发生在排序之前。
+            # 放大召回再自行排序。Chroma 的 get 没有相关度排序，截断发生在
+            # 排序之前——若 limit 太小，命中「下单」这类泛词的前 N 条向量
+            # 会把真正相关的卡挤在外面（2026-12-07 实测：limit=50 只覆盖到
+            # 24 张卡，目标卡在 24 张之外；limit=200 才覆盖 88 张、能命中）。
+            # 多视角索引下每卡 3+ 个视图，一张相关卡可能贡献多个命中向量，
+            # 因此按视图数放大：top_k * 视图数(约6) * 余量。
             fetch_limit = max(top_k * _SPARSE_FETCH_FACTOR, _SPARSE_FETCH_MIN)
 
             # 注意: 文档内字面匹配属于 where_document，元数据过滤属于 where，

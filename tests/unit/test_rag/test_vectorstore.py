@@ -223,6 +223,33 @@ class TestSearchByKeywords:
         assert results[0].id == "zz-target"
 
     @pytest.mark.asyncio
+    async def test_keyword_large_match_set_not_truncated(
+        self, store: ChromaVectorStore
+    ):
+        """回归 2026-12-07：泛词命中集很大时，目标卡不能被 fetch limit 截掉。
+
+        历史现象：「下单」这类泛词能命中几百条向量（多视角每卡 3+ 视图），
+        旧的 fetch limit=50 只覆盖 24 张卡，真正相关的卡被挡在外面。
+        修复：放大 fetch limit，先取足再按关键词覆盖数重排。
+        """
+        # 80 张卡都含泛词「下单」，模拟真实大命中集
+        noise = [
+            make_item(f"n{i:03d}", f"卡片{i}", "下单 流程 说明")
+            for i in range(80)
+        ]
+        # 目标卡只含精确业务词，不含泛词
+        target = make_item("target-anta", "安踏接口下单月结配置", "密钥认证 增值服务")
+        await store.add_with_embeddings(
+            noise + [target],
+            [vec([1.0, 0.0, 0.0])] * (len(noise) + 1),
+        )
+
+        results = await store.search_by_keywords(
+            ["下单", "密钥认证", "增值服务"], top_k=5
+        )
+        assert "target-anta" in [r.id for r in results], "目标卡被 fetch limit 截断"
+
+    @pytest.mark.asyncio
     async def test_keyword_orders_by_field_weight(self, store: ChromaVectorStore):
         """同一关键词：标题命中 > 正文命中"""
         in_body = make_item("k-body", "其他说明", "体积在报表里配置")

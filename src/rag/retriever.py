@@ -964,7 +964,40 @@ class HybridRetriever:
 
         # 按区分度重排后再截断，保证业务术语不被前缀噪声挤掉
         keywords.sort(key=self._keyword_priority)
+        keywords = self._fold_contained(keywords)
         return keywords[: settings.RAG_SPARSE_MAX_KEYWORDS]
+
+    @staticmethod
+    def _fold_contained(keywords: list[str]) -> list[str]:
+        """
+        折叠纯包含关系的滑窗碎片（短词是长词的子串则丢弃）。
+
+        中文 n-gram 会把「接口下单」同时产出「接口下单 / 接口下 / 接口 /
+        下单」等互相包含的碎片。它们语义相同却各占一个配额，把后面的真实
+        业务词（「密钥认证」在第 11 位）挤出 RAG_SPARSE_MAX_KEYWORDS 的窗口，
+        导致 Sparse 通道漏召。折叠后「接口下单」只占 1 席，密钥认证就能进带。
+
+        ⚠️ **只处理包含关系，不碰部分重叠**（2026-12-07 实测）：
+        曾尝试用最长公共子串合并「始就有点/就有点问」这类移位碎片，结果把
+        「批量下单/批量导入」这种共享前缀的不同业务词也合并了，真实集 Top-1
+        从 78% 掉到 72%。移位碎片天然会被 _keyword_priority 排在业务词之后、
+        在截断时自然出局，不需要显式合并。
+
+        做法：按区分度顺序遍历（更优的词先入 kept），当前词若是已保留词的
+        子串则丢弃。因为排序已把业务词/长词排在前面，先入者即代表。
+
+        Args:
+            keywords: 已按区分度排序的关键词
+
+        Returns:
+            去包含冗余后的关键词（保持原区分度顺序）
+        """
+        kept: list[str] = []
+        for kw in keywords:
+            if any(kw != k and kw in k for k in kept):
+                continue
+            kept.append(kw)
+        return kept
 
     def _keyword_priority(self, token: str) -> tuple:
         """

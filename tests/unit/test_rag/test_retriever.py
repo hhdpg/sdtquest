@@ -232,10 +232,16 @@ class TestKeywordExtraction:
             return HybridRetriever()
 
     def test_extract_chinese_ngrams(self, retriever):
-        """中文查询应产出 n-gram 关键词"""
+        """中文查询应产出 n-gram 关键词，且包含关系碎片被折叠。
+
+        「创建订单」会同时产出「创建订单/创建/建订/订单」等互相包含的碎片；
+        折叠后只保留代表性的长词，「创建」这类子串不再单独占配额（否则会把
+        别处的真实业务词挤出窗口）。
+        """
         keywords = retriever._extract_keywords("如何创建订单")
         assert "创建订单" in keywords
-        assert "创建" in keywords
+        # 「创建」是「创建订单」的子串，折叠后不再单列
+        assert "创建" not in keywords
 
     def test_extract_latin_tokens(self, retriever):
         """英文/数字应作为整体关键词保留"""
@@ -252,6 +258,30 @@ class TestKeywordExtraction:
     def test_extract_empty_query(self, retriever):
         """空查询返回空关键词"""
         assert retriever._extract_keywords("") == []
+
+    def test_fold_contained_drops_substrings(self):
+        """包含折叠：短词若是已保留长词的子串则丢弃，独立词保留"""
+        folded = HybridRetriever._fold_contained(
+            ["接口下单", "接口下", "接口", "下单", "密钥认证"]
+        )
+        assert "接口下单" in folded
+        assert "接口" not in folded
+        assert "接口下" not in folded
+        assert "下单" not in folded
+        # 「密钥认证」与接口下单无包含关系，必须保留
+        assert "密钥认证" in folded
+
+    def test_extract_keeps_tail_business_term(self, retriever):
+        """长问句里排在后面的业务词不能被前面的碎片挤出窗口。
+
+        回归 2026-12-07：曾因「接口下单/接口请求/接口下…」等碎片占满 8 个
+        配额，「密钥认证」排第 11 被截掉，导致这张卡 Sparse 漏召、LLM 编造
+        接口参数。折叠包含碎片后，「密钥认证」「增值服务」应进带。
+        """
+        q = ("顺店通 接口下单，下增值服务 密钥认证 IN59，"
+             "接口请求参数格式业务数据怎么传")
+        keywords = retriever._extract_keywords(q)
+        assert "密钥认证" in keywords or "增值服务" in keywords
 
 
 class TestSimpleRetriever:
