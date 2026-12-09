@@ -103,6 +103,26 @@ class HybridRetriever:
             self._provider_stores[coll] = ChromaVectorStore(collection_name=coll)
         return self._provider_stores[coll]
 
+    def _get_reranker(self):
+        """
+        按后端名缓存精排器实例。
+
+        ONNX 会话加载要读 561MB 模型，新建即重载；必须复用。
+        后端配置变化（如灰度切换 rule↔onnx）时按名重建。
+
+        Returns:
+            满足 `Reranker` 契约的实例
+        """
+        from src.rag.rerank import create_reranker
+
+        backend = (settings.RERANKER_BACKEND or "rule").strip().lower()
+        cached = getattr(self, "_reranker_cache", None)
+        if cached is not None and cached[0] == backend:
+            return cached[1]
+        inst = create_reranker(backend=backend, corpus_provider=self._load_corpus)
+        self._reranker_cache = (backend, inst)
+        return inst
+
     async def retrieve(
         self,
         query: str,
@@ -141,7 +161,7 @@ class HybridRetriever:
             raise
         observe("sdt_retrieval_seconds", time.perf_counter() - _start)
         outcome = "empty" if not items else (
-            "confirmed" if items[0].relevance_source in ("rule", "dense") else "unconfirmed"
+            "confirmed" if items[0].relevance_source in ("rule", "dense", "rerank") else "unconfirmed"
         )
         inc("sdt_retrieval_total", {"outcome": outcome})
         return items
@@ -253,10 +273,15 @@ class HybridRetriever:
             # 判 0，但语义召回（Dense 相似度）可能已经确认相关。这里把
             # 「语义已确认、规则未确认」的卡标记为 dense 来源，避免上层
             # 把召回正确的卡误判成「没资料」。
+            # 精排 on 时，精排分达到确认阈值也视为相关（cross-encoder 直接看
+            # 「问题-正文」对，是比字面/向量更强的判别信号）。
             confirm_threshold = self._dense_confirm_threshold()
+            rerank_threshold = settings.RAG_RERANK_CONFIRM_THRESHOLD
             for item in items:
                 if item.relevance > 0:
                     item.relevance_source = "rule"
+                elif item.rerank_score >= rerank_threshold:
+                    item.relevance_source = "rerank"
                 elif item.dense_similarity >= confirm_threshold:
                     item.relevance_source = "dense"
 
@@ -319,11 +344,17 @@ class HybridRetriever:
         Returns:
             生效的候选（shadow 下恒等于入参 items）
         """
-        from src.rag.rerank import RerankCandidate, create_reranker
+        from src.rag.rerank import RerankCandidate
 
         try:
-            reranker = create_reranker(corpus_provider=self._load_corpus)
-            pool = candidates[: max(settings.RERANKER_TOP_N, 1)]
+            # 精排器按后端名缓存：ONNX 模型 561MB，若每次请求都新建实例，
+            # 每次都要重新加载会话，实测 p50 从 0.8s 涨到 1.7s（且逼近超时）。
+            reranker = self._get_reranker()
+            # shadow 只用于对比，复用规则输入即可；on 要真正改排序，
+            # 必须把**完整候选池**交给精排——否则规则截断掉的卡精排看不见，
+            # 等于让精排只能在规则认可的集合里调整（失去交叉编码器的意义）。
+            source_pool = candidates if mode == "on" else items
+            pool = source_pool[: max(settings.RERANKER_TOP_N, 1)]
             rerank_cands = [
                 RerankCandidate(
                     card_id=it.id,
@@ -349,21 +380,106 @@ class HybridRetriever:
             if mode == "shadow":
                 return items
 
-            # on：按 reranker 顺序重排，保留每张卡已有的分数/来源
-            by_id = {it.id: it for it in items}
+            # on：用完整候选池的 card_id → item 索引，让精排能把规则丢掉、
+            # 但语义/精排认为相关的卡提回来（这是「精排替代规则」的核心价值）。
+            by_id = {it.id: it for it in candidates}
+            rerank_score_by_id = dict(result.ranked)
             ordered = [by_id[cid] for cid, _ in result.ranked if cid in by_id]
             seen = {it.id for it in ordered}
-            ordered.extend(it for it in items if it.id not in seen)
-            return ordered or items
+            ordered.extend(it for it in candidates if it.id not in seen)
+            # 回写精排分与召回相似度：下游相关性确认/置信度要用。
+            # dense 只在 map 里有值时才覆盖，避免把 sparse-only 卡的现有分清零。
+            for it in ordered:
+                it.rerank_score = float(rerank_score_by_id.get(it.id, 0.0))
+                if it.id in dense_sim_by_id:
+                    it.dense_similarity = float(dense_sim_by_id[it.id])
+            # ── 规则确认卡保底 ──
+            # cross-encoder 只看 title+body，卡片标题若不含用户的口语说法
+            # （如「新建运单需要配置些什么」对 order-task-create），CE 会低估、
+            # 被泛词噪声卡挤出 top_k——而规则靠 anchors 恰恰确认了它是对的。
+            # 精排可以调整顺序，但不应把规则已确认的卡整个挤出候选窗口。
+            # 做法：规则确认卡（relevance>0）不在前 top_k 时，替换掉窗口内
+            # 分数最低、且未被规则确认的卡，保住覆盖面（Recall）。
+            ordered = self._keep_confirmed_in_window(
+                ordered, top_k, rerank_score_by_id,
+            )
+            return ordered[:top_k]
 
         except Exception as e:
-            # 超时/模型缺失/后端异常：shadow 无所谓，on 也必须回退规则
+            # 超时/模型缺失/后端异常：shadow 无所谓，on 也必须回退规则。
             inc("sdt_rerank_total", {"outcome": "error"})
-            logger.warning(
-                "精排未生效，保留规则排序 | mode={} | error={} | detail={}",
-                mode, str(e) or e.__class__.__name__, repr(e),
-            )
+            # 永久性失败（模型缺失/损坏）只告警一次，避免每请求刷屏；
+            # 瞬时失败（超时/推理异常）每次都记，便于发现偶发退化。
+            from src.rag.rerank.base import RerankerUnavailable
+
+            if isinstance(e, RerankerUnavailable):
+                if not getattr(self, "_rerank_unavailable_warned", False):
+                    self._rerank_unavailable_warned = True
+                    logger.warning(
+                        "精排不可用（永久性），后续请求静默回退规则 | mode={} | error={} | "
+                        "修复模型或设 RERANKER_MODE=off 后重启",
+                        mode, str(e) or e.__class__.__name__,
+                    )
+                else:
+                    logger.debug("精排不可用，回退规则 | error={}", str(e))
+            else:
+                logger.warning(
+                    "精排未生效，保留规则排序 | mode={} | error={} | detail={}",
+                    mode, str(e) or e.__class__.__name__, repr(e),
+                )
             return items
+
+    @staticmethod
+    def _keep_confirmed_in_window(
+        ordered: list[KnowledgeItem],
+        top_k: int,
+        rerank_score_by_id: dict[str, float],
+    ) -> list[KnowledgeItem]:
+        """
+        精排后保证「规则确认卡」不被挤出前 top_k。
+
+        cross-encoder 只看 title+body，卡片标题不含用户口语说法时会被低估；
+        而规则通过 anchors 确认过它相关。精排可以调整顺序，但不该把规则
+        已确认的卡整个挤出候选窗口。这里把窗口外、分数最低、且未被规则
+        确认的卡让位给确认卡（全部确认卡已在窗口内时原样返回）。
+
+        Args:
+            ordered: 精排后的完整候选（升序为 CE 分）
+            top_k: 返回窗口大小
+            rerank_score_by_id: card_id → 精排分（用于挑最低分的让位卡）
+
+        Returns:
+            调整后的候选（前 top_k 保证包含所有规则确认卡，若数量不超过 top_k）
+        """
+        if top_k <= 0 or not ordered:
+            return ordered
+
+        def _score(it: KnowledgeItem) -> float:
+            return rerank_score_by_id.get(it.id, it.rerank_score)
+
+        window = ordered[:top_k]
+        tail = list(ordered[top_k:])
+        # 窗口外、被规则确认的卡，按精排分从高到低拉回
+        outside_confirmed = sorted(
+            (it for it in tail if it.relevance > 0), key=_score, reverse=True,
+        )
+        if not outside_confirmed:
+            return ordered
+
+        for cand in outside_confirmed:
+            # 让位：窗口内未被规则确认、精排分最低者
+            victims = [it for it in window if it.relevance <= 0]
+            if not victims:
+                break
+            victim = min(victims, key=_score)
+            window.remove(victim)
+            window.append(cand)
+
+        # 窗口按精排分重排；尾部保持原相对顺序
+        window.sort(key=_score, reverse=True)
+        in_window = {it.id for it in window}
+        tail = [it for it in tail if it.id not in in_window]
+        return window + tail
 
     def _rerank_with_rules(
         self,
@@ -582,6 +698,7 @@ class HybridRetriever:
             new.dense_similarity = it.dense_similarity
             new.relevance = it.relevance
             new.relevance_source = it.relevance_source
+            new.rerank_score = it.rerank_score
             new.detail_hits = list(it.detail_hits) if it.detail_hits else []
             # 若检索阶段命中了 detail 块但 detail_hits 为空（如 sparse-only），
             # 用视图对象 content（视图文本）兜底没有意义，保持空即可。
@@ -703,9 +820,16 @@ class HybridRetriever:
 
         触发条件（同时满足才提）：
         - 向量首位仍在重排结果里（没被挤出候选池）
-        - 它被助则排到第 2 名之后
+        - 它被规则排到第 2 名之后
+        - **它自身已通过规则确认（relevance > 0）**
         - 它的 Dense 相似度明显高于当前首卡（差值 ≥ 保护阈值），
           说明语义上它是更可靠的答案，规则压低属于字面偏好误伤
+
+        第 3 条是 2026-12-08 补的：此前只比 dense 差值，会把「规则分 0、仅靠
+        0.03 的 dense 微弱优势」的泛词相似卡硬提第 1，反而压掉规则已确认的
+        正确卡（实测「新建运单需要配置些什么」「顺店通 这个标签怎么用」两题
+        因此丢分）。保护只应在「两种信号都认为相关、只是排序有分歧」时生效，
+        而不是用未确认的语义分去否决肯定的规则证据。
 
         不触发时原样返回，不干扰规则判断。
 
@@ -732,11 +856,15 @@ class HybridRetriever:
         if pos is None or pos == 0:
             return reranked
 
+        # 向量首位必须自身已被规则确认，才值得为它推翻规则首卡。
+        # 否则就是拿「未确认的泛词语义相似」去否决规则证据（见 docstring）。
+        if reranked[pos].relevance <= 0:
+            return reranked
+
         current_top_sim = float(dense_sim_by_id.get(reranked[0].id, 0.0))
-        # 两种明确误伤：
-        # ① 语义优势足够明显（差值 ≥ 保护阈值），规则字面偏好压低了它；
-        # ② 被规则压到 top_k 之外（即便分数接近），等于直接丢掉最可靠的
-        #    语义命中——多视角后卡片间相似度分布更紧凑，这条兜住平局。
+        # 语义优势要足够明显（差值 ≥ 保护阈值）才推翻规则首卡。
+        # 阈值不能放到 0：实测 margin=0（只要 dense 略高就提）Top-1 反而回落
+        # （16→15），多视角后相邻卡相似度差常在 0.01 量级，噪声会盖过真信号。
         margin = settings.RAG_DENSE_PROTECT_MARGIN
         if top_dense_sim - current_top_sim < margin:
             return reranked

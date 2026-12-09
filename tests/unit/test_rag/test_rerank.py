@@ -124,8 +124,14 @@ async def test_rule_uses_corpus_provider_for_idf():
     assert res.ranked[0][0] == "order-task-create"
 
 
-def test_factory_default_rule():
-    assert isinstance(create_reranker(), RuleReranker)
+def test_factory_default_follows_config():
+    """默认后端由配置决定（2026-12-08 起为 onnx）；显式 rule 仍可用。"""
+    from src.config import settings
+
+    assert isinstance(create_reranker("rule"), RuleReranker)
+    expected = (settings.RERANKER_BACKEND or "rule").strip().lower()
+    if expected == "rule":
+        assert isinstance(create_reranker(), RuleReranker)
 
 
 def test_factory_unknown_backend_raises():

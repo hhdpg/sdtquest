@@ -86,13 +86,21 @@ class OnnxReranker(Reranker):
         self._corpus_provider = corpus_provider
         self._session = None
         self._tokenizer = None
+        # 加载失败后是否「终态」（配置/文件层面的永久失败）。
+        # 模型缺失/目录不对/文件损坏这类问题不会自愈，若不复用失败状态，
+        # 每个请求都会重新尝试加载 561MB 并在 on 模式刷一条 WARNING。
+        self._load_failed = False
 
     # ── 懒加载 ──────────────────────────────────────
     def _ensure_loaded(self) -> None:
         """加载 ONNX 会话与分词器；缺失时抛 RerankerUnavailable。"""
         if self._session is not None:
             return
+        if self._load_failed:
+            # 已判定永久失败：快速短路，不再重试读盘
+            raise RerankerUnavailable("精排已判定不可用（模型缺失/损坏），跳过加载")
         if not self.model_dir or not self.model_dir.is_dir():
+            self._load_failed = True
             raise RerankerUnavailable(f"ONNX 模型目录不存在: {self.model_dir}")
 
         model_path = next(
@@ -100,11 +108,13 @@ class OnnxReranker(Reranker):
             None,
         )
         if model_path is None:
+            self._load_failed = True
             raise RerankerUnavailable(
                 f"未找到 ONNX 模型（期望 {_MODEL_CANDIDATES}）: {self.model_dir}"
             )
         tokenizer_path = self.model_dir / "tokenizer.json"
         if not tokenizer_path.exists():
+            self._load_failed = True
             raise RerankerUnavailable(f"缺少 tokenizer.json: {self.model_dir}")
 
         import onnxruntime as ort
@@ -114,10 +124,21 @@ class OnnxReranker(Reranker):
         so = ort.SessionOptions()
         so.intra_op_num_threads = 2
         so.inter_op_num_threads = 1
-        self._session = ort.InferenceSession(
-            str(model_path), sess_options=so, providers=["CPUExecutionProvider"]
-        )
-        self._tokenizer = Tokenizer.from_file(str(tokenizer_path))
+        try:
+            self._session = ort.InferenceSession(
+                str(model_path), sess_options=so, providers=["CPUExecutionProvider"]
+            )
+            self._tokenizer = Tokenizer.from_file(str(tokenizer_path))
+        except Exception as exc:
+            # 文件存在但解析/加载失败（损坏、版本不兼容）也是永久失败，
+            # 否则每个请求都会重试读这 561MB。统一包装成 RerankerUnavailable，
+            # 交给上层按「永久不可用」只告警一次并静默回退规则。
+            self._load_failed = True
+            self._session = None
+            self._tokenizer = None
+            raise RerankerUnavailable(
+                f"ONNX 模型加载失败（文件损坏或版本不兼容）: {self.model_dir} | {exc}"
+            ) from exc
         self._tokenizer.enable_truncation(max_length=self.max_length)
         self._tokenizer.enable_padding(length=None)
 

@@ -1,0 +1,89 @@
+card_id: sdt-api-value-added-in59
+type: task
+title: 接口下单密钥认证（口令签收），请求参数怎么传？
+one_liner: 增值服务里传认证方式：1 口令、2 身份证、3 口令或身份证。
+body: |
+  【统一下单里放在 addedService 数组】
+  {"name":"IN59","value":"<认证方式>"}
+
+  value 取值（顺丰丰桥口径）：
+  · 1 —— 口令
+  · 2 —— 身份证
+  · 3 —— 口令 / 身份证
+
+  【可选扩展字段】
+  · value2="1"：免费使用标记
+  · value3="1"：标识 TO B 口令单，口令发给寄方
+  · value5：身份证号后 6 位，JSON 形如 {"credentialNo":"123456"}
+
+  【最容易踩的两点】
+  · 顺店通自己的接口文档没列 IN59 的 value 取值，以顺丰丰桥《增值服务产品表》为准；顺店通是原样透传给顺丰的。
+  · 顺店通后台只记「使用/不使用」，选的是口令还是身份证，在顺店通订单详情里看不到。
+detail: |
+  ## 报文位置
+
+  统一下单（`/api/universal/createOrder`）的 `addedService` 数组，
+  每个元素结构：`name` / `value` / `value1` / `value2` / `value3` / `value4` / `value5`。
+
+  ```json
+  "addedService": [
+    { "name": "IN59", "value": "1" }
+  ]
+  ```
+
+  ## value：认证方式（必传语义）
+
+  | value | 含义 |
+  |---|---|
+  | 1 | 口令 |
+  | 2 | 身份证 |
+  | 3 | 口令 / 身份证（两者） |
+
+  来源：顺丰丰桥《增值服务产品表》IN59 行（口令签收/密钥认证）。
+
+  ## 扩展字段
+
+  | 字段 | 含义 |
+  |---|---|
+  | value2 | `"1"` 表示免费使用标记 |
+  | value3 | `"1"` 用于识别定位到 TO B 口令的运单，口令发给寄方 |
+  | value5 | 存放身份证号码后 6 位，JSON 格式：`{"credentialNo":"123456"}` |
+
+  丰桥给的完整示例：
+
+  ```json
+  { "name": "IN59", "value": "2", "value2": "1", "value3": "1",
+    "value5": "{\"credentialNo\"：\"123456\"}" }
+  ```
+
+  ## 链路说明（为什么顺店通文档没写）
+
+  - 顺店通开放接口不解析 IN59 的业务字段，`addedService` 原样转成 BSP 的下单报文下发顺丰；
+    IN59 的 value 语义由顺丰侧定义。
+  - 顺店通落库只把 IN59 记成 `password_sign=1`（使用）/ 空（不使用），
+    认证方式、免费标记、证件后 6 位都不入库，所以后台订单详情/报表看不到选了哪种。
+
+  ## 其它限制
+
+  - 区域城配（产品类型 `SF_QYCP`）只允许基础保、代收货款，IN59 会被拒。
+  - 顺店通后台下单页的「密钥认证」只是一个使用/不使用勾选，不支持选认证方式；
+    按认证方式下单只能走接口传 value。
+
+  ## 和签回单的 1/2/3/4 不是一回事
+
+  - 签回单是另一个服务（`needReturnTrackingNumber` + `trackingItems` 或 BSP `extraInfoList` 的 `attr014/attr015`）：
+    1 签名、2 盖章、3 登记身份证号、4 收取身份证复印件。
+  - IN59 是密钥认证（口令签收），字段是 `addedService` 里的 `value`，不要混用。
+anchors: [密钥认证, IN59, 口令签收, 接口下单密钥认证, 密钥认证参数, 口令, 身份证, 口令/身份证, value 传什么, credentialNo, 免费密钥认证, 增值服务传参, 区域城配增值服务]
+module: 顺店通开放接口
+entry_path: ""
+roles: [客户技术对接人, 二线支持]
+permissions: []
+source_ref:
+  - 顺丰丰桥《增值服务产品表》IN59 行（qiao.sf-express.com，文档 id 313317）
+  - eps-store-core-united-store-be/united-store-common/src/main/java/com/sf/united/store/common/service/impl/BspOrderCreateService.java#L122
+  - eps-store-core-united-store-be/united-store-open-server/src/main/java/com/sf/united/store/openserver/service/AbstractService.java#L287
+owner: "01415465"
+verified_at: 2026-12-08
+expires_at: 2027-06-08
+related: [order-glossary-value-added, sdt-api-create-order-fail-reasons, sdt-api-sign-howto]

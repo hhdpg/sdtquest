@@ -550,7 +550,8 @@ class TestProtectTopDenseHit:
         a = make_item("a")
         b = make_item("b")
         gold = make_item("gold")
-        # 规则把 gold 压到第 3，但它 Dense 0.60 明显高于首卡 a 的 0.45
+        # 规则把 gold 压到第 3，但它自身已过规则阈值且 Dense 0.60 明显高于首卡 a 的 0.45
+        gold.relevance = 8.0
         reranked = [a, b, gold]
         dense_scored = [(gold, 0.60), (a, 0.45)]
         sims = {"gold": 0.60, "a": 0.45, "b": 0.40}
@@ -567,3 +568,20 @@ class TestProtectTopDenseHit:
             [a, gold], [(gold, 0.46), (a, 0.45)], {"gold": 0.46, "a": 0.45}
         )
         assert out[0].id == "a"  # 差异不足阈值，不推翻规则
+
+    def test_no_restore_when_dense_top_unconfirmed_by_rule(self):
+        """向量首位规则分为 0 时不得提回，哪怕 dense 领先很多。
+
+        泛词相似（接口/参数/格式）常让不相关卡拿到最高 dense，规则却判 0；
+        为它推翻规则已确认的首卡会造成误伤（实测 2026-12-08 两题丢分）。
+        """
+        r = self._retriever()
+        confirmed = make_item("confirmed")
+        confirmed.relevance = 25.8
+        noise = make_item("noise")
+        noise.relevance = 0.0
+        out = r._protect_top_dense_hit(
+            [confirmed, noise], [(noise, 0.60), (confirmed, 0.0)],
+            {"noise": 0.60, "confirmed": 0.0},
+        )
+        assert out[0].id == "confirmed"

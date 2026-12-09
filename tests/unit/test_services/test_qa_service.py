@@ -849,3 +849,63 @@ class TestTracePromptPersisted:
 
         assert answer.retrieval_trace["prompt_text"] == "【知识卡正文】这是喂给LLM的内容"
         assert answer.retrieval_trace["prompt_cards"] == ["card-a"]
+
+
+class TestGroundingAnnotation:
+    """生成层接地校验接入真链路后的行为"""
+
+    @staticmethod
+    def _svc(mock_llm, mock_question_repo, prompt: str, answer: str):
+        pipeline = MagicMock(spec=RAGPipeline)
+        doc = MagicMock()
+        doc.relevance_source = "rule"
+        doc.relevance = 5.0
+        doc.dense_similarity = 0.0
+        from src.rag.trace import RetrievalTrace
+        rag = RAGResult(
+            question=MagicMock(), prompt=prompt,
+            documents=[doc], sources=["s"], category=QuestionCategory.GENERAL,
+            trace=RetrievalTrace(query="q"),
+        )
+        pipeline.query = AsyncMock(return_value=rag)
+        mock_llm.generate = AsyncMock(return_value=answer)
+        return QAService(llm=mock_llm, rag_pipeline=pipeline,
+                         question_repo=mock_question_repo)
+
+    @pytest.mark.asyncio
+    async def test_flags_and_annotates_fabricated_number(self, mock_llm, mock_question_repo):
+        """资料没给具体数字，答案却编了「24小时」→ 追加标注 + trace 记录。"""
+        svc = self._svc(
+            mock_llm, mock_question_repo,
+            prompt="要货超时配置：超时多少小时自动关闭，以组织配置为准。",
+            answer="超过 24小时 自动关闭。",
+        )
+        answer = await svc.ask("门店要货超时是几小时", "c1")
+        assert "资料中未提到" in answer.text
+        assert "24小时" in answer.text
+        assert answer.retrieval_trace.get("grounding_unsupported") == ["24小时"]
+
+    @pytest.mark.asyncio
+    async def test_no_annotation_when_grounded(self, mock_llm, mock_question_repo):
+        """答案里的具体项都能在资料找到 → 不追加任何标注。"""
+        svc = self._svc(
+            mock_llm, mock_question_repo,
+            prompt="入口：业务配置 → 收单中心配置。超时多少小时自动关闭。",
+            answer="在「业务配置 → 收单中心配置」设置超时小时数。",
+        )
+        answer = await svc.ask("门店要货超时怎么配", "c1")
+        assert "资料中未提到" not in answer.text
+        assert not answer.retrieval_trace.get("grounding_unsupported")
+
+    @pytest.mark.asyncio
+    async def test_disabled_by_config(self, mock_llm, mock_question_repo, monkeypatch):
+        """关闭开关后不校验、不标注。"""
+        from src.config import settings
+        monkeypatch.setattr(settings, "RAG_GROUNDING_ENABLED", False)
+        svc = self._svc(
+            mock_llm, mock_question_repo,
+            prompt="以组织配置为准。",
+            answer="超过 24小时 自动关闭。",
+        )
+        answer = await svc.ask("门店要货超时是几小时", "c1")
+        assert "资料中未提到" not in answer.text

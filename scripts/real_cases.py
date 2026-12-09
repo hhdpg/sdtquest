@@ -67,6 +67,13 @@ REAL_CASES: tuple[RealCase, ...] = (
     RealCase("下单接口报错， appid为3425，是什么原因", "sdt-api-create-order-fail-reasons"),
     RealCase("全渠道路由查询 的付费接口， 额度在哪里充值", "sdt-task-prepay-account"),
     RealCase("预充值账户服务在哪里", "sdt-task-prepay-account"),
+    # GAP-001：真实提问问的是「IN59 接口参数怎么传」。认证方式 1/2/3 是
+    # 丰桥《增值服务产品表》口径，顺店通接口只透传；gold 为专补的 IN59 卡。
+    RealCase(
+        "顺店通 接口下单，下增值服务 密钥认证 IN59，接口请求参数格式业务数据怎么传，"
+        "我看密钥认证支持 1.口令 2.身份证 3.口令/身份证",
+        "sdt-api-value-added-in59",
+    ),
     # ── 异常 / 排障（这批是新补的 trouble 卡，验证补卡是否生效）──
     RealCase(
         "客户反馈从昨天开始就一直登不上小程序，一直在加载中，辛苦帮忙看下什么问题",

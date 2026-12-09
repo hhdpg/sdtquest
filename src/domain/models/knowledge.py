@@ -48,6 +48,9 @@ class KnowledgeItem(BaseModel):
     relevance_source: str = ""
     # Dense 检索的余弦相似度（0~1）。规则分未确认时用它兜底判断相关度。
     dense_similarity: float = 0.0
+    # 精排（cross-encoder）分（0~1）。仅 RERANKER_MODE=on 且精排生效时回填；
+    # 0 表示未精排。用于「规则与语义都没确认、但精排认为相关」时兜底判断。
+    rerank_score: float = 0.0
     # 关联卡 id 列表（卡片 schema 的 related）。过去填了 239/239 却不读，
     # 跨卡问题（「审批通过后多久发出」需要流程卡+规则卡）只能靠碰巧同进 top_k。
     related: list[str] = Field(default_factory=list)

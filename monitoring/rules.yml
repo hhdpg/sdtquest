@@ -17,6 +17,7 @@
 #   sdt_llm_degraded_total             LLM 不可用降级次数
 #   sdt_rerank_total{outcome}          ok/fallback/error
 #   sdt_rerank_seconds                 精排 p95
+#   sdt_grounding_flagged_total        答案接地校验命中次数（含不可回溯具体项）
 #   sdt_redis_fallback_total{component} Redis 回退内存次数
 #   sdt_bot_queue_dropped_total{reason} 队列丢弃
 groups:

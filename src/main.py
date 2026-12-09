@@ -246,6 +246,8 @@ def _prime_metrics() -> None:
     # 精排
     for outcome in ("ok", "fallback", "error"):
         inc("sdt_rerank_total", {"outcome": outcome}, 0)
+    # 生成层接地校验（命中即答案里有不可回溯的具体项）
+    inc("sdt_grounding_flagged_total", None, 0)
     # 运行时状态
     for component in ("dedup", "rate_touch", "rate_read", "image"):
         inc("sdt_redis_fallback_total", {"component": component}, 0)
@@ -301,6 +303,39 @@ def _create_question_repo(db_manager):
     return SQLiteQuestionRepository(db_manager=db_manager)
 
 
+def _warmup_reranker(retriever) -> None:
+    """
+    启动阶段预热精排器（仅 shadow/on）。
+
+    on/shadow 下首问若现加载 ONNX 会多 1s+；这里提前建实例并跑一次打分，
+    把模型加载移到启动。任何异常只告警不阻断——on 失败会自动回退规则，
+    绝不能因为精排不可用让服务起不来。
+
+    Args:
+        retriever: HybridRetriever 实例（复用其缓存的精排器与全库加载）
+    """
+    mode = (settings.RERANKER_MODE or "off").strip().lower()
+    if mode not in ("shadow", "on"):
+        logger.info("精排未启用 | mode={}", mode)
+        return
+    try:
+        # 同步建实例并触发模型加载（OnnxReranker._ensure_loaded 是阻塞读盘，
+        # 放在启动阶段正合适；此处已处事件循环中，不能用 run_until_complete）。
+        reranker = retriever._get_reranker()
+        ensure = getattr(reranker, "_ensure_loaded", None)
+        if callable(ensure):
+            ensure()
+        logger.info(
+            "精排预热完成 | mode={} | backend={}",
+            mode, settings.RERANKER_BACKEND,
+        )
+    except Exception as e:
+        logger.warning(
+            "精排预热失败，on 模式下将回退规则 | mode={} | backend={} | error={}",
+            mode, settings.RERANKER_BACKEND, str(e) or e.__class__.__name__,
+        )
+
+
 def create_services(infra: dict) -> dict:
     """
     创建业务服务实例。
@@ -338,6 +373,10 @@ def create_services(infra: dict) -> dict:
     from src.rag.retriever import HybridRetriever
 
     retriever = HybridRetriever(provider_manager=provider_manager)
+    # 精排预热：RERANKER_MODE=on/shadow 时首问若现加载 ONNX（561MB）会多 1s 以上。
+    # 启动即建实例并触发一次打分，把模型加载挪到启动阶段；模型缺失也不阻断启动
+    # （on 会自动回退规则），但显式告警，避免线上长期「以为开了精排其实没开」。
+    _warmup_reranker(retriever)
     # ContextAssembler 也需要 manager：GLM 窗口大，上下文长度预算不同
     from src.rag.context import ContextAssembler
 

@@ -109,9 +109,10 @@ class RuleReranker(Reranker):
         candidates: Sequence[RerankCandidate],
     ) -> list[tuple[str, float]]:
         """
-        向量首位若被规则压到第 2 名之后且语义明显更优，则提回第 1。
+        向量首位若被规则压到第 2 名之后、自身已过规则阈值且语义明显更优，则提回第 1。
 
-        与 `HybridRetriever._protect_top_dense_hit` 判定一致。
+        与 `HybridRetriever._protect_top_dense_hit` 判定一致：只允许「规则已确认
+        （score > 0）」的向量首位提回，避免用未确认的泛词语义否决规则证据。
 
         Args:
             query: 用户问题（仅日志）
@@ -135,6 +136,10 @@ class RuleReranker(Reranker):
 
         pos = next((i for i, (cid, _) in enumerate(ranked) if cid == top_dense_id), None)
         if pos is None or pos == 0:
+            return ranked
+
+        # 与检索器一致：只有规则已确认（score > 0）的向量首位才允许提回
+        if ranked[pos][1] <= 0:
             return ranked
 
         current_top_sim = sim_by_id.get(ranked[0][0], 0.0)

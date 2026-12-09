@@ -114,18 +114,37 @@ class Settings(BaseSettings):
     # 比当前首卡高出这个幅度，才把向量首位提回第 1（避免规则字面偏好误伤）。
     # 0.03 约为 GLM 上相邻两名相似度差的常见量级，能触发明显误压、放过噪声抖动。
     RAG_DENSE_PROTECT_MARGIN: float = 0.03
+    # 精排确认阈值：RERANKER_MODE=on 时，首卡精排分达到此值即视为「相关」，
+    # 即使规则分与 Dense 都没过线（cross-encoder 直接看「问题-正文」对）。
+    # 标定（bge-reranker-v2-m3 量化，本地，19 条真实可答）：
+    #   gold 被精排排第一时 CE 分 min 0.355 / p10 0.929 / 中位 0.988；
+    #   不可答样本首卡 CE 分 0.000~0.361（仅「这是什么报错」模糊样本 0.361）。
+    # 取 0.5：明确区分真正相关（多数 >0.9）与泛词相似噪声；放宽会误把
+    # 不可答样本确认成相关。低于阈值仍由 dense/rule 兜底，不会漏答。
+    RAG_RERANK_CONFIRM_THRESHOLD: float = 0.5
+    # ── 生成层接地校验（句子级回链）──
+    # 开启后：答案里出现「具体项」（字段名/常量、引号内 UI 名与菜单路径、
+    # 带单位数字）但该具体项在喂给模型的资料里找不到时，判定为可能编造，
+    # 在答案末尾追加「资料中未提到：…」，并把明细写入 trace.grounding_unsupported。
+    # 2026-12-08 golden 实测：误报 0，抓到「编造 24 小时」这类真幻觉；
+    # 抓不住同义改写与同领域拼凑（字面回链的天花板）。默认开，置 false 可回退。
+    RAG_GROUNDING_ENABLED: bool = True
 
     # ── 检索精排（rerank）──
     # 后端：rule（九条规则）/ onnx（本地 cross-encoder）/ http（远程 TEI）
     # 模式：off（只规则）/ shadow（规则生效，reranker 只算分记录）/ on（reranker 生效）
-    # 默认 rule/off，等价于本模块引入前的行为；上线按 off→shadow→on 灰度。
-    RERANKER_BACKEND: str = "rule"
-    RERANKER_MODE: str = "off"
-    RERANKER_TOP_N: int = 10        # 送 cross-encoder 的候选上限（本地 AB 实测前 10 足够）
-    # 超时回退规则。本地 ONNX（CPU）实测 p50≈0.76s、p95≈0.96s，
-    # 默认 300ms 会全部超时；取 2000ms 覆盖 CPU 抖动。生产走 TEI（GPU 或
-    # 更快的 CPU 服务）时可按实测下调。
-    RERANKER_TIMEOUT_MS: int = 2000
+    # 2026-12-08 切到 on/onnx：精排直接对「问题-正文」打分，能纠正规则的
+    # 字面偏好，把规则丢掉但语义+精排认为相关的卡提回来；真实集 Top-1
+    # 16→17/19，代价是 p50 约 +1.2s（CPU）。模型缺失时自动回退规则。
+    RERANKER_BACKEND: str = "onnx"
+    RERANKER_MODE: str = "on"
+    # 送 cross-encoder 的候选上限。on 模式取完整候选池（约 15 条），
+    # 放宽到能覆盖被规则压到后面的卡；再大不增益、只增延迟。
+    RERANKER_TOP_N: int = 15
+    # 超时回退规则。本地 ONNX（CPU）实测单题精排 p50≈0.83s、p95≈0.85s，
+    # 但整条 on 链路（含全库多次加载）p95≈1.46s；留足 CPU 抖动余量取 3000ms。
+    # 超时即回退规则，不会让请求失败。生产走 TEI（GPU）时可按实测下调。
+    RERANKER_TIMEOUT_MS: int = 3000
     RERANKER_URL: str = ""          # http 后端：TEI /rerank 地址
     # onnx 后端：本地模型目录。shadow/on 且 backend=onnx 时生效；
     # 留空则精排静默跳过、保留规则排序（不影响问答）。

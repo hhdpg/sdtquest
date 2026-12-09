@@ -41,6 +41,7 @@ from src.shared.commands import clarify_missing_context
 from src.shared.constants import REFUSAL_MARKERS
 from src.shared.metrics import inc, observe
 from src.shared.utils import strip_think_tags
+from src.services.answer_grounding import verify_grounding
 
 
 def _visible_text(raw: str) -> str:
@@ -412,6 +413,16 @@ class QAService:
             # 后处理
             answer_text = self._post_process(answer_text, rag_result)
 
+            # 接地校验（句子级回链）：答案里的字段名/UI 名/菜单路径/带单位数字
+            # 若在喂给模型的资料里找不到出处，判定为可能编造。命中时**不删答案**，
+            # 而是在末尾显式标注「资料中未提到：…」——既不掩盖已答部分，也不让
+            # 编造值当作事实输出。明细写 trace，供事后统计与调参。
+            grounding_unsupported = self._check_grounding(answer_text, rag_result)
+            if grounding_unsupported:
+                answer_text = self._append_grounding_note(
+                    answer_text, grounding_unsupported
+                )
+
             # 拒答识别：LLM 说「没有资料」时虽命中检索，但实质未答。
             # 统一按 NO_MATCH 处理，才能触发 @ 值班人接手，避免问题沉底。
             # 例外：本轮有截图且检索为空时，答案来自截图本身，
@@ -475,6 +486,8 @@ class QAService:
             if answer.retrieval_trace:
                 answer.retrieval_trace["status"] = status.value
                 answer.retrieval_trace["no_match_reason"] = answer.no_match_reason
+                if grounding_unsupported:
+                    answer.retrieval_trace["grounding_unsupported"] = grounding_unsupported
 
             # R11：未命中时展示最接近的卡标题（「你是不是想问…」），
             # 用户感知的「找不到」往往来自回答空泛，给出相近方向能自助解决。
@@ -925,6 +938,64 @@ class QAService:
 
         return result
 
+    def _check_grounding(
+        self, answer_text: str, rag_result: RAGResult
+    ) -> list[str]:
+        """
+        接地校验：答案里的具体项能否在资料里找到出处。
+
+        只对「依据知识库作答」的情况生效：有截图且检索为空时，答案来自截图，
+        不能拿知识库上下文去要求它，故跳过。
+
+        Args:
+            answer_text: 后处理后的答案文本
+            rag_result: 检索结果（含组装好的 Prompt，即喂给模型的全文）
+
+        Returns:
+            不可回链的具体项原文列表；为空表示通过或未启用
+        """
+        if not settings.RAG_GROUNDING_ENABLED:
+            return []
+        # 无截图依据时，资料就是 Prompt 里的知识库部分；有截图且无知识时不校验
+        if not rag_result.documents:
+            return []
+        context = rag_result.prompt or ""
+        if not context:
+            return []
+        try:
+            result = verify_grounding(answer_text, context)
+        except Exception as e:
+            # 校验是增强能力，失败不应影响主链路
+            logger.warning("接地校验失败，跳过 | error={}", str(e))
+            return []
+        if result.passed:
+            return []
+        inc("sdt_grounding_flagged_total")
+        logger.info(
+            "接地校验命中 | unsupported={} | question_id={}",
+            result.unsupported_texts[:5], rag_result.question.id,
+        )
+        return result.unsupported_texts
+
+    @staticmethod
+    def _append_grounding_note(answer_text: str, unsupported: list[str]) -> str:
+        """
+        在答案末尾追加「资料中未提到」的显式标注。
+
+        不删除已生成的答案，只把无法溯源的项单列出来，避免编造值被当成事实。
+
+        Args:
+            answer_text: 原答案
+            unsupported: 不可回链的具体项
+
+        Returns:
+            追加标注后的答案
+        """
+        items = "、".join(f"「{x}」" for x in unsupported[:6])
+        return (
+            f"{answer_text}\n\n> ⚠️ 以下内容资料中未提到，请以系统实际配置为准：{items}"
+        )
+
     def _is_low_relevance(self, rag_result: RAGResult) -> bool:
         """
         判断检索结果是否「没有真正命中相关卡」。
@@ -949,9 +1020,9 @@ class QAService:
 
         top = rag_result.documents[0]
 
-        # 检索器已标注来源：rule / dense 都表示「已确认相关」
+        # 检索器已标注来源：rule / dense / rerank 都表示「已确认相关」
         source = getattr(top, "relevance_source", "")
-        if source in ("rule", "dense"):
+        if source in ("rule", "dense", "rerank"):
             return False
 
         # 兼容未经检索器标注的候选（如测试直接构造的 KnowledgeItem）
@@ -1012,6 +1083,13 @@ class QAService:
 
         if source == "rule" or (not source and relevance > 0.0):
             base = 0.85
+        elif source == "rerank":
+            # 精排分阈值处 0.7，趋近 1.0 时到 0.95（比 dense 更可信）
+            rerank_score = _safe_float(getattr(top, "rerank_score", 0.0))
+            threshold = settings.RAG_RERANK_CONFIRM_THRESHOLD
+            span = max(1.0 - threshold, 1e-6)
+            ratio = min(max((rerank_score - threshold) / span, 0.0), 1.0)
+            base = 0.7 + 0.25 * ratio
         elif source == "dense" or dense_sim > 0.0:
             threshold = self._dense_confirm_threshold()
             span = max(1.0 - threshold, 1e-6)
@@ -1025,7 +1103,7 @@ class QAService:
         confirmed = 0
         for doc in docs:
             doc_source = getattr(doc, "relevance_source", "") or ""
-            if doc_source in ("rule", "dense"):
+            if doc_source in ("rule", "dense", "rerank"):
                 confirmed += 1
         if confirmed > 1:
             base += min(0.03 * (confirmed - 1), 0.10)

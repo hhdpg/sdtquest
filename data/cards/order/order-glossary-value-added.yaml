@@ -32,7 +32,8 @@ detail: |
   2. **定额保**：针对难以衡量公允价值的物品提供的保价产品
   3. **代收货款**：货到付款服务
   4. **签单返回**：签收单、合同等回寄
-  5. **密钥认证**：验证密钥进行签收（即密码签）
+  5. **密钥认证**：验证密钥进行签收（即密码签）。接口下单怎么传值见
+     `sdt-api-value-added-in59`；后台下单页只能勾「使用/不使用」，选不了认证方式。
   6. **等通知派送**：等待寄件客户通知再派送
   7. **包装服务**：抗震、减压、缓冲、保温等多样化专业包装
   8. **定时派送**：下单时指定送达时间（到件后 7 天内某时间），按客户要求派送
@@ -48,4 +49,4 @@ source_ref: ["knowledge/rules/business-rules.md#1.10"]
 owner: "01415465"
 verified_at: 2026-11-24
 expires_at: 2027-05-24
-related: [order-task-config-options, order-glossary-pod]
+related: [order-task-config-options, order-glossary-pod, sdt-api-value-added-in59]

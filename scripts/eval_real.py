@@ -107,7 +107,7 @@ async def run(provider: str, verbose: bool) -> dict:
             print(f"  ✅ 澄清   {c.question[:36]:<38} → {clarify[:24]}")
             continue
         results = await retriever.retrieve(c.question, top_k=3)
-        confirmed = bool(results) and results[0].relevance_source in ("rule", "dense")
+        confirmed = bool(results) and results[0].relevance_source in ("rule", "dense", "rerank")
         wrong += confirmed
         tag = "⚠️ 误确认" if confirmed else "✅ 未确认"
         print(f"  {tag} {c.question[:36]:<38} "
@@ -122,7 +122,7 @@ async def run(provider: str, verbose: bool) -> dict:
         print("\n【主题相关但答不了细节】（应说明不覆盖或澄清）")
         for c in partial:
             results = await retriever.retrieve(c.question, top_k=3)
-            confirmed = bool(results) and results[0].relevance_source in ("rule", "dense")
+            confirmed = bool(results) and results[0].relevance_source in ("rule", "dense", "rerank")
             partial_wrong += confirmed
             tag = "⚠️ 相关卡硬答" if confirmed else "✅ 未确认"
             print(f"  {tag} {c.question[:36]:<38} "
