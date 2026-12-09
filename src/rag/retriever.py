@@ -73,7 +73,11 @@ class HybridRetriever:
         self._fixed_vectorstore = vectorstore
         self._fixed_embedding = embedding or EmbeddingService()
         self.provider_manager = provider_manager
-        self._provider_stores: dict[str, ChromaVectorStore] = {}
+        # 单引用：始终只持有「当前集合」的 store，切换即替换，避免多版本
+        # 集合的 store 在进程里越堆越多（旧 store 无引用后由 GC 释放；
+        # 其磁盘集合文件不受影响，可回滚）。
+        self._active_store: ChromaVectorStore | None = None
+        self._active_store_name: str = ""
         self.rrf_k = rrf_k
         logger.info(
             "HybridRetriever 初始化 | rrf_k={} | provider_manager={}",
@@ -90,18 +94,51 @@ class HybridRetriever:
     @property
     def vectorstore(self) -> ChromaVectorStore:
         """
-        当前生效的向量存储。
+        当前生效的向量存储（blue-green 热切换安全）。
 
-        有 provider_manager 时按其集合名取（按 provider 缓存实例），
-        保证问答用的是与当前 embedding 配套的那个索引。
+        有 provider_manager 时按其**当前集合名**取 store；集合名变化
+        （版本切换）时换上新 store 并释放旧 store，进程内始终只保留一个，
+        不会因频繁重建而堆积多个集合的 store。旧集合的磁盘文件不删，
+        需要回滚时切回即可。
         """
         if self.provider_manager is None:
             return self._fixed_vectorstore or ChromaVectorStore()
 
         coll = self.provider_manager.collection
-        if coll not in self._provider_stores:
-            self._provider_stores[coll] = ChromaVectorStore(collection_name=coll)
-        return self._provider_stores[coll]
+        if self._active_store is None or self._active_store_name != coll:
+            # 集合名变了（或首次）：新建 store。旧 store 此处失去引用，
+            # 由 GC 回收其 PersistentClient/collection；磁盘文件仍在。
+            if self._active_store is not None:
+                logger.info(
+                    "检索集合切换 | {} -> {}（旧 store 已释放，磁盘集合保留）",
+                    self._active_store_name, coll,
+                )
+            self._active_store = ChromaVectorStore(collection_name=coll)
+            self._active_store_name = coll
+        return self._active_store
+
+    def switch_collection(self, collection: str, provider: str | None = None) -> None:
+        """
+        热切换到指定集合（不重启、不空窗）。
+
+        两步：
+        1. 让 manager 把当前集合名改为 collection（内存生效）；
+        2. 立即换上新 store 并释放旧 store（vectorstore 属性懒执行，
+           但这里先主动触发一次，确保切换即时可见、旧 store 尽快释放）。
+
+        旧集合的磁盘文件**不删除**——保留用于回滚；需要清理时由运维
+        手动删除（看板/脚本可提供清理入口）。
+
+        Args:
+            collection: 目标集合名
+            provider: 指定 provider，默认当前 embedding provider
+        """
+        if self.provider_manager is None:
+            raise RuntimeError("无 provider_manager，无法热切换集合")
+        self.provider_manager.set_active_collection(collection, provider=provider)
+        # 触发 lazy swap（同时完成旧 store 释放）
+        _ = self.vectorstore
+        logger.info("检索器已热切换到集合 | collection={}", collection)
 
     def _get_reranker(self):
         """

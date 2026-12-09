@@ -1,0 +1,84 @@
+"""卡片校验核心（src/services/card_validation）单测。
+
+确保从 scripts 抽出后，规则口径未变、validate_draft 能拦占位符。
+"""
+
+from src.services.card_validation import (
+    check_duplicates,
+    check_relations,
+    validate_card,
+    validate_draft,
+)
+
+_VALID = {
+    "card_id": "order-faq-tracking",
+    "type": "faq",
+    "title": "怎么查物流进度",
+    "one_liner": "进入订单详情页即可查看物流节点与运单信息。",
+    "body": (
+        "在订单列表进入目标订单，点击物流按钮，可查看揽收、运输、派送、签收等"
+        "全部物流节点与时间。运单号可在订单详情页复制，用于第三方或承运商官网"
+        "查询具体的配送进度。若长时间无物流更新，可在订单详情页核对接单网点与"
+        "收件地址是否正确；如遇物流异常，可联系对应承运商核实在途状态，"
+        "必要时在系统内提交物流异常反馈，由运营同学跟进处理。此外，订单在"
+        "不同环节的状态含义不同：已导入表示尚未下发、已接单表示物流商已接收、"
+        "运输中表示在途、派送中表示网点正在派送、已签收表示收件人已确认收货。"
+        "如需批量查询，可在运单列表按运单号或订单号筛选后导出。"
+    ),
+    "anchors": ["查物流", "物流进度", "运单查询"],
+    "module": "订单",
+    "source_ref": ["united-store-be/order/logistics.md#3 查询"],
+    "owner": "01415465",
+    "verified_at": "2026-12-09",
+}
+
+
+def test_valid_card_passes() -> None:
+    assert validate_card(dict(_VALID)) == []
+
+
+def test_missing_field() -> None:
+    bad = dict(_VALID)
+    del bad["one_liner"]
+    errs = validate_card(bad)
+    assert any("one_liner" in e for e in errs)
+
+
+def test_too_few_anchors() -> None:
+    bad = dict(_VALID)
+    bad["anchors"] = ["只有一个"]
+    assert any("anchors" in e for e in validate_card(bad))
+
+
+def test_code_leak_detected() -> None:
+    bad = dict(_VALID)
+    bad["one_liner"] = "调用 us_order_api 即可查询运单物流节点信息"
+    assert any("双视图" in e for e in validate_card(bad))
+
+
+def test_duplicates() -> None:
+    from pathlib import Path
+
+    cards = [(Path("a.yaml"), _VALID), (Path("b.yaml"), _VALID)]
+    assert any("重复" in e for e in check_duplicates(cards))
+
+
+def test_relations_broken() -> None:
+    from pathlib import Path
+
+    card = dict(_VALID)
+    card["related"] = ["not-exist-card"]
+    errs = check_relations([(Path("a.yaml"), card)])
+    assert any("断链" in e for e in errs)
+
+
+def test_validate_draft_blocks_placeholder() -> None:
+    bad = dict(_VALID)
+    bad["body"] = "【待补：业务事实正文】"
+    bad["one_liner"] = "【待补：一句话结论】"
+    errs = validate_draft(bad)
+    assert any("待补" in e for e in errs)
+
+
+def test_validate_draft_ok_for_real_card() -> None:
+    assert validate_draft(dict(_VALID)) == []

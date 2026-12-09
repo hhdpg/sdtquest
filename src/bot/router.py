@@ -498,6 +498,14 @@ class BotRouter:
         except Exception as e:
             logger.error("卡片反馈落库失败 | record={} | error={}", record_id[:8], str(e))
 
+        # 负面反馈（点「没解决」并选了原因）→ 自动进补卡审核队列。
+        # 这是「答了但答得不好」最主要的发现渠道，必须回流到审核。
+        if feedback == "useless":
+            try:
+                self.handler.enqueue_review_draft(record_id, reason=reason)
+            except Exception as e:
+                logger.warning("反馈入审核队列失败（不影响反馈记录） | error={}", str(e))
+
         # 审核库（MySQL）：按 record_id upsert 反馈字段（问答行已在落库时写过）
         try:
             from datetime import datetime

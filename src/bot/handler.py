@@ -16,6 +16,7 @@
     >>> await handler.on_message(message_data)
 """
 
+import asyncio
 import re
 import time
 from typing import TYPE_CHECKING, Any
@@ -87,6 +88,7 @@ class BotHandler:
         rate_limiter: "RateLimiter | None" = None,
         image_cache: "ImageContextCache | None" = None,
         card_client: "Any | None" = None,
+        draft_service: "Any | None" = None,
     ):
         """
         初始化消息处理器。
@@ -105,6 +107,8 @@ class BotHandler:
             image_cache: 截图缓存（可选，缺省用内存）
             card_client: 互动卡片客户端（可选）。传入且启用时，回答以
                 流式卡片下发并挂 👍/👎 按钮；否则走整段 markdown 回复。
+            draft_service: 补卡草稿服务（可选）。传入后，用户对回答点
+                「没解决」时会把该问题自动送进审核队列，供人工补/改卡。
         """
         self.qa_service = qa_service
         self.sender = sender
@@ -118,6 +122,7 @@ class BotHandler:
         self.duty_admin_ids: set[str] = set(duty_admin_ids or [])
         self.vision_service = vision_service
         self.card_client = card_client
+        self.draft_service = draft_service
 
         # 运行时状态：去重 / 限流 / 截图缓存（Redis 优先，内存回退）
         self.deduper = deduper or MessageDeduper()
@@ -623,11 +628,60 @@ class BotHandler:
             "收到问答反馈 | sender={} | feedback={} | record={}",
             sender_id[:10], feedback, record_id,
         )
+
+        # 负面文字反馈（没解决/答非所问等）→ 自动进审核队列
+        if negative:
+            self.enqueue_review_draft(record_id, reason=text[:40])
+
         reply = (
             "已标记为「未解决」，我们会持续跟进。" if negative
             else "已标记为「已解决」，谢谢反馈！"
         )
         await self._reply_plain(conversation_id, session_webhook, reply)
+
+    def enqueue_review_draft(self, record_id: str, reason: str = "") -> None:
+        """
+        把一条被用户标「没解决」的问答送进补卡审核队列。
+
+        桥接「用户反馈」与「审核队列」两条线：反馈落库后调用本方法，
+        后台任务据问题生成骨架草稿，人工在看板补全/改卡。
+
+        反馈分型：用户点/填的「没解决」统一按 low_relevance（答得不好、
+        需改卡或补卡）入队；这是最高频、最该人工跟进的一类。
+
+        Args:
+            record_id: 问答记录 ID
+            reason: 用户反馈原因（如「内容不完整」），写入草稿备注
+        """
+        draft_service = getattr(self, "draft_service", None)
+        repo = getattr(self.qa_service, "question_repo", None)
+        if draft_service is None or repo is None:
+            return
+        try:
+            found = repo.find_by_id(record_id)
+        except Exception as e:
+            logger.warning("审核入队取记录失败 | record={} | error={}", record_id[:8], e)
+            return
+        if not found:
+            return
+        question, _answer = found
+        text = (getattr(question, "text", "") or "").strip()
+        if len(text) < 4:
+            return
+
+        # DraftService.generate 是 async，这里在后台任务里跑，不阻塞回复
+        item = {"question": text, "count": 1, "no_match_reason": "low_relevance",
+                "feedback_reason": reason}
+        try:
+            asyncio.get_running_loop()
+        except RuntimeError:
+            # 无运行中的事件循环（脚本/后台线程）：同步兜底
+            asyncio.run(draft_service.generate([item]))
+            logger.info("负面反馈已入审核队列（同步） | record={}", record_id[:8])
+        else:
+            asyncio.create_task(draft_service.generate([item]))
+            logger.info("负面反馈已入审核队列（异步） | record={} | reason={}",
+                        record_id[:8], reason or "-")
 
     def _looks_like_registration(self, text: str, at_users: list[dict]) -> bool:
         """

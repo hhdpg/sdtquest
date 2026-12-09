@@ -148,9 +148,11 @@ async def _check_index_consistency() -> dict:
     # 因此「当前」以 embedding provider 为准，不一致才算 error。
     current = (settings.EMBEDDING_PROVIDER or settings.LLM_PROVIDER).lower().strip()
     for provider in ("glm", "local"):
+        # 按指针解析出各 provider 的当前集合名（blue-green 版本化）。
+        coll = collection_for(provider)
         try:
             vs = ChromaVectorStore(
-                collection_name=collection_for(provider),
+                collection_name=coll,
                 persist_dir=settings.CHROMA_PERSIST_DIR,
             )
             n = await vs.count()
@@ -159,8 +161,9 @@ async def _check_index_consistency() -> dict:
             result[provider] = {"consistent": False, "reason": "集合不存在", "indexed": 0, "cards": card_count}
             continue
 
+        # 清单按集合名记录（与 build_index 写入口径一致）
         manifest = read_manifest(
-            Path(settings.CHROMA_PERSIST_DIR) / f"manifest_{provider}.json"
+            Path(settings.CHROMA_PERSIST_DIR) / f"manifest_{coll}.json"
         )
         is_current = provider == current
 
@@ -189,6 +192,7 @@ async def _check_index_consistency() -> dict:
             "indexed": n,
             "cards": card_count,
             "fingerprint": current_fp,
+            "collection": coll,
         }
 
         # 指标：索引条数与卡数（按 provider），供看板发现「索引空/过期」
@@ -427,8 +431,27 @@ def create_services(infra: dict) -> dict:
     # ── EvolutionService（自我进化洞察）──
     from src.services.evolution_service import EvolutionService
 
-    evolution_service = EvolutionService(question_repo=infra["question_repo"])
+    # 注入 embedding（语义聚类）与卡目录（疑似已有卡旁证）。
+    # 两者都只用于「出报告时的归类与提示」，失败会自动回退，不影响定时任务。
+    evolution_service = EvolutionService(
+        question_repo=infra["question_repo"],
+        embedding_service=embedding_service,
+        cards_dir=Path("data/cards"),
+    )
     logger.info("EvolutionService 初始化完成")
+
+    # ── DraftService（补卡骨架草稿 → 审核队列）──
+    from src.infrastructure.review_queue import ReviewQueue
+    from src.services.draft_service import DraftService
+
+    review_queue = ReviewQueue(settings.REVIEW_QUEUE_DB_PATH)
+    draft_service = DraftService(
+        review_queue=review_queue,
+        llm_client=llm_client,
+        cards_dir="data/cards",
+        embedding_service=embedding_service,
+    )
+    logger.info("DraftService 初始化完成 | queue={}", settings.REVIEW_QUEUE_DB_PATH)
 
     return {
         "llm_client": llm_client,
@@ -440,6 +463,9 @@ def create_services(infra: dict) -> dict:
         "duty_service": duty_service,
         "vision_service": vision_service,
         "evolution_service": evolution_service,
+        "review_queue": review_queue,
+        "draft_service": draft_service,
+        "retriever": retriever,
     }
 
 
@@ -509,6 +535,7 @@ async def start_dingtalk_bot(services: dict, infra: dict) -> tuple[object | None
             rate_limiter=RateLimiter(redis_client=redis_client, interval_seconds=rate_limit_seconds),
             image_cache=ImageContextCache(redis_client=redis_client),
             card_client=card_client,
+            draft_service=services.get("draft_service"),
         )
 
         # 定时值班通知需要发送器，写回 services 供 setup_scheduler 使用
@@ -652,6 +679,7 @@ def setup_scheduler(services: dict) -> object | None:
                     "evolution_service": services["evolution_service"],
                     "sender": services.get("sender"),
                     "group_ids": split_ids(settings.DUTY_NOTIFY_GROUPS),
+                    "draft_service": services.get("draft_service"),
                 },
                 id="evolution_insight",
                 name="每日自我进化洞察",
@@ -692,6 +720,7 @@ async def _run_evolution_insight(
     evolution_service,
     sender,
     group_ids: list[str],
+    draft_service=None,
 ) -> None:
     """
     生成并推送夜间洞察报告（定时任务入口）。
@@ -702,9 +731,16 @@ async def _run_evolution_insight(
         evolution_service: 洞察服务
         sender: DingTalkMessageSender（可为空）
         group_ids: 目标群 ID 列表
+        draft_service: 可选，洞察后据未命中生成补卡草稿
     """
     try:
-        report = evolution_service.build_insight_report(days=1)
+        # 放到线程里跑：build_insight_report 内部的语义聚类用 asyncio.run
+        # 获取 embedding 向量，若直接在 AsyncIOScheduler 的事件循环里调用
+        # 会报「cannot be called from a running event loop」而退回粗聚类。
+        # 线程内没有运行中的循环，asyncio.run 可正常工作，也不阻塞事件循环。
+        report = await asyncio.to_thread(
+            evolution_service.build_insight_report, 1,
+        )
     except Exception as e:
         logger.error("洞察报告生成失败 | error={}", str(e))
         return
@@ -725,6 +761,89 @@ async def _run_evolution_insight(
             )
         except Exception as e:
             logger.error("洞察报告推送失败 | group={} | error={}", group_id[:20], str(e))
+
+    # 洞察之后接：把高频未命中问题转成骨架草稿进审核队列，并推「待审」提醒。
+    # 放下一步而不是耦合进报告，是为了让「只出报告」也能单独失败不影响草稿。
+    if draft_service is not None:
+        await _generate_drafts(draft_service, evolution_service, sender, group_ids)
+
+
+async def _generate_drafts(
+    draft_service,
+    evolution_service,
+    sender,
+    group_ids: list[str],
+) -> None:
+    """
+    从近 1 天未命中问题生成骨架草稿，并推送「待审提醒」。
+
+    只把问题清单交给 DraftService；草稿正文由人工在看板补全。
+    推送只报数量与高频问题，**不推 YAML 正文**——群消息不适合承载编辑。
+
+    Args:
+        draft_service: DraftService 实例
+        evolution_service: 取未命中问题清单
+        sender: 钉钉发送器（可为空）
+        group_ids: 目标群 ID 列表
+    """
+    try:
+        repo = evolution_service.question_repo
+        items: list[dict] = []
+        # 来源①：未命中（gap / low_relevance 是需要补/改知识的；refusal 是调提示词）
+        for reason in ("gap", "low_relevance"):
+            items.extend(repo.list_no_match(days=1, limit=30, reason=reason))
+        # 来源②：用户点「没解决」的反馈。这类 status 可能是 success（答了但没用），
+        # 不会被 list_no_match 取到，必须单独并入——是「答得不好」最主要的信号。
+        try:
+            items.extend(repo.list_useless_feedback(days=1, limit=30))
+        except Exception as e:
+            logger.warning("读取无用反馈失败（不影响未命中来源） | error={}", str(e))
+
+        # 按问题聚合频次（同一问题多条记录合并），高频优先
+        counter: dict[str, int] = {}
+        for it in items:
+            q = (it.get("question") or "").strip()
+            if q:
+                counter[q] = counter.get(q, 0) + 1
+        ranked = [
+            {"question": q, "count": n, "no_match_reason": "gap"}
+            for q, n in sorted(counter.items(), key=lambda x: x[1], reverse=True)
+        ]
+        # DraftService.generate 内部会：与待审草稿相似则合并、与老卡相似则预判 amend
+        created = await draft_service.generate(ranked)
+    except Exception as e:
+        logger.error("补卡草稿生成失败 | error={}", str(e))
+        return
+
+    logger.info("补卡草稿任务完成 | 新增={}", created)
+    if created == 0 and not sender:
+        return
+
+    stats = draft_service.review_queue.stats()
+    top = ranked[:5]
+    lines = [
+        "### 补卡待审提醒",
+        f"- 今日新增草稿：**{created}** 条",
+        f"- 队列待审合计：**{stats.get('pending', 0)}** 条"
+        f"（已通过 {stats.get('approved', 0)} / 已拒绝 {stats.get('rejected', 0)}）",
+    ]
+    if top:
+        lines.append("- 高频未命中：")
+        lines.extend(f"  - {it['question'][:40]}（{it['count']} 次）" for it in top)
+    lines.append("\n请打开运营看板 →「补卡待审」页补全并审核。")
+    text = "\n".join(lines)
+
+    if not sender or not group_ids:
+        logger.info("补卡待审提醒未推送：未配置群或发送器（内容写入日志）")
+        logger.debug("{}", text)
+        return
+    for group_id in group_ids:
+        try:
+            await sender.send_markdown(
+                conversation_id=group_id, title="补卡待审提醒", text=text,
+            )
+        except Exception as e:
+            logger.error("补卡待审提醒推送失败 | group={} | error={}", group_id[:20], str(e))
 
 
 # ============================================================================

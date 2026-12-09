@@ -181,6 +181,8 @@ class Settings(BaseSettings):
 
     # ── 数据库 ──
     ANALYTICS_DB_PATH: str = "./data/analytics.db"
+    # 补卡草稿审核队列（独立库：与只读分析库隔离，避免抢写锁/污染指标）
+    REVIEW_QUEUE_DB_PATH: str = "./data/review_queue.db"
 
     # ── 运营看板（scripts/dashboard.py）──
     # 运行中机器人的 /metrics 地址。默认 8000 端口常被其他服务占用，

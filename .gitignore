@@ -46,6 +46,12 @@ data/analytics.db-shm
 data/analytics.db-wal
 # 审核库补推缓冲（运行期数据，不入库）
 data/mysql_outbox.db
+# 补卡审核队列（运行期数据：含用户原始问题，不入库）
+data/review_queue.db
+data/review_queue.db-shm
+data/review_queue.db-wal
+# 当前活跃集合指针（随每次蓝绿切换变化，机器本地状态，不入库）
+data/active_kb.json
 data/models/
 data/cache/
 data/knowledge/

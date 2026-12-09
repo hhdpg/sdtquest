@@ -43,9 +43,9 @@ class ProviderBundle:
     model: str
 
 
-def collection_for(provider: str) -> str:
+def default_collection_for(provider: str) -> str:
     """
-    返回 provider 对应的 Chroma 集合名。
+    返回 provider 的**默认** Chroma 集合名（未切换版本时的兜底）。
 
     不同 embedding 模型的向量维度/语义空间不通用，必须各用各的集合，
     否则会因维度不一致直接报错，或检索到语义错乱的结果。
@@ -54,11 +54,34 @@ def collection_for(provider: str) -> str:
         provider: local / glm
 
     Returns:
-        集合名
+        默认集合名
     """
     if provider == "glm":
         return settings.CHROMA_COLLECTION_GLM
     return settings.CHROMA_COLLECTION
+
+
+def collection_for(provider: str) -> str:
+    """
+    返回 provider 当前生效的 Chroma 集合名（versioned + 指针）。
+
+    blue-green 切换：构建脚本会建 ``knowledge_base__v<时间戳>`` 这样的新
+    集合，并把指针（data/active_kb.json）切过去。这里优先读指针，
+    指针缺失时回退默认集合名，保证未切换版本的部署行为不变。
+
+    注意：进程内若已通过 ``LLMProviderManager.set_active_collection`` 覆盖了
+    内存指针，则以内存为准——检索器据此实现「不重启热切换」。本函数只反映
+    磁盘指针，供脚本/启动阶段使用。
+
+    Args:
+        provider: local / glm
+
+    Returns:
+        集合名
+    """
+    from src.rag.kb_pointer import active_collection
+
+    return active_collection(provider, default_collection_for(provider))
 
 
 def build_bundle(provider: str) -> ProviderBundle:
@@ -144,6 +167,9 @@ class LLMProviderManager:
         self.current = provider
         self.embedding_provider = emb_provider
         self._bundles: dict[str, ProviderBundle] = {}
+        # 内存覆盖的集合名（blue-green 热切换用）：provider → collection。
+        # 有值时优先于指针文件/默认名，使在线进程不重启即可切到新集合。
+        self._collection_override: dict[str, str] = {}
         logger.info(
             "LLMProviderManager 初始化 | chat={} | embedding={}",
             provider, emb_provider,
@@ -175,8 +201,34 @@ class LLMProviderManager:
 
     @property
     def collection(self) -> str:
-        """当前向量集合名（按 embedding_provider）"""
-        return self._embedding_bundle.collection
+        """
+        当前向量集合名（按 embedding_provider）。
+
+        优先级：内存覆盖（热切换）> 磁盘指针 > 默认集合名。
+        """
+        prov = self.embedding_provider
+        if prov in self._collection_override:
+            return self._collection_override[prov]
+        return collection_for(prov)
+
+    def set_active_collection(self, collection: str, provider: str | None = None) -> None:
+        """
+        把（指定的）embedding provider 当前集合切换到 collection（仅改内存）。
+
+        blue-green 热切换的「切换」动作：检索器每次取 ``collection`` 会读到
+        新值，自动换上对应集合的 store。不写磁盘指针——磁盘指针由构建脚本
+        写，重启后仍生效；这里只负责「本进程立即生效」。
+
+        Args:
+            collection: 目标集合名
+            provider: 指定 provider，默认当前 embedding provider
+        """
+        prov = (provider or self.embedding_provider).lower().strip()
+        old = self.collection if prov == self.embedding_provider else "?"
+        self._collection_override[prov] = collection
+        logger.info(
+            "集合已热切换 | provider={} | {} -> {}", prov, old, collection,
+        )
 
     def get_bundle(self, provider: str) -> ProviderBundle:
         """获取指定 provider 的资源（懒加载，不改变当前）"""
@@ -216,14 +268,14 @@ class LLMProviderManager:
         from src.rag.vectorstore import ChromaVectorStore
 
         chat_bundle = self.bundle
-        emb_bundle = self._embedding_bundle
+        emb_collection = self.collection
         # 只读探测 embedding 集合已有多少条，便于判断是否已建索引
         try:
-            store = ChromaVectorStore(collection_name=emb_bundle.collection)
+            store = ChromaVectorStore(collection_name=emb_collection)
             count = store.collection.count()
         except Exception as e:  # 探测失败不应影响主流程
             logger.warning(
-                "统计向量集合失败 | collection={} | error={}", emb_bundle.collection, e
+                "统计向量集合失败 | collection={} | error={}", emb_collection, e
             )
             count = -1
 
@@ -231,7 +283,7 @@ class LLMProviderManager:
         warnings: list[str] = []
         if count == 0:
             warnings.append(
-                f"当前索引 {emb_bundle.collection} 为空，问答将检索不到知识，"
+                f"当前索引 {emb_collection} 为空，问答将检索不到知识，"
                 f"请执行 scripts/build_index.py --provider {self.embedding_provider}"
             )
         if self.current == "glm" and not settings.GLM_API_KEY:
@@ -244,7 +296,7 @@ class LLMProviderManager:
             "embedding_model": settings.GLM_EMBEDDING_MODEL
             if self.embedding_provider == "glm"
             else settings.OLLAMA_EMBEDDING_MODEL,
-            "collection": emb_bundle.collection,
+            "collection": emb_collection,
             "document_count": count,
             "supported": list(SUPPORTED_PROVIDERS),
             "ready": not warnings,

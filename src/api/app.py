@@ -145,7 +145,7 @@ def _register_routes(app: FastAPI) -> None:
     Args:
         app: FastAPI 应用实例
     """
-    from src.api.routes import analytics, chat, health, llm
+    from src.api.routes import admin_kb, analytics, chat, health, llm
 
     # 健康检查（无前缀）
     app.include_router(health.router)
@@ -154,6 +154,8 @@ def _register_routes(app: FastAPI) -> None:
     app.include_router(chat.router, prefix="/api", tags=["chat"])
     app.include_router(analytics.router, prefix="/api", tags=["analytics"])
     app.include_router(llm.router, prefix="/api", tags=["llm"])
+    # 知识库集合管理（blue-green 热切换）
+    app.include_router(admin_kb.router, prefix="/api", tags=["admin"])
 
     logger.debug("API 路由注册完成")
 
