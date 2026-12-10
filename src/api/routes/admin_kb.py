@@ -83,23 +83,18 @@ def kb_switch(req: SwitchCollectionRequest, request: Request) -> dict:
     只改内存指针，当前进程立即生效；磁盘指针（data/active_kb.json）由
     构建脚本维护，重启后以磁盘指针为准。旧集合磁盘数据保留，可切回。
     """
-    import chromadb
-    from chromadb.config import Settings as ChromaSettings
+    from src.rag.store_provider import get_store_provider
 
     retriever = _get_retriever(request)
     target = req.collection.strip()
 
     # 前置校验：目标集合存在且非空（除非 force）
-    try:
-        client = chromadb.PersistentClient(
-            path=settings.CHROMA_PERSIST_DIR,
-            settings=ChromaSettings(anonymized_telemetry=False, allow_reset=True),
-        )
-        cnt = client.get_collection(target).count()
-    except Exception as e:
+    store = get_store_provider()
+    if not store.collection_exists(target):
         raise HTTPException(
-            status_code=404, detail=f"目标集合不存在或不可读: {target} ({e})",
-        ) from e
+            status_code=404, detail=f"目标集合不存在或不可读: {target}",
+        )
+    cnt = store.count(target)
     if cnt == 0 and not req.force:
         raise HTTPException(
             status_code=409,

@@ -1,18 +1,15 @@
 """公共模块。
 
-提供跨模块共享的工具和常量:
+提供跨模块共享的工具:
 - utils: 通用工具函数（文本处理、ID 生成、时间格式化）
 - cache: LRU 缓存
-- constants: 全局常量
 
 典型用法:
     >>> from src.shared.utils import truncate_text, generate_uuid
     >>> from src.shared.cache import LRUCache
-    >>> from src.shared.constants import APP_NAME
 """
 
 from src.shared.cache import LRUCache
-from src.shared.constants import APP_DESCRIPTION, APP_NAME, APP_VERSION
 from src.shared.utils import (
     clean_whitespace,
     extract_chinese_words,
@@ -40,8 +37,4 @@ __all__ = [
     "extract_chinese_words",
     # cache
     "LRUCache",
-    # constants
-    "APP_NAME",
-    "APP_VERSION",
-    "APP_DESCRIPTION",
 ]

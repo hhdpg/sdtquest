@@ -36,12 +36,16 @@ from src.shared.commands import (
     match_command,
     refers_to_image,
 )
-from src.shared.constants import DISCLAIMER_MESSAGE
 from src.services.source_links import format_reference_markdown
 
 if TYPE_CHECKING:
     from src.services.duty_service import DutyService
     from src.services.vision_service import VisionService
+
+
+# 统一追加在 Markdown 回复末尾的免责声明。原放在 shared/constants.py，
+# 该模块因与 config 存在数值冲突已删除，文案就近定义在使用处。
+DISCLAIMER_MESSAGE = "\n\n> 💡 如有疑问请以实际系统操作为准。"
 
 
 class BotHandler:

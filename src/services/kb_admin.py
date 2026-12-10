@@ -11,28 +11,20 @@ blue-green 每次重建都会新增一个版本化集合，旧集合磁盘数据
 
 from __future__ import annotations
 
-from pathlib import Path
-
-import chromadb
-from chromadb.config import Settings as ChromaSettings
 from loguru import logger
 
 from src.config import settings
 from src.rag.kb_pointer import read_pointer
+from src.rag.store_provider import get_store_provider
 
 
 class CollectionInfo(dict):
     """集合信息（dict 子类，便于直接喂给看板/接口展示）。"""
 
 
-def _client(persist_dir: str | None = None):
-    """与生产一致的 Chroma 客户端设置，避免同路径 settings 冲突。"""
-    path = persist_dir or settings.CHROMA_PERSIST_DIR
-    Path(path).mkdir(parents=True, exist_ok=True)
-    return chromadb.PersistentClient(
-        path=path,
-        settings=ChromaSettings(anonymized_telemetry=False, allow_reset=True),
-    )
+def _provider(persist_dir: str | None = None):
+    """取向量库唯一入口（按目录缓存，与检索器共用同一客户端）。"""
+    return get_store_provider(persist_dir)
 
 
 def _default_names() -> set[str]:
@@ -75,22 +67,19 @@ def list_collections(persist_dir: str | None = None) -> list[dict]:
     Returns:
         [{collection, count, active, default, deletable}]，按名称排序
     """
-    client = _client(persist_dir)
+    client = _provider(persist_dir)
     active = active_names()
     defaults = _default_names()
 
     items: list[dict] = []
-    for col in sorted(client.list_collections(), key=lambda c: c.name):
-        try:
-            count = client.get_collection(col.name).count()
-        except Exception:
-            count = -1
-        is_active = col.name in active
+    for name in client.list_collections():
+        count = client.count(name)
+        is_active = name in active
         items.append({
-            "collection": col.name,
+            "collection": name,
             "count": count,
             "active": is_active,
-            "default": col.name in defaults,
+            "default": name in defaults,
             # 非活跃即可删：活跃的受保护；一旦切到版本化，旧默认名也能清理。
             "deletable": not is_active,
         })
@@ -108,8 +97,8 @@ def delete_collections(names: list[str], persist_dir: str | None = None) -> dict
     Returns:
         {"deleted": [...], "skipped": [{collection, reason}]}
     """
-    client = _client(persist_dir)
-    existing = {c.name for c in client.list_collections()}
+    client = _provider(persist_dir)
+    existing = set(client.list_collections())
     active = active_names()
 
     deleted: list[str] = []

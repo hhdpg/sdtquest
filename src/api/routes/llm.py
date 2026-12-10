@@ -90,9 +90,10 @@ async def llm_switch(
     # provider 解耦。切对话模型不会换集合，因此校验的是 embedding 集合
     # （manager.collection），而不是目标对话 bundle 的集合。
     try:
-        from src.rag.vectorstore import ChromaVectorStore
+        from src.rag.store_provider import get_store_provider
+
         emb_collection = manager.collection
-        count = ChromaVectorStore(collection_name=emb_collection).collection.count()
+        count = get_store_provider().count(emb_collection)
     except Exception as e:
         logger.warning("探测索引条数失败 | collection={} | error={}", getattr(manager, "collection", "?"), e)
         count = -1

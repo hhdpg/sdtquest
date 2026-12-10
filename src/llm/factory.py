@@ -265,14 +265,14 @@ class LLMProviderManager:
 
     def describe(self) -> dict:
         """返回当前状态摘要，供接口展示"""
-        from src.rag.vectorstore import ChromaVectorStore
+        from src.rag.store_provider import get_store_provider
 
         chat_bundle = self.bundle
         emb_collection = self.collection
-        # 只读探测 embedding 集合已有多少条，便于判断是否已建索引
+        # 只读探测 embedding 集合已有多少条，便于判断是否已建索引。
+        # 经唯一入口取 store，与检索器共用同一客户端。
         try:
-            store = ChromaVectorStore(collection_name=emb_collection)
-            count = store.collection.count()
+            count = get_store_provider().count(emb_collection)
         except Exception as e:  # 探测失败不应影响主流程
             logger.warning(
                 "统计向量集合失败 | collection={} | error={}", emb_collection, e

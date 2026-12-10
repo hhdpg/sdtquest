@@ -106,6 +106,11 @@ class VectorStore(Protocol):
 
     定义向量数据库的标准操作接口。
     实现类: ChromaVectorStore (src/rag/vectorstore.py)
+
+    注意：协议按检索层的**真实调用**声明，不再只留 search/delete/clear/count。
+    检索器实际用到 search_scored / search_by_keywords；建库用到 add_views；
+    运维用到 delete_by_card。漏声明的后果是「按协议实现的新向量库」
+    一接进来就崩在未声明的方法上，而 mypy 查不出来。
     """
 
     async def search(
@@ -127,6 +132,54 @@ class VectorStore(Protocol):
         Returns:
             按相似度排序的知识条目列表
         """
+        ...
+
+    async def search_scored(
+        self,
+        query: list[float],
+        top_k: int = 5,
+        threshold: float = 0.0,
+        filters: dict | None = None,
+    ) -> list[tuple[KnowledgeItem, float]]:
+        """
+        按向量检索并返回带相似度分数的结果（检索器主通道）。
+
+        Args:
+            query: 查询向量
+            top_k: 返回数量
+            threshold: 余弦相似度阈值
+            filters: 元数据过滤条件
+
+        Returns:
+            (知识条目, 相似度) 列表，按相似度降序
+        """
+        ...
+
+    async def search_by_keywords(
+        self,
+        keywords: list[str],
+        top_k: int = 5,
+        filters: dict | None = None,
+    ) -> list[KnowledgeItem]:
+        """
+        关键词字面量检索（Sparse 通道，不依赖 embedding）。
+
+        Args:
+            keywords: 关键词列表（OR 匹配）
+            top_k: 返回数量
+            filters: 元数据过滤条件
+
+        Returns:
+            命中的知识条目列表
+        """
+        ...
+
+    async def add_views(self, views: list, embeddings: list[list[float]]) -> None:
+        """写入多视角向量（一卡多向量）。"""
+        ...
+
+    async def delete_by_card(self, card_id: str) -> int:
+        """按 card_id 删除该卡全部视图，返回删除条数。"""
         ...
 
     async def delete(self, ids: list[str]) -> None:

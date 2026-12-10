@@ -39,11 +39,19 @@ from src.rag.pipeline import RAGPipeline, RAGResult
 from src.rag.query_rewrite import QueryRewriter
 from src.rag.thresholds import dense_confirm_threshold
 from src.shared.commands import clarify_missing_context
-from src.shared.constants import REFUSAL_MARKERS
 from src.shared.metrics import inc, observe
 from src.shared.utils import strip_think_tags
 from src.services.answer_grounding import verify_grounding
 from src.services.source_links import reference_links
+
+# LLM 拒答话术标记。提示词要求「知识库没有答案时」说这句，但状态仍是
+# success，需要识别出来当作未命中处理（转 @ 值班人），避免问题沉底。
+# 原放在 shared/constants.py，该模块因数值冲突已删除，就近定义在使用处。
+REFUSAL_MARKERS: tuple[str, ...] = (
+    "这个问题我暂时没有资料",
+    "暂时没有资料",
+    "没有相关资料",
+)
 
 
 def _visible_text(raw: str) -> str:

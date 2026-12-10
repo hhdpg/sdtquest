@@ -103,18 +103,24 @@ class HybridRetriever:
         需要回滚时切回即可。
         """
         if self.provider_manager is None:
-            return self._fixed_vectorstore or ChromaVectorStore()
+            if self._fixed_vectorstore is not None:
+                return self._fixed_vectorstore
+            from src.rag.store_provider import get_store_provider
+
+            return get_store_provider().store()
 
         coll = self.provider_manager.collection
         if self._active_store is None or self._active_store_name != coll:
-            # 集合名变了（或首次）：新建 store。旧 store 此处失去引用，
-            # 由 GC 回收其 PersistentClient/collection；磁盘文件仍在。
+            # 集合名变了（或首次）：从唯一入口取 store。同一集合复用同一实例，
+            # 不同集合可按 blue-green 在进程内切换；磁盘旧集合保留可回滚。
             if self._active_store is not None:
                 logger.info(
-                    "检索集合切换 | {} -> {}（旧 store 已释放，磁盘集合保留）",
+                    "检索集合切换 | {} -> {}（旧集合磁盘保留）",
                     self._active_store_name, coll,
                 )
-            self._active_store = ChromaVectorStore(collection_name=coll)
+            from src.rag.store_provider import get_store_provider
+
+            self._active_store = get_store_provider().store(coll)
             self._active_store_name = coll
         return self._active_store
 

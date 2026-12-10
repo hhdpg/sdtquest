@@ -4,6 +4,7 @@ import chromadb
 import pytest
 from chromadb.config import Settings as ChromaSettings
 
+from src.rag.store_provider import reset_store_provider
 from src.services import kb_admin
 
 
@@ -14,6 +15,7 @@ def store(tmp_path, monkeypatch):
     monkeypatch.setattr(kb_admin.settings, "CHROMA_PERSIST_DIR", path)
     monkeypatch.setattr(kb_admin.settings, "CHROMA_COLLECTION", "knowledge_base")
     monkeypatch.setattr(kb_admin.settings, "CHROMA_COLLECTION_GLM", "knowledge_base_glm")
+    reset_store_provider()  # 目录按测试隔离，清缓存的旧 provider
     # 指针隔离到临时目录
     from src.rag import kb_pointer
     monkeypatch.setattr(kb_pointer, "DEFAULT_POINTER_PATH", tmp_path / "active_kb.json")
@@ -62,7 +64,7 @@ def test_delete_skips_active(store) -> None:
     skipped = {s["collection"]: s["reason"] for s in result["skipped"]}
     assert "活跃" in skipped["knowledge_base__v2"]
 
-    remaining = {c.name for c in kb_admin._client().list_collections()}
+    remaining = set(kb_admin._provider().list_collections())
     assert "knowledge_base__v2" in remaining
     assert "knowledge_base__v1" not in remaining
     assert "knowledge_base" not in remaining

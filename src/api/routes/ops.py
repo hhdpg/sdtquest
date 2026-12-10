@@ -259,20 +259,14 @@ async def ops_kb_switch(req: KbSwitchRequest, request: Request) -> dict[str, Any
     切换后重算索引一致性，让健康检查反映新集合的真实状态。
     """
     _require_write(request)
-    import chromadb
-    from chromadb.config import Settings as ChromaSettings
-
     from src.rag.kb_pointer import set_active_collection
+    from src.rag.store_provider import get_store_provider
 
     target = req.collection.strip()
-    try:
-        client = chromadb.PersistentClient(
-            path=settings.CHROMA_PERSIST_DIR,
-            settings=ChromaSettings(anonymized_telemetry=False, allow_reset=True),
-        )
-        cnt = client.get_collection(target).count()
-    except Exception as e:
-        raise HTTPException(status_code=404, detail=f"集合不存在或不可读：{target}") from e
+    provider_store = get_store_provider()
+    if not provider_store.collection_exists(target):
+        raise HTTPException(status_code=404, detail=f"集合不存在或不可读：{target}")
+    cnt = provider_store.count(target)
     if cnt == 0 and not req.force:
         raise HTTPException(status_code=409, detail=f"集合 {target} 为空，切过去将答不出")
 
@@ -326,21 +320,17 @@ def _drop_empty_versioned(provider: str) -> None:
     前缀 + __v 版本名 + 0 条」的集合，绝不碰活跃/默认集合。
     """
     try:
-        import chromadb
-        from chromadb.config import Settings as ChromaSettings
+        from src.rag.store_provider import get_store_provider
 
-        client = chromadb.PersistentClient(
-            path=settings.CHROMA_PERSIST_DIR,
-            settings=ChromaSettings(anonymized_telemetry=False, allow_reset=True),
-        )
+        provider_store = get_store_provider()
         prefix = f"{settings.CHROMA_COLLECTION_GLM if provider == 'glm' else settings.CHROMA_COLLECTION}__v"
-        for col in client.list_collections():
-            if not col.name.startswith(prefix):
+        for name in provider_store.list_collections():
+            if not name.startswith(prefix):
                 continue
             try:
-                if client.get_collection(col.name).count() == 0:
-                    client.delete_collection(col.name)
-                    logger.info("已清理建库失败留下的空集合 | collection={}", col.name)
+                if provider_store.count(name) == 0:
+                    provider_store.delete_collection(name)
+                    logger.info("已清理建库失败留下的空集合 | collection={}", name)
             except Exception:
                 continue
     except Exception as e:

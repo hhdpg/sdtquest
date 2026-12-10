@@ -142,7 +142,7 @@ async def _check_index_consistency() -> dict:
         return {}
 
     from src.llm.factory import collection_for
-    from src.rag.vectorstore import ChromaVectorStore
+    from src.rag.store_provider import get_store_provider
 
     # 检索真正使用的是 **embedding provider** 的集合（对话 provider 可与之解耦），
     # 因此「当前」以 embedding provider 为准，不一致才算 error。
@@ -151,11 +151,7 @@ async def _check_index_consistency() -> dict:
         # 按指针解析出各 provider 的当前集合名（blue-green 版本化）。
         coll = collection_for(provider)
         try:
-            vs = ChromaVectorStore(
-                collection_name=coll,
-                persist_dir=settings.CHROMA_PERSIST_DIR,
-            )
-            n = await vs.count()
+            n = await get_store_provider().store(coll).count()
         except Exception:
             logger.warning("索引检查：{} 集合不存在或读取失败", provider)
             result[provider] = {"consistent": False, "reason": "集合不存在", "indexed": 0, "cards": card_count}

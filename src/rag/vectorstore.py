@@ -65,6 +65,7 @@ class ChromaVectorStore:
         self,
         persist_dir: str | None = None,
         collection_name: str | None = None,
+        client=None,
     ):
         """
         初始化 ChromaDB 向量存储
@@ -72,6 +73,9 @@ class ChromaVectorStore:
         Args:
             persist_dir: 持久化目录，默认从配置读取
             collection_name: 集合名称，默认从配置读取
+            client: 可选，复用的 Chroma PersistentClient。由 VectorStoreProvider
+                统一创建，避免多处各自 PersistentClient 占句柄、撞 settings。
+                为 None 时按 persist_dir 自建（仅测试/独立脚本用）。
         """
         self.persist_dir = persist_dir or settings.CHROMA_PERSIST_DIR
         self.collection_name = collection_name or settings.CHROMA_COLLECTION
@@ -79,8 +83,8 @@ class ChromaVectorStore:
         # 确保目录存在
         Path(self.persist_dir).mkdir(parents=True, exist_ok=True)
 
-        # 创建客户端
-        self.client = chromadb.PersistentClient(
+        # 复用传入的客户端；否则自建（唯一入口见 VectorStoreProvider）
+        self.client = client or chromadb.PersistentClient(
             path=self.persist_dir,
             settings=ChromaSettings(
                 anonymized_telemetry=False,
