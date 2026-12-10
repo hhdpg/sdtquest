@@ -119,8 +119,42 @@ class TestQAServiceAsk:
         assert answer.text == "点击新建按钮即可。"
         assert answer.confidence > 0
         assert answer.sources == ["订单管理"]
+        # 首卡 source_file 是代码仓，映射不到资料 → 不附链接，不应报错
+        assert answer.reference_links == []
         mock_llm.generate.assert_called_once()
         service.question_repo.save.assert_called_once()
+
+    @pytest.mark.asyncio
+    async def test_ask_success_attaches_reference_links(
+        self, service, mock_llm, sample_knowledge_items
+    ):
+        """成功作答时按首卡 source_ref 附上可点击资料链接"""
+        docs = [
+            d.model_copy(update={
+                "relevance": 8.0,
+                "source_file": "顺店通-面客资料库/顺店通操作手册-1202（含供应链服务）.docx#18 库存中心",
+            })
+            for d in sample_knowledge_items
+        ]
+        rag_result = RAGResult(
+            question=MagicMock(),
+            prompt="test prompt",
+            documents=docs,
+            sources=["订单管理"],
+            category=QuestionCategory.OPERATION_GUIDE,
+        )
+        service.rag_pipeline.query = AsyncMock(return_value=rag_result)
+        mock_llm.generate = AsyncMock(return_value="点手动刷新即可。")
+
+        answer = await service.ask("库存查询怎么看?", "conv_123", sender_id="user_1")
+
+        assert answer.status == AnswerStatus.SUCCESS
+        assert [link["name"] for link in answer.reference_links] == [
+            "顺店通操作手册-1202（含供应链服务）"
+        ]
+        assert answer.reference_links[0]["url"].startswith(
+            "https://sf-alidocs.dingtalk.com/i/nodes/"
+        )
 
     @pytest.mark.asyncio
     async def test_ask_strips_think_tags(self, service, mock_llm, sample_knowledge_items):

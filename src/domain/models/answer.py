@@ -26,6 +26,9 @@ class Answer(BaseModel):
     question_id: str = Field(..., min_length=1)
     text: str = Field(default="")
     sources: list[str] = Field(default_factory=list)
+    # 原始资料链接（1-2 条），由 source_links 按卡片 source_ref 匹配映射表得到。
+    # 与 sources（命中卡标题）不同：这是给用户点的文档入口。
+    reference_links: list[dict[str, str]] = Field(default_factory=list)
     confidence: float = Field(default=0.0, ge=0.0, le=1.0)
     category: QuestionCategory = Field(default=QuestionCategory.GENERAL)
     status: AnswerStatus = Field(default=AnswerStatus.SUCCESS)

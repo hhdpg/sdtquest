@@ -46,7 +46,7 @@ roles: [客户技术对接人, 实施人员]
 permissions: []
 source_ref:
   - docs/openapi-business-logic.md#1.3 边界与坑
-  - Nacos SIT: hd-united-store-openserver.yaml（idempotent.organizationIds / gis.appids / boxNoQueryByOrgIdSwitch）
+  - "Nacos SIT: hd-united-store-openserver.yaml（idempotent.organizationIds / gis.appids / boxNoQueryByOrgIdSwitch）"
   - eps-store-core-united-store-be/united-store-resource/src/main/java/com/sf/united/store/resource/pojo/auto/UsOpenConfigDo.java
 owner: "01415465"
 verified_at: 2026-11-26

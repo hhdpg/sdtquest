@@ -50,6 +50,13 @@ def test_too_few_anchors() -> None:
     assert any("anchors" in e for e in validate_card(bad))
 
 
+def test_source_ref_non_string_rejected() -> None:
+    """source_ref 里 YAML 误写成 dict 时应报错（否则链接映射会被静默跳过）"""
+    bad = dict(_VALID)
+    bad["source_ref"] = [{"Nacos SIT": "hd-united-store-openserver.yaml"}]
+    assert any("source_ref" in e and "字符串" in e for e in validate_card(bad))
+
+
 def test_code_leak_detected() -> None:
     bad = dict(_VALID)
     bad["one_liner"] = "调用 us_order_api 即可查询运单物流节点信息"

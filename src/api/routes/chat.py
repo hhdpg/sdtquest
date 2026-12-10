@@ -89,6 +89,9 @@ class ChatResponse(BaseModel):
     confidence: float = Field(..., description="置信度")
     status: str = Field(..., description="回答状态")
     sources: list[str] = Field(default_factory=list, description="引用来源列表")
+    reference_links: list[dict[str, str]] = Field(
+        default_factory=list, description="原始资料链接（名称+URL）"
+    )
 
 
 # ============================================================================
@@ -162,6 +165,7 @@ async def chat(
         confidence=answer.confidence,
         status=answer.status.value,
         sources=answer.sources,
+        reference_links=answer.reference_links,
     )
 
 

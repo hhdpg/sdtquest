@@ -1085,7 +1085,40 @@ class TestCardReply:
         assert "@" not in text
         assert "这是回答" in text
 
-    def test_beautify_bolds_list_headings(self):
+    def test_format_card_content_appends_reference_links(self):
+        """卡片正文末尾附可点击参考资料链接"""
+        handler = BotHandler(
+            qa_service=MagicMock(spec=QAService), sender=self._sender(),
+            session_manager=SessionManager(), rate_limit_seconds=0,
+        )
+        answer = Answer(
+            id="a", question_id="q", text="这是回答", status=AnswerStatus.SUCCESS,
+            reference_links=[{
+                "name": "顺店通操作手册-1202（含供应链服务）",
+                "url": "https://sf-alidocs.dingtalk.com/i/nodes/y20BglGWO23R4LXnCDzegxoy8A7depqY",
+            }],
+        )
+        text = handler._format_card_content(answer, "怎么下单", "张三")
+        assert "📎 参考资料" in text
+        assert "[顺店通操作手册-1202（含供应链服务）](https://sf-alidocs.dingtalk.com/i/nodes/" in text
+        # 参考资料在正文之后
+        assert text.index("这是回答") < text.index("📎 参考资料")
+
+    def test_format_answer_appends_reference_links(self) -> None:
+        """文本回答同样附参考资料，且在免责声明之前"""
+        handler = BotHandler(
+            qa_service=MagicMock(spec=QAService), sender=self._sender(),
+            session_manager=SessionManager(), rate_limit_seconds=0,
+        )
+        answer = Answer(
+            id="a_1", question_id="q_1", text="回答内容",
+            status=AnswerStatus.SUCCESS,
+            reference_links=[{"name": "手册A", "url": "https://example.com/a"}],
+        )
+        formatted = handler._format_answer(answer)
+        assert "[手册A](https://example.com/a)" in formatted
+        assert formatted.index("回答内容") < formatted.index("📎 参考资料")
+        assert formatted.index("📎 参考资料") < formatted.index("实际系统操作为准")
         from src.bot.handler import BotHandler as BH
         text = "1. 验证账号：打开页面\n2. 检查开关：确认打开"
         out = BH._beautify_answer_markdown(text)

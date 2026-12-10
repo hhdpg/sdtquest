@@ -137,7 +137,12 @@ def validate_card(card: dict, path: Path | None = None) -> list[str]:
         errors.append("source_ref 应为非空列表")
     else:
         for ref in card["source_ref"]:
-            ref_str = str(ref)
+            if not isinstance(ref, str):
+                errors.append(
+                    f"source_ref 应为字符串列表，当前含 {type(ref).__name__}: {ref!r}（请加引号）"
+                )
+                continue
+            ref_str = ref
             # 裸 "#1.2" 这种脱离文件名的引用无法定位
             if ref_str.startswith("#"):
                 errors.append(f"source_ref 缺少文件名: {ref_str}")

@@ -42,6 +42,7 @@ from src.shared.constants import REFUSAL_MARKERS
 from src.shared.metrics import inc, observe
 from src.shared.utils import strip_think_tags
 from src.services.answer_grounding import verify_grounding
+from src.services.source_links import reference_links
 
 
 def _visible_text(raw: str) -> str:
@@ -456,6 +457,11 @@ class QAService:
                 question_id=question.id,
                 text=answer_text,
                 sources=rag_result.sources,
+                # 仅成功作答时给资料入口；未命中/低相关的候选卡不该当作依据外链。
+                reference_links=(
+                    reference_links(rag_result.documents, limit=2)
+                    if status == AnswerStatus.SUCCESS else []
+                ),
                 confidence=confidence,
                 category=category or QuestionCategory.GENERAL,
                 status=status,
@@ -488,6 +494,8 @@ class QAService:
                 answer.retrieval_trace["no_match_reason"] = answer.no_match_reason
                 if grounding_unsupported:
                     answer.retrieval_trace["grounding_unsupported"] = grounding_unsupported
+                if answer.reference_links:
+                    answer.retrieval_trace["reference_links"] = answer.reference_links
 
             # R11：未命中时展示最接近的卡标题（「你是不是想问…」），
             # 用户感知的「找不到」往往来自回答空泛，给出相近方向能自助解决。
@@ -682,6 +690,7 @@ class QAService:
             question_id=question.id,
             text="\n".join(lines).strip(),
             sources=rag_result.sources,
+            reference_links=reference_links(docs, limit=2),
             confidence=0.0,
             category=category or QuestionCategory.GENERAL,
             status=AnswerStatus.SUCCESS,

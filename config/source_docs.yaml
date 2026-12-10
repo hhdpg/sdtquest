@@ -1,0 +1,51 @@
+# 知识卡原始资料来源 → 钉钉文档链接
+#
+# 用途：回答末尾附「参考资料」可点击链接，用户直接跳转到原始手册/FAQ。
+# 关联方式：卡片 source_ref 里的文件名（去掉扩展名/锚点）匹配下面的
+# name 或 aliases；匹配不到不附链接（例如代码仓、内部文档）。
+#
+# 维护：新增/改名资料时只改本文件，不改卡片、不改代码。
+# 链接来源：「顺店通-面客资料库」钉钉文件夹
+#   https://sf-alidocs.dingtalk.com/i/nodes/l6Pm2Db8D42N15ZqF9P6qovk8xLq0Ee4
+# 注意：链接可点击但可见性仍受钉钉文档权限控制。
+
+docs:
+  - name: 顺店通操作手册-1202（含供应链服务）
+    url: https://sf-alidocs.dingtalk.com/i/nodes/y20BglGWO23R4LXnCDzegxoy8A7depqY
+    aliases:
+      - 顺店通操作手册-1202
+      - 顺店通操作手册-0516（含供应链服务）
+  - name: 顺店通常见问题集-客服
+    url: https://sf-alidocs.dingtalk.com/i/nodes/9E05BDRVQ2xb9pyBCDMpmwXqJ63zgkYA
+    aliases:
+      - 顺店通常见问题集-客服.docx（登录/访问类问题）
+  - name: 顺店通功能服务申请开通指引-260624
+    url: https://sf-alidocs.dingtalk.com/i/nodes/1OQX0akWmxnyqOXDUbXOqPvy8GlDd3mE
+  - name: 顺店通功能清单-261020
+    url: https://sf-alidocs.dingtalk.com/i/nodes/7dx2rn0JbYMz0vowIZMyG7AbVMGjLRb3
+  - name: 顺店通-同城急送功能申请开通流程
+    url: https://sf-alidocs.dingtalk.com/i/nodes/pGBa2Lm8aGg2R4NBcwyM2eezVgN7R35y
+  - name: 顺店通-同城急送下单操作指引
+    url: https://sf-alidocs.dingtalk.com/i/nodes/G53mjyd80pwEB6OnCwylvPYQ86zbX04v
+  - name: 顺店通-同城急送服务操作指引
+    url: https://sf-alidocs.dingtalk.com/i/nodes/wva2dxOW4YBEeq35IklAGm1vVbkz3BRL
+  - name: 开通同城急送服务常见问题
+    url: https://sf-alidocs.dingtalk.com/i/nodes/9bN7RYPWdMNaYDepCK4bPyYyVZd1wyK0
+  - name: 顺店通商户开通与订阅关联操作手册（第一阶段）
+    url: https://sf-alidocs.dingtalk.com/i/nodes/DnRL6jAJMGbnBQPrc9EOwvpoWyMoPYe1
+  - name: 顺店通企业微信授权操作指引V1.0
+    url: https://sf-alidocs.dingtalk.com/i/nodes/9E05BDRVQ2xb9pyBCDMp3lazJ63zgkYA
+  - name: 工单模块操作手册（新）_20250117
+    url: https://sf-alidocs.dingtalk.com/i/nodes/GZLxjv9VGqapB5QbI6wxvDyO86EDybno
+  - name: 顺店通定价表20260320
+    url: https://sf-alidocs.dingtalk.com/i/nodes/DnRL6jAJMGbnBQPrcqMBblKLWyMoPYe1
+  - name: 顺店通连锁门店场景码解决方案
+    url: https://sf-alidocs.dingtalk.com/i/nodes/gpG2NdyVX3B9X7zeTPdbK0L9WMwvDqPk
+  - name: 顺店通智能监控介绍
+    url: https://sf-alidocs.dingtalk.com/i/nodes/ndMj49yWjXZbwd24URe2a7g3J3pmz5aA
+  - name: 顺店通产品简介260526
+    url: https://sf-alidocs.dingtalk.com/i/nodes/y20BglGWO23R4LXnCgOw0BDj8A7depqY
+  - name: 测评中台-第三方测评操作指引
+    url: https://sf-alidocs.dingtalk.com/i/nodes/1OQX0akWmxnyqOXDUNQZARaX8GlDd3mE
+    aliases:
+      - 06-测评中台-第三方测评操作指引

@@ -37,6 +37,7 @@ from src.shared.commands import (
     refers_to_image,
 )
 from src.shared.constants import DISCLAIMER_MESSAGE
+from src.services.source_links import format_reference_markdown
 
 if TYPE_CHECKING:
     from src.services.duty_service import DutyService
@@ -1052,7 +1053,8 @@ class BotHandler:
             格式化后的 Markdown 文本
         """
         text = self._clean_answer_text(answer.text)
-        return f"{text}{DISCLAIMER_MESSAGE}"
+        refs = format_reference_markdown(answer.reference_links or [])
+        return f"{text}{refs}{DISCLAIMER_MESSAGE}"
 
     @staticmethod
     def _clean_answer_text(raw: str) -> str:
@@ -1107,6 +1109,8 @@ class BotHandler:
         """
         body = self._clean_answer_text(answer.text)
         body = self._beautify_answer_markdown(body)
+        # 参考资料放正文之后、按钮之前；卡片 Markdown 支持 [文字](链接)。
+        body = f"{body}{format_reference_markdown(answer.reference_links or [])}"
 
         lines: list[str] = []
         nick = (sender_nick or "").strip()
