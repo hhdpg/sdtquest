@@ -158,6 +158,10 @@ class DatabaseManager:
         # feedback_reason: 用户点「没解决」后选择的具体原因（多选用逗号分隔）。
         self._ensure_column(conn, "question_records", "feedback_reason", "TEXT")
         self._ensure_column(conn, "question_records", "retrieval_trace", "TEXT")
+        # prompt_text: 实际发给 LLM 的完整 Prompt 正文，独立一列保存。
+        # 以前塞在 retrieval_trace JSON 里，同一条记录存两遍；现只留这一列，
+        # 排查时读 trace 里的 prompt_cards 定位，需要全文再取本列。
+        self._ensure_column(conn, "question_records", "prompt_text", "TEXT")
         # is_synthetic: 1 表示测试/种子数据（seed_classifier / api_debug），
         # 统计、日报、洞察一律排除，避免污染真实指标。
         self._ensure_column(conn, "question_records", "is_synthetic", "INTEGER DEFAULT 0")

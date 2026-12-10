@@ -99,50 +99,61 @@ class AnalyticsService:
         try:
             import asyncio
 
-            # 仓储查询可能是网络 IO（MySQL 版），同步调用会阻塞事件循环。
-            # 统一放线程池，并三路并发（分类/明细/反馈互不依赖）。
-            category_counts, records, feedback = await asyncio.gather(
+            stats = None
+            if hasattr(self.question_repo, "dashboard_stats"):
+                stats = await asyncio.to_thread(
+                    self.question_repo.dashboard_stats, days
+                )
+            if isinstance(stats, dict) and isinstance(stats.get("summary"), dict):
+                summary_stats = stats["summary"]
+                category_counts = stats.get("categories", {})
+                by_category = {
+                    str(cat): int(count) for cat, count in category_counts.items()
+                }
+                result = {
+                    "total": int(summary_stats.get("total", 0)),
+                    "days": days,
+                    "by_category": by_category,
+                    "avg_confidence": float(summary_stats.get("avg_confidence", 0.0)),
+                    "success_rate": float(summary_stats.get("success_rate", 0.0)),
+                    "satisfaction_rate": float(summary_stats.get("satisfaction", 0.0)),
+                    "feedback_count": int(summary_stats.get("feedback_count", 0)),
+                }
+                logger.info(
+                    "获取统计摘要 | days={} | total={} | categories={}",
+                    days, result["total"], result["by_category"],
+                )
+                return result
+
+            # ── 回退：仓储无聚合方法（或返回结构不符，如测试假仓储）时
+            # 按旧口径（全量明细）计算 ──
+            category_counts2, records, feedback = await asyncio.gather(
                 asyncio.to_thread(self.question_repo.count_by_category, days),
                 asyncio.to_thread(self.question_repo.find_recent, days, 10000),
                 asyncio.to_thread(self._feedback_stats, days),
             )
-
-            # 计算平均置信度
             total_confidence = sum(a.confidence for _, a in records)
             avg_confidence = total_confidence / len(records) if records else 0.0
-
-            # 计算成功回答比例
-            success_count = sum(
-                1 for _, a in records if a.is_successful()
-            )
+            success_count = sum(1 for _, a in records if a.is_successful())
             success_rate = success_count / len(records) if records else 0.0
-
-            # 真实用户反馈：唯一接近真相的质量指标（已解决/没用）。
-            # 置信度是检索侧信号，与正确率无关，只作辅助。
-            # （feedback 已在上面并发取回）
             with_feedback = feedback.get("with_feedback", 0)
             satisfaction = (
                 feedback.get("resolved", 0) / with_feedback
                 if with_feedback > 0 else 0.0
             )
-
             summary = {
                 "total": len(records),
                 "days": days,
                 "by_category": {
-                    cat.value: count for cat, count in category_counts.items()
+                    cat.value: count for cat, count in category_counts2.items()
                 },
                 "avg_confidence": round(avg_confidence, 3),
                 "success_rate": round(success_rate, 3),
                 "satisfaction_rate": round(satisfaction, 3),
                 "feedback_count": with_feedback,
             }
-
             logger.info(
-                "获取统计摘要 | days={} | total={} | categories={}",
-                days,
-                summary["total"],
-                summary["by_category"],
+                "获取统计摘要（回退口径） | days={} | total={}", days, summary["total"],
             )
             return summary
 

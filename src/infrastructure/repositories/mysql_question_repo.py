@@ -291,13 +291,14 @@ class MySQLQuestionRepository:
         sql = (
             f"INSERT INTO `{self.table}` "
             "(record_id, question, answer, status, category, confidence, sources, "
-            "no_match_reason, retrieval_trace, user_id, conversation_id, "
+            "prompt_text, no_match_reason, retrieval_trace, user_id, conversation_id, "
             "is_synthetic, created_at) "
-            "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) "
+            "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) "
             "ON DUPLICATE KEY UPDATE "
             "question=VALUES(question), answer=VALUES(answer), "
             "status=VALUES(status), category=VALUES(category), "
             "confidence=VALUES(confidence), sources=VALUES(sources), "
+            "prompt_text=VALUES(prompt_text), "
             "no_match_reason=VALUES(no_match_reason), "
             "retrieval_trace=VALUES(retrieval_trace)"
         )
@@ -307,6 +308,7 @@ class MySQLQuestionRepository:
             answer.category.value if answer.category else None,
             answer.confidence,
             json.dumps(answer.sources, ensure_ascii=False),
+            answer.prompt_text or None,
             answer.no_match_reason or None,
             json.dumps(answer.retrieval_trace, ensure_ascii=False)
             if answer.retrieval_trace else None,
@@ -370,6 +372,9 @@ class MySQLQuestionRepository:
             feedback = {r["feedback"]: r["n"] for r in self._query(
                 f"SELECT feedback, COUNT(*) AS n FROM `{self.table}` "
                 f"WHERE {base} AND feedback IS NOT NULL GROUP BY feedback", p)}
+            avg_rows = self._query(
+                f"SELECT AVG(confidence) AS a FROM `{self.table}` WHERE {base}", p)
+            avg_conf = avg_rows[0]["a"] if avg_rows else 0.0
             with_fb = sum(feedback.values())
             success = by_status.get("success", 0)
             return {
@@ -382,6 +387,7 @@ class MySQLQuestionRepository:
                     "satisfaction": round(feedback.get("resolved", 0) / with_fb, 3)
                     if with_fb else 0.0,
                     "feedback_count": with_fb,
+                    "avg_confidence": round(float(avg_conf or 0.0), 3),
                 },
                 "by_day": by_day,
                 "categories": categories,

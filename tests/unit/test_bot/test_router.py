@@ -614,7 +614,10 @@ class TestCardCallback:
         router.handler.qa_service.question_repo.set_feedback.assert_called_once_with(
             "rec-9", "useless", "内容不匹配"
         )
-        router.handler.card_client.mark_submitted.assert_awaited_once()
+        # 回调不带正文，必须把 record_id 传下去让卡片客户端回库重建
+        router.handler.card_client.mark_submitted.assert_awaited_once_with(
+            "t1", "", "useless", "内容不匹配", record_id="rec-9",
+        )
 
     def test_submit_without_loop_drops(self, router):
         """主循环未就绪时不崩溃、只丢日志"""
@@ -705,4 +708,6 @@ class TestCardCallback:
         router.handler.qa_service.question_repo.set_feedback.assert_called_once_with(
             "rec-9", "useless", "内容不完整"
         )
-        router.handler.card_client.mark_submitted.assert_awaited_once()
+        router.handler.card_client.mark_submitted.assert_awaited_once_with(
+            "t1", "", "useless", "内容不完整", record_id="rec-9",
+        )

@@ -80,8 +80,8 @@ class SQLiteQuestionRepository:
                 INSERT OR REPLACE INTO question_records
                 (id, question, answer, category, sender_id, conversation_id,
                  confidence, status, sources, no_match_reason, retrieval_trace,
-                 is_synthetic, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                 prompt_text, is_synthetic, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     answer.id,
@@ -95,6 +95,7 @@ class SQLiteQuestionRepository:
                     sources_json,
                     answer.no_match_reason or None,
                     trace_json,
+                    answer.prompt_text or None,
                     _is_synthetic_sender(question.sender_id),
                     answer.created_at.isoformat(),
                 ),
@@ -636,6 +637,9 @@ class SQLiteQuestionRepository:
                     f"WHERE {base} AND feedback IS NOT NULL GROUP BY feedback", p
                 ).fetchall()
             }
+            avg_conf = self.db.execute(
+                f"SELECT AVG(confidence) FROM question_records WHERE {base}", p
+            ).fetchone()[0]
             with_fb = sum(feedback.values())
             success = by_status.get("success", 0)
             return {
@@ -648,6 +652,7 @@ class SQLiteQuestionRepository:
                     "satisfaction": round(feedback.get("resolved", 0) / with_fb, 3)
                     if with_fb else 0.0,
                     "feedback_count": with_fb,
+                    "avg_confidence": round(float(avg_conf or 0.0), 3),
                 },
                 "by_day": by_day,
                 "categories": categories,

@@ -23,7 +23,7 @@ class SessionManager:
     会话管理器（Redis 优先，内存回退）。
 
     Attributes:
-        max_history: 每个会话最大保留的对话轮数
+        max_turns: 每个会话最大保留的对话轮数（一问一答算一轮）
         ttl_seconds: 会话超时时间（秒）
         max_sessions: 内存后端最大会话数（Redis 后端由 TTL 控制）
         redis_client: 异步 Redis 客户端；为 None 时使用内存
@@ -31,7 +31,7 @@ class SessionManager:
 
     def __init__(
         self,
-        max_history: int | None = None,
+        max_turns: int | None = None,
         ttl_seconds: int | None = None,
         max_sessions: int = 1000,
         redis_client=None,
@@ -41,14 +41,14 @@ class SessionManager:
         初始化会话管理器。
 
         Args:
-            max_history: 每个会话最大保留的对话轮数，默认从配置读取
+            max_turns: 每个会话最大保留的对话轮数，默认从配置读取
             ttl_seconds: 会话超时时间（秒），默认从配置读取
             max_sessions: 内存后端最大会话数，超出时 LRU 淘汰
             redis_client: 异步 Redis 客户端；提供时走 Redis 后端
             key_prefix: Redis key 前缀，默认取配置
         """
-        self.max_history: int = (
-            max_history if max_history is not None else settings.SESSION_MAX_HISTORY
+        self.max_turns: int = (
+            max_turns if max_turns is not None else settings.effective_max_turns()
         )
         self.ttl_seconds: int = (
             ttl_seconds if ttl_seconds is not None else settings.SESSION_TTL_SECONDS
@@ -61,12 +61,17 @@ class SessionManager:
         self._conversations: dict[str, Conversation] = {}
 
         logger.info(
-            "SessionManager 初始化 | backend={} | max_history={} | ttl={}s | max_sessions={}",
+            "SessionManager 初始化 | backend={} | max_turns={} | ttl={}s | max_sessions={}",
             "redis" if self._redis is not None else "memory",
-            self.max_history,
+            self.max_turns,
             self.ttl_seconds,
             self.max_sessions,
         )
+
+    @property
+    def max_messages(self) -> int:
+        """消息条数上限（一轮 = 用户 + 助手两条）。"""
+        return self.max_turns * 2
 
     # ── 公共接口（异步）──────────────────────────────────
     async def get_history(self, conversation_id: str) -> list[Message]:
@@ -161,7 +166,7 @@ class SessionManager:
             "backend": "redis" if self._redis is not None else "memory",
             "active_sessions": len(self._conversations),
             "max_sessions": self.max_sessions,
-            "max_history": self.max_history,
+            "max_turns": self.max_turns,
             "ttl_seconds": self.ttl_seconds,
             "total_messages": total_messages,
         }
@@ -174,7 +179,7 @@ class SessionManager:
     async def _redis_get(self, conversation_id: str) -> list[Message]:
         """从 Redis 读取最近消息并续期 TTL。"""
         key = self._key(conversation_id)
-        raw = await self._redis.lrange(key, -self.max_history, -1)
+        raw = await self._redis.lrange(key, -self.max_messages, -1)
         if raw:
             await self._redis.expire(key, self.ttl_seconds)
         messages: list[Message] = []
@@ -200,7 +205,7 @@ class SessionManager:
             "timestamp": message.timestamp.isoformat(),
         }, ensure_ascii=False)
         await self._redis.rpush(key, payload)
-        await self._redis.ltrim(key, -self.max_history * 2, -1)
+        await self._redis.ltrim(key, -self.max_messages, -1)
         await self._redis.expire(key, self.ttl_seconds)
 
     # ── 内存后端 ────────────────────────────────────────
@@ -213,7 +218,7 @@ class SessionManager:
             del self._conversations[conversation_id]
             return []
         conversation.last_active = datetime.now()
-        return conversation.get_recent_messages(self.max_history)
+        return conversation.get_recent_messages(self.max_messages)
 
     def _mem_add(self, conversation_id: str, message: Message) -> None:
         """内存后端追加消息，含 LRU 淘汰与过期重建。"""
@@ -226,8 +231,8 @@ class SessionManager:
             conversation = self._conversations[conversation_id]
 
         conversation.add_message(message)
-        if len(conversation.messages) > self.max_history * 2:
-            conversation.messages = conversation.messages[-self.max_history:]
+        if len(conversation.messages) > self.max_messages:
+            conversation.messages = conversation.messages[-self.max_messages:]
 
     def _create_conversation(self, conversation_id: str) -> None:
         """创建新会话，超出上限时 LRU 淘汰。"""

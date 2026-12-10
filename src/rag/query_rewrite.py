@@ -224,9 +224,16 @@ class QueryRewriter:
 
     @staticmethod
     def _format_history(history: list[Message]) -> str:
-        """把历史拼成「用户/助手」交替的纯文本，最多保留最近 6 条。"""
+        """把最近若干轮历史拼成「用户/助手」交替的纯文本。
+
+        轮数与 Prompt 组装同源（SESSION_CONTEXT_TURNS），避免两处各写一个
+        数字导致「改写看到的上下文」与「作答看到的上下文」不一致。
+        """
+        from src.config import settings
+
+        limit = settings.SESSION_CONTEXT_TURNS * 2
         lines = []
-        for msg in history[-6:]:
+        for msg in history[-limit:]:
             role = "用户" if msg.is_user() else "助手"
             content = msg.content.strip().replace("\n", " ")
             if len(content) > 200:

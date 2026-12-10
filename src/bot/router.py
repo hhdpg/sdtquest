@@ -366,6 +366,32 @@ class BotRouter:
                 str(message_data.get("message_id", ""))[:20],
             )
             inc("sdt_bot_queue_dropped_total", {"reason": "full"})
+            # 队列满时给用户一条提示，避免「问题发出去却完全没反应」。
+            # 在事件循环里建任务，不阻塞入队路径。
+            try:
+                asyncio.create_task(self._notify_queue_full(message_data))
+            except RuntimeError:
+                pass
+
+    async def _notify_queue_full(self, message_data: dict[str, Any]) -> None:
+        """队列满时回一条忙碌提示（失败静默，不影响主流程）。"""
+        from src.bot.sender import DingTalkMessageSender
+
+        webhook = message_data.get("session_webhook", "")
+        conv = message_data.get("conversation_id", "")
+        text = "当前咨询量较大，你的问题暂未进入处理队列，请稍后再问一次。"
+        client = getattr(self.handler, "sender", None)
+        if not isinstance(client, DingTalkMessageSender):
+            return
+        try:
+            if webhook:
+                await client.reply_markdown_via_webhook(
+                    webhook_url=webhook, title="提示", text=text,
+                )
+            elif conv:
+                await client.send_text(conv, text)
+        except Exception as e:
+            logger.debug("队列满提示发送失败 | error={}", str(e))
 
     @staticmethod
     def _parse_card_callback(callback: Any) -> dict[str, Any] | None:
@@ -521,11 +547,13 @@ class BotRouter:
         except Exception as e:
             logger.warning("审核库反馈写入异常（不影响问答） | error={}", str(e))
 
-        # 把卡片改成「已提交」态：正文追加确认行，不再显示按钮
+        # 把卡片改成「已提交」态：正文追加确认行，不再显示按钮。
+        # 回调 payload 不含正文（按钮 context 只带 record_id），跨副本/重启后
+        # 进程内缓存为空，故把 record_id 一并传下去，由 CardClient 回库重建。
         if card_client is not None and track and hasattr(card_client, "mark_submitted"):
             try:
                 await card_client.mark_submitted(
-                    track, payload.get("content", ""), feedback, reason,
+                    track, "", feedback, reason, record_id=record_id,
                 )
             except Exception as e:
                 logger.warning("卡片已提交态更新失败 | error={}", str(e))

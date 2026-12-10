@@ -221,6 +221,27 @@ class TestHybridRetrieverRetrieve:
 
         assert result == []
 
+    @pytest.mark.asyncio
+    async def test_dense_infra_failure_raises_stage_error(self):
+        """Dense 基础设施故障（embedding/向量库异常）必须抛 RetrievalStageError。
+
+        这类故障不是「没检索到」：上层要据此判 ERROR（服务暂不可用），
+        而不是记成 gap（真缺知识）去补卡。
+        """
+        from src.domain.exceptions import RetrievalStageError
+
+        mock_vs = MagicMock()
+        mock_vs.search_scored = AsyncMock(side_effect=RuntimeError("chroma down"))
+        mock_vs.search_by_keywords = AsyncMock(return_value=[])
+
+        mock_emb = MagicMock()
+        mock_emb.embed_query = AsyncMock(return_value=[0.1, 0.2])
+
+        retriever = HybridRetriever(vectorstore=mock_vs, embedding=mock_emb)
+        with pytest.raises(RetrievalStageError) as ei:
+            await retriever.retrieve("任意问题")
+        assert ei.value.stage == "dense"
+
 
 class TestKeywordExtraction:
     """关键词提取测试"""

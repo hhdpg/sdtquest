@@ -56,7 +56,7 @@ class TestBotHandler:
     @pytest.fixture
     def session_manager(self) -> SessionManager:
         """创建 SessionManager"""
-        return SessionManager(max_history=5, ttl_seconds=300)
+        return SessionManager(max_turns=5, ttl_seconds=300)
 
     @pytest.fixture
     def handler(
@@ -530,7 +530,7 @@ class TestDutyIntegration:
         return BotHandler(
             qa_service=qa_service,
             sender=sender,
-            session_manager=SessionManager(max_history=5, ttl_seconds=300),
+            session_manager=SessionManager(max_turns=5, ttl_seconds=300),
             rate_limit_seconds=0,
             duty_service=duty,
             duty_admin_ids=admin_ids,
@@ -671,7 +671,7 @@ class TestImageMessage:
     def _handler(self, qa, sender, vision) -> BotHandler:
         return BotHandler(
             qa_service=qa, sender=sender,
-            session_manager=SessionManager(max_history=5, ttl_seconds=300),
+            session_manager=SessionManager(max_turns=5, ttl_seconds=300),
             rate_limit_seconds=0, vision_service=vision,
         )
 
@@ -782,7 +782,7 @@ class TestImageRecall:
     def _handler(self, qa, sender, vision) -> BotHandler:
         return BotHandler(
             qa_service=qa, sender=sender,
-            session_manager=SessionManager(max_history=5, ttl_seconds=300),
+            session_manager=SessionManager(max_turns=5, ttl_seconds=300),
             rate_limit_seconds=0, vision_service=vision,
         )
 

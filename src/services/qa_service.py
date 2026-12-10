@@ -31,6 +31,7 @@ from src.domain.exceptions import (
     KnowledgeNotFoundError,
     LLMServiceError,
     QuestionProcessingError,
+    RetrievalStageError,
 )
 from src.domain.models import Answer, Message, Question
 from src.domain.ports import LLMClient, GenerateOptions
@@ -378,27 +379,50 @@ class QAService:
                 self._record_answer_metrics(answer, start_time)
                 return answer
 
-            # RAG 检索
-            rag_result = await self._retrieve(question, history, category)
-
-            # LLM 生成。模型不可用（限流/OOM/超时）时降级：直接把检索到的
-            # 知识卡原文 + 来源返回给用户，而不是一句「服务繁忙」让人空手而归。
-            # 传入 on_chunk 时走流式（卡片逐段刷新），失败自动回退非流式。
-            degraded = False
+            # RAG 检索 + 生成：整段套总超时。各环节虽各有超时，但没有总
+            # deadline 时一次问答最坏可占用 worker 数分钟，打满后队列丢消息。
+            # 超时后：已检索到知识 → 降级返回原文；检索前超时 → 返回超时提示。
+            rag_result = None
             try:
-                answer_text = await self._generate(
-                    rag_result.prompt, category, effective_temperature,
-                    on_chunk=on_chunk,
-                )
-            except (LLMServiceError, asyncio.TimeoutError) as e:
+                async with asyncio.timeout(settings.QA_TOTAL_TIMEOUT):
+                    # RAG 检索
+                    rag_result = await self._retrieve(question, history, category)
+
+                    # LLM 生成。模型不可用（限流/OOM/超时）时降级：直接把检索到的
+                    # 知识卡原文 + 来源返回给用户，而不是一句「服务繁忙」让人空手而归。
+                    # 传入 on_chunk 时走流式（卡片逐段刷新），失败自动回退非流式。
+                    degraded = False
+                    try:
+                        answer_text = await self._generate(
+                            rag_result.prompt, category, effective_temperature,
+                            on_chunk=on_chunk,
+                        )
+                    except (LLMServiceError, asyncio.TimeoutError) as e:
+                        logger.error(
+                            "LLM 生成失败，降级返回检索原文 | question_id={} | error={}",
+                            question.id, str(e),
+                        )
+                        inc("sdt_llm_errors_total", {"stage": "generate"})
+                        inc("sdt_llm_degraded_total")
+                        answer = self._build_degrade_answer(question, rag_result, category)
+                        degraded = True
+            except TimeoutError:
+                # 总超时：没有检索结果就报超时；已有结果则降级返回原文。
                 logger.error(
-                    "LLM 生成失败，降级返回检索原文 | question_id={} | error={}",
-                    question.id, str(e),
+                    "问答总超时 | question_id={} | timeout={}s | has_docs={}",
+                    question.id, settings.QA_TOTAL_TIMEOUT,
+                    bool(rag_result and rag_result.documents),
                 )
-                inc("sdt_llm_errors_total", {"stage": "generate"})
-                inc("sdt_llm_degraded_total")
-                answer = self._build_degrade_answer(question, rag_result, category)
-                degraded = True
+                inc("sdt_qa_timeout_total", None)
+                if rag_result is not None and rag_result.documents:
+                    answer = self._build_degrade_answer(question, rag_result, category)
+                    self._save_record(question, answer)
+                    self._record_answer_metrics(answer, start_time)
+                    return answer
+                answer = self._create_error_answer(question, "回答超时，请稍后再试")
+                self._save_record(question, answer)
+                self._record_answer_metrics(answer, start_time)
+                return answer
 
             if degraded:
                 # 已构造降级回答，跳过正常后处理，直接进入落库
@@ -482,12 +506,9 @@ class QAService:
                 retrieval_trace=(
                     rag_result.trace.to_dict() if rag_result.trace else {}
                 ),
+                # 实际 Prompt 正文单独存（不塞进 trace，避免同一份内容存两遍）。
+                prompt_text=rag_result.prompt or "",
             )
-            # 回填实际 Prompt 正文：人工排查「LLM 到底读到了哪几张卡、什么内容」。
-            # 放这里（而非 trace.to_dict）是因为 Prompt 由 RAGPipeline 组装，
-            # trace 对象本身不含正文。
-            if answer.retrieval_trace:
-                answer.retrieval_trace["prompt_text"] = rag_result.prompt or ""
             # 判定结果回填 trace，便于按「最终状态」筛诊断样本
             if answer.retrieval_trace:
                 answer.retrieval_trace["status"] = status.value
@@ -510,6 +531,17 @@ class QAService:
         except KnowledgeNotFoundError:
             # 知识未找到时，生成友好的提示回复，而非抛出异常
             answer = self._create_no_match_answer(question, category)
+
+        except RetrievalStageError as e:
+            # 检索基础设施故障（embedding/向量库不可用）：不是「缺知识」，
+            # 不能记 gap，也不能触发补卡；返回 ERROR 让用户稍后重试。
+            logger.error(
+                "检索阶段故障 | question_id={} | stage={} | error={}",
+                question.id, e.stage, e.cause,
+            )
+            answer = self._create_error_answer(
+                question, "知识检索服务暂时不可用，请稍后再试"
+            )
 
         except LLMServiceError as e:
             logger.error("LLM 服务错误 | question_id={} | error={}", question.id, str(e))
@@ -683,7 +715,6 @@ class QAService:
             lines.append("\n其他相关：" + "、".join(others))
 
         trace = rag_result.trace.to_dict() if rag_result.trace else {}
-        trace["prompt_text"] = rag_result.prompt or ""
         trace["degraded"] = True
         return Answer(
             id=str(uuid4()),
@@ -696,6 +727,7 @@ class QAService:
             status=AnswerStatus.SUCCESS,
             no_match_reason="",
             retrieval_trace=trace,
+            prompt_text=rag_result.prompt or "",
         )
 
     def _get_temperature(self, category: QuestionCategory | None) -> float:
@@ -1262,7 +1294,7 @@ class QAService:
                     "prompt_cards": json.dumps(
                         trace.get("prompt_cards") or [], ensure_ascii=False
                     ),
-                    "prompt_text": trace.get("prompt_text") or "",
+                    "prompt_text": answer.prompt_text or "",
                     "no_match_reason": answer.no_match_reason or None,
                     "retrieval_trace": (
                         json.dumps(answer.retrieval_trace, ensure_ascii=False)

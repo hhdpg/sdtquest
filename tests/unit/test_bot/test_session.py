@@ -26,7 +26,7 @@ class TestSessionManager:
     @pytest.fixture
     def session_manager(self) -> SessionManager:
         """创建默认配置的 SessionManager"""
-        return SessionManager(max_history=5, ttl_seconds=300, max_sessions=3)
+        return SessionManager(max_turns=5, ttl_seconds=300, max_sessions=3)
 
     # ====================================================================
     # 基本操作
@@ -37,15 +37,15 @@ class TestSessionManager:
         from src.config import settings
 
         manager = SessionManager()
-        assert manager.max_history == settings.SESSION_MAX_HISTORY
+        assert manager.max_turns == settings.effective_max_turns()
         assert manager.ttl_seconds == settings.SESSION_TTL_SECONDS
         assert manager.max_sessions == 1000
         assert manager.active_count == 0
 
     async def test_init_custom_values(self) -> None:
         """测试自定义初始化"""
-        manager = SessionManager(max_history=20, ttl_seconds=600, max_sessions=500)
-        assert manager.max_history == 20
+        manager = SessionManager(max_turns=20, ttl_seconds=600, max_sessions=500)
+        assert manager.max_turns == 20
         assert manager.ttl_seconds == 600
         assert manager.max_sessions == 500
 
@@ -89,19 +89,19 @@ class TestSessionManager:
         assert history[2].content == "问题2"
 
     async def test_max_history_limit(self) -> None:
-        """测试超过最大历史数时的截断"""
-        manager = SessionManager(max_history=3, ttl_seconds=300)
+        """测试超过最大轮数时的截断：max_turns 是「轮」，一轮 = 2 条消息"""
+        manager = SessionManager(max_turns=3, ttl_seconds=300)
 
-        # 添加 6 条消息
+        # 添加 6 条消息 = 3 轮
         for i in range(6):
             msg = Message(role="user", content=f"消息{i}")
             await manager.add_message("conv_1", msg)
 
-        # get_history 只返回最近 3 条
+        # get_history 返回最近 max_turns*2 = 6 条（3 轮一问一答）
         history = await manager.get_history("conv_1")
-        assert len(history) == 3
-        assert history[0].content == "消息3"
-        assert history[2].content == "消息5"
+        assert len(history) == 6
+        assert history[0].content == "消息0"
+        assert history[-1].content == "消息5"
 
     # ====================================================================
     # TTL 过期
@@ -143,7 +143,7 @@ class TestSessionManager:
 
     async def test_lru_eviction(self) -> None:
         """测试 LRU 淘汰最久未活跃的会话"""
-        manager = SessionManager(max_history=5, ttl_seconds=300, max_sessions=3)
+        manager = SessionManager(max_turns=5, ttl_seconds=300, max_sessions=3)
 
         # 创建 3 个会话
         for i in range(3):
@@ -163,7 +163,7 @@ class TestSessionManager:
 
     async def test_lru_access_updates_activity(self) -> None:
         """测试访问会话会更新活跃时间"""
-        manager = SessionManager(max_history=5, ttl_seconds=300, max_sessions=3)
+        manager = SessionManager(max_turns=5, ttl_seconds=300, max_sessions=3)
 
         # 创建 3 个会话
         for i in range(3):
@@ -214,7 +214,7 @@ class TestSessionManager:
 
     async def test_cleanup_expired(self) -> None:
         """测试批量清理过期会话"""
-        manager = SessionManager(max_history=5, ttl_seconds=300)
+        manager = SessionManager(max_turns=5, ttl_seconds=300)
 
         # 添加 3 个会话
         for i in range(3):
@@ -238,7 +238,7 @@ class TestSessionManager:
         """测试获取统计信息"""
         stats = session_manager.get_stats()
         assert stats["active_sessions"] == 0
-        assert stats["max_history"] == 5
+        assert stats["max_turns"] == 5
         assert stats["ttl_seconds"] == 300
         assert stats["total_messages"] == 0
 
@@ -256,18 +256,18 @@ class TestSessionManager:
     # ====================================================================
 
     async def test_message_overflow_protection(self) -> None:
-        """测试消息数量溢出保护（超过 max_history*2 时截断到 max_history 条）"""
-        manager = SessionManager(max_history=3, ttl_seconds=300)
+        """测试消息数量溢出保护（超过 max_turns*2 时截断到 max_turns*2 条）"""
+        manager = SessionManager(max_turns=3, ttl_seconds=300)
 
-        # 添加 10 条消息（超过 max_history * 2 = 6）
+        # 添加 10 条消息（超过 max_turns * 2 = 6）
         for i in range(10):
             msg = Message(role="user", content=f"消息{i}")
             await manager.add_message("conv_1", msg)
 
-        # 内部消息列表应保持在 max_history * 2 以内
+        # 内部消息列表应保持在 max_turns * 2 以内
         conv = manager._conversations["conv_1"]
-        assert len(conv.messages) <= manager.max_history * 2
+        assert len(conv.messages) <= manager.max_messages
 
-        # get_history 只返回最近 max_history 条
+        # get_history 只返回最近 max_turns * 2 条
         history = await manager.get_history("conv_1")
-        assert len(history) <= manager.max_history
+        assert len(history) <= manager.max_messages

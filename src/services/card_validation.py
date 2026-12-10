@@ -333,6 +333,18 @@ def check_reserved_fields(cards: list[tuple[Path, dict]]) -> list[str]:
             f"{'/'.join(RESERVED_FIELDS)}，当前检索层不读取，"
             f"不会产生任何权限隔离效果"
         )
+    # question_patterns 已接入问法视图，但填写率长期偏低会让口语问法召回不足。
+    # 给出去重后的统计，提示优先补这一类字段（影响召回，不是权限）。
+    missing_patterns = sum(
+        1 for _, c in cards
+        if not c.get("question_patterns")
+        and len(str(c.get("body") or "")) > 120
+    )
+    if missing_patterns:
+        notes.append(
+            f"{missing_patterns}/{len(cards)} 张厚卡未填 question_patterns，"
+            f"口语化问法召回可能不足（可跑 scripts/backfill_question_patterns.py 预填后再人工审核）"
+        )
     return notes
 
 

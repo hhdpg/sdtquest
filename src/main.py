@@ -237,9 +237,14 @@ def _prime_metrics() -> None:
     # 检索结果分布
     for outcome in ("confirmed", "unconfirmed", "empty", "error"):
         inc("sdt_retrieval_total", {"outcome": outcome}, 0)
+    # 检索阶段基础设施故障（dense/sparse）：与「未命中」分开，避免误判为缺知识
+    for stage in ("dense", "sparse"):
+        inc("sdt_retrieval_stage_errors_total", {"stage": stage}, 0)
     # 问答状态
     for status in ("success", "no_match", "error"):
         inc("sdt_qa_answers_total", {"status": status}, 0)
+    # 问答总超时（端到端 deadline 触发）
+    inc("sdt_qa_timeout_total", None, 0)
     # 未命中分型
     for reason in ("refusal", "gap", "low_relevance", "clarify"):
         inc("sdt_qa_no_match_total", {"reason": reason}, 0)
@@ -519,6 +524,18 @@ async def start_dingtalk_bot(services: dict, infra: dict) -> tuple[object | None
         if settings.CARD_ENABLED:
             try:
                 card_client = CardClient(dingtalk=dingtalk_client)
+                # 跨副本/重启时进程内缓存为空：按 record_id 回库取正文，
+                # 避免「已提交」态把卡片正文刷没。仓储为同步查询，包一层即可。
+                repo = services["qa_service"].question_repo
+
+                def _load_answer_body(record_id: str) -> str:
+                    found = repo.find_by_id(record_id)
+                    if not found:
+                        return ""
+                    _q, ans = found
+                    return ans.text or ""
+
+                card_client.answer_loader = _load_answer_body
             except Exception as e:
                 logger.warning("卡片客户端初始化失败，回退 markdown 回复 | error={}", str(e))
 

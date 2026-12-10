@@ -38,6 +38,10 @@ class Answer(BaseModel):
     # 分阶段检索记录（dense/sparse/rrf/rerank/prompt）。诊断用，
     # 记录卡在哪一步被丢；不含正文，体积可控。
     retrieval_trace: dict = Field(default_factory=dict)
+    # 实际发给 LLM 的完整 Prompt 正文（排查「模型到底读到了什么」）。
+    # 单独成字段而不是塞进 retrieval_trace：trace 只留 card_id/分数，
+    # 全文只存一份（落库为独立列），避免同一条记录里存两遍。
+    prompt_text: str = ""
     created_at: datetime = Field(default_factory=datetime.now)
 
     def is_successful(self) -> bool:

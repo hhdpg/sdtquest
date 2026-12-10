@@ -28,7 +28,7 @@ class TestContextAssembler:
 
     @pytest.fixture
     def assembler(self):
-        return ContextAssembler(max_history=3)
+        return ContextAssembler(max_turns=3)
 
     def test_assemble_with_docs(self, assembler):
         """测试有文档时的 Prompt 组装"""
@@ -282,7 +282,7 @@ class TestContextAssemblerHistory:
 
     @pytest.fixture
     def assembler(self):
-        return ContextAssembler(max_history=3)
+        return ContextAssembler(max_turns=3)
 
     def test_build_history_empty(self, assembler):
         """测试空历史"""
@@ -310,7 +310,7 @@ class TestContextAssemblerHistory:
         result = assembler._build_conversation_history(messages)
 
         # 应该只保留最近的几条
-        assert len(result.split("\n")) <= 6  # max_history=3, 每轮2条
+        assert len(result.split("\n")) <= 6  # max_turns=3, 每轮2条
 
 
 class TestContextAssemblerCategoryCheck:
@@ -419,3 +419,27 @@ def test_assemble_without_image_unchanged():
     assembler = ContextAssembler()
     prompt = assembler.assemble(question="怎么下单", docs=[])
     assert "截图" not in prompt
+
+
+class TestStructuredFieldsInPrompt:
+    """preconditions / fields / scope 要真正进 Prompt（此前 schema 有、不读）。"""
+
+    @pytest.fixture
+    def assembler(self):
+        return ContextAssembler(max_turns=3)
+
+    def test_preconditions_fields_scope_included(self, assembler):
+        doc = KnowledgeItem(
+            id="k2",
+            type=KnowledgeType.MANUAL,
+            title="要货超时配置",
+            content="超时以组织配置为准。",
+            preconditions=["需先开通要货权限", "门店需在有效期内"],
+            fields={"timeout_hours": "超时时长（小时）", "auto_close": "是否自动关闭"},
+            scope={"applies": ["门店要货"], "not_applies": ["总部调拨"]},
+        )
+        prompt = assembler.assemble(question="要货超时怎么配", docs=[doc], history=None)
+        assert "需先开通要货权限" in prompt
+        assert "timeout_hours=超时时长（小时）" in prompt
+        assert "适用于: 门店要货" in prompt
+        assert "不适用于: 总部调拨" in prompt

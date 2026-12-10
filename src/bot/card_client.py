@@ -74,7 +74,13 @@ class CardClient:
 
     Attributes:
         dingtalk: 钉钉客户端（复用其 access_token 与 robot_code）
+        answer_loader: 可选的异步回调，按 record_id 取回答正文。
+            用于「已提交」态在跨进程/重启后重建正文——回调可能落到另一个
+            副本，进程内缓存拿不到原正文。为 None 时退化为只用缓存。
     """
+
+    # 进程内缓存上限：超出后按插入顺序淘汰一半，避免长期运行无限增长。
+    _CACHE_LIMIT = 2000
 
     def __init__(self, dingtalk: DingTalkClient | None = None):
         """
@@ -84,11 +90,21 @@ class CardClient:
             dingtalk: 钉钉客户端，默认新建（用于取 token / robotCode）
         """
         self.dingtalk = dingtalk or DingTalkClient()
-        # 卡片实例 -> (surfaceId, 标题)，完结/更新时复用
+        # 卡片实例 -> 标题，完结/更新时复用
         self._cards: dict[str, str] = {}
         # 卡片实例 -> 完结正文，点击反馈时据此重绘「已提交」态
         self._contents: dict[str, str] = {}
+        # 跨进程取正文的回调（record_id -> 正文）；生产由 main 注入
+        self.answer_loader = None
         logger.info("CardClient 初始化")
+
+    @staticmethod
+    def _remember(cache: dict[str, str], key: str, value: str, limit: int) -> None:
+        """写入进程内缓存；超出上限时淘汰最早插入的一半。"""
+        cache[key] = value
+        if len(cache) > limit:
+            for k in list(cache)[: len(cache) - limit // 2]:
+                cache.pop(k, None)
 
     @property
     def enabled(self) -> bool:
@@ -173,7 +189,7 @@ class CardClient:
                         resp.status_code, resp.text[:300],
                     )
                     return ""
-            self._cards[out_track_id] = title
+            self._remember(self._cards, out_track_id, title, self._CACHE_LIMIT)
             logger.info(
                 "AI 卡片已投放 | conv={} | track={}",
                 conversation_id[:20], out_track_id[:20],
@@ -248,7 +264,7 @@ class CardClient:
                 }},
             })
             components.append({"id": f"{cid}-label", "component": "Text", "text": label})
-        self._contents[out_track_id] = content
+        self._remember(self._contents, out_track_id, content, self._CACHE_LIMIT)
         await self._update(out_track_id, components, flow_status="FINISH")
 
     async def show_reasons(
@@ -314,7 +330,7 @@ class CardClient:
         })
         components.append({"id": "submit-btn-label", "component": "Text", "text": "提交"})
 
-        self._contents[out_track_id] = base
+        self._remember(self._contents, out_track_id, base, self._CACHE_LIMIT)
         await self._update(out_track_id, components, flow_status="FINISH")
 
     async def mark_submitted(
@@ -323,6 +339,7 @@ class CardClient:
         content: str,
         kind: str,
         reason: str = "",
+        record_id: str = "",
     ) -> None:
         """
         点击后把卡片改为「已提交」持久态：正文末尾追加确认行，按钮换为只读结果。
@@ -331,13 +348,23 @@ class CardClient:
         一次 updateComponents 把选中项写成 ✅ 选中、另一项保持原样，并禁用
         按钮交互，给出「已提交」提示。
 
+        正文来源优先级：显式传入的 content > 进程内缓存 > 按 record_id 回库取。
+        卡片回调可能落到**另一个副本**（多副本部署）或重启后的新进程，
+        此时进程内缓存为空；只有回库才能拿到原正文，否则卡片会被刷成
+        只剩「已提交」一行、答案丢失。
+
         Args:
             out_track_id: 卡片 outTrackId
-            content: 当前正文 Markdown（为空时用 finish 时缓存的正文）
+            content: 当前正文 Markdown（可为空）
             kind: "resolved" / "useless"
             reason: 没解决时选择的原因（可选）
+            record_id: 问答记录 ID（缓存缺失时回库重建正文用）
         """
-        base = content or self._contents.get(out_track_id, "")
+        base = (
+            content
+            or self._contents.get(out_track_id, "")
+            or await self._load_body(record_id)
+        )
         chosen = "👍 有帮助" if kind == "resolved" else "👎 没解决"
         if reason:
             chosen = f"{chosen}（{reason}）"
@@ -350,8 +377,32 @@ class CardClient:
              "title": self._cards.get(out_track_id) or settings.CARD_TITLE, "theme": CARD_HEADER_THEME},
             {"id": "body", "component": "Markdown", "content": base + result_line},
         ]
-        self._contents[out_track_id] = base
+        self._remember(self._contents, out_track_id, base, self._CACHE_LIMIT)
         await self._update(out_track_id, components, flow_status="FINISH")
+
+    async def _load_body(self, record_id: str) -> str:
+        """
+        按 record_id 取回答正文（跨进程/重启后重建卡片用）。
+
+        answer_loader 由应用启动时注入（读取仓储）。未注入或查询失败时
+        返回空串——此时卡片会只显示「已提交」一行，但仍不报错。
+
+        Args:
+            record_id: 问答记录 ID
+
+        Returns:
+            正文 Markdown；取不到返回空串
+        """
+        if not record_id or self.answer_loader is None:
+            return ""
+        try:
+            body = self.answer_loader(record_id)
+            if hasattr(body, "__await__"):
+                body = await body
+            return str(body or "").strip()
+        except Exception as e:
+            logger.warning("卡片正文回库失败 | record={} | error={}", record_id[:8], e)
+            return ""
 
     # ── 内部 ───────────────────────────────────────────
     async def _update(

@@ -163,6 +163,38 @@ class TestEnabled:
         assert "btn-no" not in by_id
 
     @pytest.mark.asyncio
+    async def test_mark_submitted_reloads_body_across_process(self, client):
+        """模拟回调落到另一副本：进程内缓存为空时按 record_id 回库重建正文。"""
+        client.answer_loader = MagicMock(return_value="【回库正文】签收单在运单详情页")
+        http = _mock_http()
+        with patch("src.bot.card_client.create_direct_client", return_value=http):
+            # 不调用 finish，不写缓存，直接走已提交态
+            await client.mark_submitted("t1", "", "useless", "内容不匹配", record_id="rec-9")
+        client.answer_loader.assert_called_once_with("rec-9")
+        body = http.put.await_args.kwargs["json"]
+        comps = json.loads(body["a2uiMessages"][0])["updateComponents"]["components"]
+        by_id = {c["id"]: c for c in comps}
+        assert "【回库正文】" in by_id["body"]["content"]
+        assert "已提交反馈" in by_id["body"]["content"]
+
+    @pytest.mark.asyncio
+    async def test_mark_submitted_no_loader_keeps_cache(self, client):
+        """无 answer_loader 时退回缓存正文（单副本常规路径）。"""
+        http = _mock_http()
+        with patch("src.bot.card_client.create_direct_client", return_value=http):
+            await client.create_and_deliver(
+                conversation_id="c", conversation_type="2",
+                sender_staff_id="s1", out_track_id="t2",
+            )
+            await client.finish("t2", "缓存正文", record_id="rec-10")
+            http.put.reset_mock()
+            await client.mark_submitted("t2", "", "resolved")
+        body = http.put.await_args.kwargs["json"]
+        comps = json.loads(body["a2uiMessages"][0])["updateComponents"]["components"]
+        by_id = {c["id"]: c for c in comps}
+        assert "缓存正文" in by_id["body"]["content"]
+
+    @pytest.mark.asyncio
     async def test_show_reasons_mounts_reasons_in_root(self, client):
         """原因按钮必须挂进 root.children，否则孤立不渲染"""
         http = _mock_http()

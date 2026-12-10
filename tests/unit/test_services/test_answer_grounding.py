@@ -6,7 +6,6 @@
     · 菜单路径按分段顺序校验——顺序对则过、顺序错则抓。
 """
 
-import pytest
 
 from src.services.answer_grounding import (
     GroundingResult,

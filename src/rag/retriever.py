@@ -13,6 +13,7 @@ from loguru import logger
 
 from src.config import settings
 from src.domain.enums import QuestionCategory
+from src.domain.exceptions import RetrievalStageError
 from src.domain.models import KnowledgeItem
 from src.rag.embedding import EmbeddingService
 from src.rag.thresholds import dense_confirm_threshold, is_glm_embedding
@@ -191,8 +192,14 @@ class HybridRetriever:
             items = await self._retrieve_impl(
                 query, top_k, threshold, category, filters, trace
             )
+        except RetrievalStageError as e:
+            observe("sdt_retrieval_seconds", time.perf_counter() - _start)
+            inc("sdt_retrieval_total", {"outcome": "error"})
+            inc("sdt_retrieval_stage_errors_total", {"stage": e.stage})
+            raise
         except Exception:
-            # _retrieve_impl 内部已兜底返回 []，这里只兜极端异常，保证埋点不丢
+            # _retrieve_impl 内部已兜底返回 []（仅限于未知异常）；检索阶段故障
+            # （RetrievalStageError）也会走到这里，统一记 stage 错误指标后上抛。
             observe("sdt_retrieval_seconds", time.perf_counter() - _start)
             inc("sdt_retrieval_total", {"outcome": "error"})
             raise
@@ -348,6 +355,9 @@ class HybridRetriever:
 
             return items
 
+        except RetrievalStageError:
+            # 检索基础设施故障：向上抛出，由 QAService 判 ERROR（而非 gap）。
+            raise
         except Exception as e:
             logger.error("混合检索失败 | error={}", str(e))
             return []
@@ -1034,8 +1044,12 @@ class HybridRetriever:
 
             return results
         except Exception as e:
+            # 基础设施故障（embedding 服务/向量库异常）不能当成「没检索到」：
+            # 否则上层会把它记成 gap（真缺知识），运维看到「缺知识变多」，
+            # 实际是服务故障，补卡方向也会错。这里抛专用异常，由上层返回
+            # ERROR 状态并计 stage 错误指标。
             logger.error("Dense 检索失败 | error={}", str(e))
-            return []
+            raise RetrievalStageError("dense", e) from e
 
     async def _sparse_retrieve(
         self,
@@ -1068,8 +1082,14 @@ class HybridRetriever:
                 filters=filters,
             )
             return results
+        except RetrievalStageError:
+            raise
         except Exception as e:
+            # Sparse 是补充通道，失败可容忍（Dense 仍在），但记 stage 错误，
+            # 便于发现「Sparse 通道整体被某种异常打穿」。这里仍返回空，
+            # 不升级为整体故障——避免 Sparse 单点问题让问答直接报错。
             logger.error("Sparse 检索失败 | error={}", str(e))
+            inc("sdt_retrieval_stage_errors_total", {"stage": "sparse"})
             return []
 
     def _extract_keywords(self, query: str) -> list[str]:

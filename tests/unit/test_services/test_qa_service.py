@@ -859,7 +859,7 @@ class TestQAServiceStreaming:
 
 
 class TestTracePromptPersisted:
-    """落库 trace 里要带实际 Prompt 正文，供人工排查。"""
+    """Prompt 正文单独落库（不再塞进 trace，避免同一份内容存两遍）。"""
 
     @pytest.mark.asyncio
     async def test_trace_has_prompt_text(self, mock_llm, mock_question_repo):
@@ -881,7 +881,9 @@ class TestTracePromptPersisted:
 
         answer = await svc.ask("问题", "c1")
 
-        assert answer.retrieval_trace["prompt_text"] == "【知识卡正文】这是喂给LLM的内容"
+        # 全文在独立字段；trace 里只剩结构化候选，不含正文
+        assert answer.prompt_text == "【知识卡正文】这是喂给LLM的内容"
+        assert "prompt_text" not in answer.retrieval_trace
         assert answer.retrieval_trace["prompt_cards"] == ["card-a"]
 
 
@@ -943,3 +945,71 @@ class TestGroundingAnnotation:
         )
         answer = await svc.ask("门店要货超时是几小时", "c1")
         assert "资料中未提到" not in answer.text
+
+
+class TestQATotalTimeout:
+    """问答端到端总超时：防止单条请求占死 worker。"""
+
+    @staticmethod
+    def _svc(mock_llm, mock_question_repo, pipeline):
+        return QAService(llm=mock_llm, rag_pipeline=pipeline,
+                         question_repo=mock_question_repo)
+
+    @pytest.mark.asyncio
+    async def test_timeout_before_retrieval_returns_error(
+        self, mock_llm, mock_question_repo, monkeypatch,
+    ):
+        """检索阶段超时且无候选 → ERROR（不是 gap）。"""
+        import asyncio as _asyncio
+
+        from src.config import settings
+
+        monkeypatch.setattr(settings, "QA_TOTAL_TIMEOUT", 0.05)
+        pipeline = MagicMock(spec=RAGPipeline)
+
+        async def _slow(*a, **k):
+            await _asyncio.sleep(0.2)
+            raise AssertionError("不应走到这里")
+
+        pipeline.query = _slow
+        svc = self._svc(mock_llm, mock_question_repo, pipeline)
+
+        answer = await svc.ask("门店要货超时怎么配", "c1")
+        assert answer.status == AnswerStatus.ERROR
+        assert answer.no_match_reason == ""
+
+    @pytest.mark.asyncio
+    async def test_timeout_after_retrieval_degrades(
+        self, mock_llm, mock_question_repo, monkeypatch,
+    ):
+        """检索已完成但生成超时 → 降级返回检索原文（SUCCESS）。"""
+        import asyncio as _asyncio
+
+        from src.config import settings
+
+        monkeypatch.setattr(settings, "QA_TOTAL_TIMEOUT", 0.1)
+        pipeline = MagicMock(spec=RAGPipeline)
+        doc = MagicMock()
+        doc.id = "card-a"
+        doc.title = "要货超时卡"
+        doc.content = "超时以组织配置为准"
+        doc.detail_hits = []
+        doc.relevance = 5.0
+        doc.relevance_source = "rule"
+        doc.dense_similarity = 0.0
+        doc.page_path = ""
+        rag = RAGResult(
+            question=MagicMock(), prompt="p", documents=[doc], sources=["s"],
+            category=QuestionCategory.GENERAL, trace=None,
+        )
+        pipeline.query = AsyncMock(return_value=rag)
+
+        async def _slow_generate(*a, **k):
+            await _asyncio.sleep(0.5)
+
+        mock_llm.generate = _slow_generate
+        svc = self._svc(mock_llm, mock_question_repo, pipeline)
+
+        answer = await svc.ask("门店要货超时怎么配", "c1")
+        assert answer.status == AnswerStatus.SUCCESS
+        assert "要货超时卡" in answer.text

@@ -7,12 +7,10 @@
 import asyncio
 from unittest.mock import AsyncMock, MagicMock
 
-import pytest
 
 from src.bot.handler import BotHandler
 from src.bot.sender import DingTalkMessageSender
 from src.bot.session import SessionManager
-from src.services.qa_service import QAService
 
 
 def _sender() -> MagicMock:

@@ -420,7 +420,11 @@ def fetch_question_detail(record_id: str) -> dict[str, Any] | None:
             trace = {}
     trace = trace if isinstance(trace, dict) else {}
 
-    prompt = str(trace.get("prompt_text") or "")
+    prompt = str(r.get("prompt_text") or "")
+    # 兼容旧记录：历史行把 Prompt 塞在 retrieval_trace.prompt_text 里，
+    # 新记录则用独立列。两处都查，保证老数据仍可排查。
+    if not prompt:
+        prompt = str(trace.get("prompt_text") or "")
     return {
         "id": r.get("id") or r.get("record_id"),
         "question": r.get("question") or "",

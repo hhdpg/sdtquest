@@ -18,22 +18,25 @@ class ContextAssembler:
     将检索到的知识文档、对话历史和用户问题组装为最终 Prompt。
 
     Attributes:
-        max_history: 最大对话历史轮数
+        max_turns: 最大对话历史轮数
         provider_manager: LLM 供应商管理器。传入后按当前 provider
             选择上下文长度预算（GLM 窗口大，可容纳更长的卡片）
     """
 
-    def __init__(self, max_history: int = 3, provider_manager=None):
+    def __init__(self, max_turns: int | None = None, provider_manager=None):
         """
         初始化上下文组装器
 
         Args:
-            max_history: 最大对话历史轮数
+            max_turns: 最大对话历史轮数，默认取 SESSION_CONTEXT_TURNS。
+                轮数口径与 SessionManager 一致（一问一答算一轮）
             provider_manager: LLM 供应商管理器（可选）
         """
-        self.max_history = max_history
+        self.max_turns = (
+            max_turns if max_turns is not None else settings.SESSION_CONTEXT_TURNS
+        )
         self.provider_manager = provider_manager
-        logger.info("ContextAssembler 初始化 | max_history={}", max_history)
+        logger.info("ContextAssembler 初始化 | max_turns={}", self.max_turns)
 
     def assemble(
         self,
@@ -167,6 +170,35 @@ class ContextAssembler:
             # 添加内容
             doc_parts.append(f"内容: {content}")
 
+            # 前置条件：很多「为什么没有这个字段/按钮」的答案就在这里，
+            # 以前 schema 有、Prompt 不读，等于设计好的答案载体空转。
+            pre = [str(p).strip() for p in (getattr(doc, "preconditions", []) or [])
+                   if str(p).strip()]
+            if pre:
+                doc_parts.append("前置条件: " + "；".join(pre))
+
+            # 字段含义：字段名 → 含义（字段类问题的直接答案）。
+            fields = getattr(doc, "fields", None) or {}
+            if isinstance(fields, dict) and fields:
+                pairs = [
+                    f"{k}={v}" for k, v in fields.items() if str(k).strip() and str(v).strip()
+                ]
+                if pairs:
+                    doc_parts.append("字段说明: " + "；".join(pairs[:20]))
+
+            # 适用范围：applies 正向说明；not_applies 明确「此卡不适用」，
+            # 帮模型避免把卡内容硬套到不匹配的场景。
+            scope = getattr(doc, "scope", None) or {}
+            if isinstance(scope, dict):
+                applies = [str(x).strip() for x in (scope.get("applies") or []) if str(x).strip()]
+                not_applies = [
+                    str(x).strip() for x in (scope.get("not_applies") or []) if str(x).strip()
+                ]
+                if applies:
+                    doc_parts.append("适用于: " + "、".join(applies))
+                if not_applies:
+                    doc_parts.append("不适用于: " + "、".join(not_applies))
+
             # 添加标签
             if doc.tags:
                 doc_parts.append(f"标签: {', '.join(doc.tags)}")
@@ -275,8 +307,8 @@ class ContextAssembler:
         if not history:
             return "（无历史记录）"
 
-        # 取最近的几轮对话
-        recent = history[-self.max_history * 2:]  # 每轮包含用户和助手各一条
+        # 取最近的几轮对话（一轮 = 用户 + 助手两条）
+        recent = history[-self.max_turns * 2:]
 
         parts = []
         for msg in recent:

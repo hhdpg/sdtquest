@@ -89,6 +89,30 @@ class VectorStoreError(AppException):
     code = "VECTOR_STORE_ERROR"
 
 
+class RetrievalStageError(AppException):
+    """
+    检索阶段基础设施故障（区别于「检索无结果」）。
+
+    当 embedding 服务不可用、向量库异常等**非业务性**原因导致某个检索
+    通道（dense/sparse）彻底失败时抛出。上层据此返回「服务暂不可用」，
+    而不是把它当成「知识库没有这条知识」去补卡。
+
+    Attributes:
+        stage: 出错的阶段（dense / sparse / rerank / expand）
+        cause: 原始异常
+    """
+
+    code = "RETRIEVAL_STAGE_ERROR"
+
+    def __init__(self, stage: str, cause: Exception | str | None = None):
+        self.stage = stage
+        self.cause = cause
+        message = f"检索阶段失败: {stage}"
+        if cause:
+            message += f" | {cause}"
+        super().__init__(message)
+
+
 class DingTalkAPIError(AppException):
     """
     钉钉 API 调用失败

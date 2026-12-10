@@ -195,15 +195,29 @@ class Settings(BaseSettings):
     OPS_OPERATOR: str = ""
 
     # ── 会话 ──
-    SESSION_MAX_HISTORY: int = 10           # 最大保留对话轮数
+    # 统一用「轮」(一问一答) 计量，避免以前「配置写轮数、内部当消息条数」
+    # 导致的三处口径不一（存储 5 轮、Prompt 3 轮、配置说 10 轮）。
+    SESSION_MAX_TURNS: int = 10             # 会话存储上限（轮）
+    # 送进 Prompt / 追问改写器的轮数。本地 9B 只有 8k 窗口，
+    # 历史太长会挤掉知识卡与当前问题，故比存储上限小。
+    SESSION_CONTEXT_TURNS: int = 4
     # 会话超时。追问往往是「看一眼前面的回答」再接着问，
     # 5 分钟太短会在正常节奏下丢上下文，取 30 分钟。
     SESSION_TTL_SECONDS: int = 1800
+    # 兼容旧配置：SESSION_MAX_HISTORY 曾是「消息条数」，语义混乱。
+    # 读到旧键时按「每 2 条 = 1 轮」折算进 SESSION_MAX_TURNS，避免老 .env
+    # 直接报错，也保证行为一致。新部署请用 SESSION_MAX_TURNS。
+    SESSION_MAX_HISTORY: int | None = None
 
     # ── 机器人消息处理（后台队列）──
     # 钉钉回调收到即 ack，业务处理进有界队列，避免 LLM 慢导致平台重投。
     BOT_WORKERS: int = 4                    # 并发处理的消息数（按会话串行）
     BOT_QUEUE_SIZE: int = 500               # 队列上限，超出记录告警
+    # 单条问答的端到端总超时（秒）。改写→分类→embedding→检索→精排→生成
+    # 串成一条链，各环节虽各有超时，但没有总 deadline 时最坏可占用 worker
+    # 数分钟，4 个 worker 被占满后队列开始丢消息。超时后：已检索到知识则
+    # 降级返回原文，检索前超时则返回「处理超时」。
+    QA_TOTAL_TIMEOUT: int = 90
 
     # ── 互动卡片（AI Markdown 卡片：流式 + 👍/👎 一键反馈）──
     # 关闭时回退到原有的整段 markdown 回复，行为与旧版一致。
@@ -268,6 +282,20 @@ class Settings(BaseSettings):
         "env_file_encoding": "utf-8",
         "case_sensitive": True
     }
+
+    def effective_max_turns(self) -> int:
+        """
+        会话存储轮数（兼容旧键）。
+
+        旧配置 SESSION_MAX_HISTORY 语义上是「消息条数」且被误当轮数用。
+        若显式配置了它，按每 2 条折算成轮，避免老 .env 行为突变。
+
+        Returns:
+            实际使用的会话存储轮数
+        """
+        if self.SESSION_MAX_HISTORY:
+            return max(self.SESSION_MAX_HISTORY // 2, 1)
+        return self.SESSION_MAX_TURNS
 
 
 # 创建全局配置实例
