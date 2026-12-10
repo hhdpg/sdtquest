@@ -12,9 +12,12 @@
     >>> app = create_fastapi_app()
 """
 
+from pathlib import Path
+
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
 from loguru import logger
 
 from src.config import settings
@@ -157,7 +160,52 @@ def _register_routes(app: FastAPI) -> None:
     # 知识库集合管理（blue-green 热切换）
     app.include_router(admin_kb.router, prefix="/api", tags=["admin"])
 
+    # 运营面板：接口 + 内置页面（GET /ops）
+    from src.api.routes import ops
+
+    app.include_router(ops.router, prefix="/api", tags=["ops"])
+    _mount_ops_panel(app)
+
     logger.debug("API 路由注册完成")
+
+
+def _mount_ops_panel(app: FastAPI) -> None:
+    """
+    挂载运营面板页面。
+
+    前端是零构建的原生 HTML/CSS/JS，作为包内静态资源随应用发布：
+        src/api/static/ops/{index.html,app.js,ops.css}
+    GET /ops 返回页面，/ops/assets/* 提供静态资源。
+    """
+    static_dir = Path(__file__).parent / "static" / "ops"
+    index_file = static_dir / "index.html"
+
+    if not index_file.exists():
+        logger.warning("运营面板静态资源缺失，跳过挂载 | dir={}", static_dir)
+        return
+
+    app.mount("/ops/assets", StaticFiles(directory=str(static_dir)), name="ops-assets")
+
+    @app.get("/ops", include_in_schema=False)
+    async def ops_panel() -> HTMLResponse:
+        """
+        运营面板单页入口。
+
+        页面引用的 CSS/JS 追加 mtime 版本号（?v=），改前端后刷新即生效，
+        不必手动清浏览器缓存，也不会让新 HTML 配旧脚本。
+        """
+        html = index_file.read_text(encoding="utf-8")
+        for name in ("ops.css", "app.js"):
+            f = static_dir / name
+            try:
+                ver = int(f.stat().st_mtime)
+            except OSError:
+                ver = 0
+            html = html.replace(f'/ops/assets/{name}"', f'/ops/assets/{name}?v={ver}"')
+        # 页面本身也不缓存，避免拿到旧 HTML（其内引用的资源版本号也就不会过期）
+        return HTMLResponse(html, headers={"Cache-Control": "no-cache"})
+
+    logger.info("运营面板已挂载 | url=/ops")
 
 
 def _setup_middlewares(app: FastAPI) -> None:

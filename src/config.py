@@ -184,10 +184,15 @@ class Settings(BaseSettings):
     # 补卡草稿审核队列（独立库：与只读分析库隔离，避免抢写锁/污染指标）
     REVIEW_QUEUE_DB_PATH: str = "./data/review_queue.db"
 
-    # ── 运营看板（scripts/dashboard.py）──
-    # 运行中机器人的 /metrics 地址。默认 8000 端口常被其他服务占用，
-    # 机器人本机改用 8010（make run 默认）；改端口时这里同步改。
-    DASHBOARD_METRICS_URL: str = "http://127.0.0.1:8010/metrics"
+    # ── 运营面板（内置 /ops 控制台）──
+    # 面板随应用一起启动（GET /ops），运行指标直接读进程内指标注册表，
+    # 不需要单独抓 /metrics，也不需要独立进程。
+    #
+    # 写操作（补卡通过/拒绝、重建索引、集合切换/删除）默认只接受本机访问，
+    # 避免误暴露到公网。经反向代理/内网访问时，显式开启并在网关侧鉴权。
+    OPS_ALLOW_REMOTE_WRITE: bool = False
+    # 运营面板身份名（写进草稿审核人、操作日志），留空取操作系统用户名。
+    OPS_OPERATOR: str = ""
 
     # ── 会话 ──
     SESSION_MAX_HISTORY: int = 10           # 最大保留对话轮数

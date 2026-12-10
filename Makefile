@@ -7,6 +7,7 @@ install:
 	uv sync
 
 # 开发模式运行(热重载)。8000 常被其他服务占用，机器人用 8010。
+# 运营面板随应用一起启动：http://localhost:8010/ops
 dev:
 	uv run uvicorn "src.main:create_app" --factory --reload --host 0.0.0.0 --port 8010
 

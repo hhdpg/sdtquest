@@ -1,6 +1,6 @@
 """看板数据层测试：只读取数、路径锚定、Prometheus 解析、p95 估算。
 
-不依赖 streamlit，验证 scripts/dashboard.py 背后的取数与解析逻辑。
+不依赖任何 UI 框架，只验证面板背后的取数与解析逻辑。
 """
 
 import sqlite3
@@ -79,8 +79,8 @@ def test_parse_prometheus_text():
 # TYPE sdt_qa_total counter
 sdt_qa_answers_total{status="success"} 12
 sdt_qa_answers_total{status="no_match"} 3
-sdt_rerank_seconds_bucket{le="0.5"} 10
-sdt_rerank_seconds_bucket{le="+Inf"} 12
+sdt_rerank_seconds_bucket{le=0.5} 10
+sdt_rerank_seconds_bucket{le=+Inf} 12
 sdt_rerank_seconds_count 12
 sdt_rerank_seconds_sum 3.6
 sdt_index_vectors{provider="local"} 838
@@ -109,3 +109,35 @@ def test_p95_from_histogram_interpolates():
 
 def test_p95_empty():
     assert p95_from_histogram({}) == 0.0
+
+
+def test_parse_labels_accepts_unquoted_le():
+    """Prometheus 的 le 桶边界不带引号（le=0.25 / le=+Inf），必须能解析。
+
+    回归：旧解析器只认 k="v"，le 全被丢掉，直方图 p95 恒为 0。
+    """
+    from src.services.dashboard_data import _parse_labels
+
+    assert _parse_labels('le=0.25')["le"] == "0.25"
+    assert _parse_labels('le=+Inf')["le"] == "+Inf"
+    assert _parse_labels('mode="on",le=0.5')["mode"] == "on"
+    assert _parse_labels('mode="on",le=0.5')["le"] == "0.5"
+
+
+def test_p95_from_real_prometheus_text():
+    """端到端：真实文本 → 解析 → 分组 → p95 非零。"""
+    text = (
+        'sdt_qa_seconds_bucket{le=0.5} 2\n'
+        'sdt_qa_seconds_bucket{le=1} 5\n'
+        'sdt_qa_seconds_bucket{le=+Inf} 10\n'
+        'sdt_qa_seconds_sum 7.5\n'
+        'sdt_qa_seconds_count 10\n'
+    )
+    hist = {"buckets": []}
+    for s in parse_prometheus_text(text):
+        n = s["name"]
+        if n.endswith("_bucket"):
+            hist["buckets"].append({"le": s["labels"].get("le", ""), "count": s["value"]})
+        elif n.endswith("_sum") or n.endswith("_count"):
+            hist[n.rsplit("_", 1)[1]] = s["value"]
+    assert p95_from_histogram(hist) > 0

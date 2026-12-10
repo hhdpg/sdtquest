@@ -191,12 +191,18 @@ def fetch_business_data(days: int = 7, db_path: str | None = None) -> dict[str, 
 
 
 def _parse_labels(raw: str | None) -> dict[str, str]:
-    """解析 {k="v",k2="v2"} 标签串。"""
+    """
+    解析 {k="v",k2="v2",le=0.25} 标签串。
+
+    注意 Prometheus 的 ``le`` 桶边界是**不带引号**的数值（``le=0.25``、
+    ``le=+Inf``），只匹配带引号的 ``k="v"`` 会把 le 全丢，直方图分位数
+    便恒为 0。故这里同时接受带引号与不带引号两种取值。
+    """
     if not raw:
         return {}
     out: dict[str, str] = {}
-    for m in re.finditer(r'(\w+)="([^"]*)"', raw):
-        out[m.group(1)] = m.group(2)
+    for m in re.finditer(r'(\w+)=("([^"]*)"|[^,]+)', raw):
+        out[m.group(1)] = m.group(3) if m.group(3) is not None else m.group(2)
     return out
 
 

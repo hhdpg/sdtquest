@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>顺店通答疑 · 运营控制台</title>
+  <link rel="stylesheet" href="/ops/assets/ops.css" />
+</head>
+<body>
+  <div class="shell">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-mark">顺</div>
+        <div class="brand-text">
+          <strong>运营控制台</strong>
+          <span>顺店通答疑机器人</span>
+        </div>
+      </div>
+
+      <nav class="nav" id="nav">
+        <button class="nav-item is-active" data-view="overview">
+          <span class="nav-ico">◧</span><span>总览</span>
+        </button>
+        <button class="nav-item" data-view="questions">
+          <span class="nav-ico">≡</span><span>问答明细</span>
+        </button>
+        <button class="nav-item" data-view="knowledge">
+          <span class="nav-ico">✎</span><span>知识运营</span>
+          <em class="nav-badge" id="nav-pending" hidden>0</em>
+        </button>
+        <button class="nav-item" data-view="metrics">
+          <span class="nav-ico">◔</span><span>运行指标</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-foot">
+        <div class="status-line" id="sidebar-status">
+          <i class="dot" id="status-dot"></i>
+          <span id="status-text">连接中…</span>
+        </div>
+        <button class="ghost-btn" id="refresh-btn" title="刷新当前视图">刷新数据</button>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <div class="topbar-title">
+          <h1 id="view-title">总览</h1>
+          <p id="view-sub">运营概况与知识健康</p>
+        </div>
+        <div class="topbar-actions">
+          <div class="range" id="range">
+            <button data-days="1">今天</button>
+            <button data-days="7" class="is-active">近 7 天</button>
+            <button data-days="30">近 30 天</button>
+          </div>
+        </div>
+      </header>
+
+      <div class="view" id="view-overview"></div>
+      <div class="view" id="view-questions" hidden></div>
+      <div class="view" id="view-knowledge" hidden></div>
+      <div class="view" id="view-metrics" hidden></div>
+    </main>
+  </div>
+
+  <div class="drawer-mask" id="drawer-mask" hidden></div>
+  <aside class="drawer" id="drawer" hidden>
+    <div class="drawer-head">
+      <h2 id="drawer-title">详情</h2>
+      <button class="icon-btn" id="drawer-close" title="关闭">✕</button>
+    </div>
+    <div class="drawer-body" id="drawer-body"></div>
+  </aside>
+
+  <div class="toast-stack" id="toasts"></div>
+
+  <script src="/ops/assets/app.js"></script>
+</body>
+</html>

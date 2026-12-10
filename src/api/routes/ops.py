@@ -1,0 +1,439 @@
+"""运营面板接口（内置 /ops 控制台）。
+
+四个视图共用这一套接口：
+- 总览：GET  /api/ops/overview
+- 问答明细：GET /api/ops/questions、GET /api/ops/questions/{id}
+- 知识运营：GET/POST /api/ops/review、GET/POST /api/ops/kb
+- 运行指标：GET /api/ops/metrics、GET /api/ops/health
+
+安全边界：
+    写操作（补卡通过/拒绝、重建索引、集合切换/删除）默认只允许本机来源，
+    防止面板误暴露到公网被改知识库。经网关暴露时由网关鉴权，并置
+    OPS_ALLOW_REMOTE_WRITE=true。
+"""
+
+from __future__ import annotations
+
+import ipaddress
+import socket
+import subprocess
+from pathlib import Path
+from typing import Any
+
+from fastapi import APIRouter, HTTPException, Query, Request
+from loguru import logger
+from pydantic import BaseModel, Field
+
+from src.config import settings
+
+router = APIRouter()
+
+_PROJECT_ROOT = Path(__file__).resolve().parents[3]
+
+
+# ── 访问控制 ────────────────────────────────────────
+def _is_local_request(request: Request) -> bool:
+    """
+    判断请求是否来自本机（回环地址）。
+
+    只看 TCP 对端地址，不信任 X-Forwarded-For（可伪造）；经反向代理访问时
+    对端是代理 IP，需要显式开启 OPS_ALLOW_REMOTE_WRITE 并在网关侧鉴权。
+    """
+    host = request.client.host if request.client else ""
+    if not host:
+        return False
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        # IPv6 形态的 localhost 或主机名兜底
+        return host in ("localhost", "::1")
+
+
+def _require_write(request: Request) -> None:
+    """写操作守卫：非本机且未显式放行时拒绝。"""
+    if settings.OPS_ALLOW_REMOTE_WRITE or _is_local_request(request):
+        return
+    raise HTTPException(
+        status_code=403,
+        detail="运营面板写操作仅限本机访问；远程使用请由网关鉴权后置 OPS_ALLOW_REMOTE_WRITE=true",
+    )
+
+
+def _operator(request: Request) -> str:
+    """操作人标识：配置优先，否则取系统用户名，便于审核记录追溯。"""
+    if settings.OPS_OPERATOR:
+        return settings.OPS_OPERATOR
+    try:
+        return socket.gethostname().split(".")[0] or "ops"
+    except Exception:
+        return "ops"
+
+
+# ── 总览 ────────────────────────────────────────────
+@router.get("/ops/overview", summary="运营面板总览")
+async def ops_overview(days: int = Query(default=7, ge=1, le=90)) -> dict[str, Any]:
+    """KPI、趋势、分类分布、高频问题、未命中分型与环比。"""
+    from src.services import ops_data
+
+    return ops_data.fetch_overview(days=days)
+
+
+@router.get("/ops/health", summary="面板健康摘要")
+async def ops_health(request: Request) -> dict[str, Any]:
+    """服务/组件健康与索引一致性（复用 /health/detailed 的计算口径）。"""
+    from src.api.routes.health import detailed_health_check
+
+    detail = await detailed_health_check(request)
+    llm_status: dict[str, Any] = {}
+    manager = getattr(request.app.state, "provider_manager", None)
+    if manager is not None:
+        try:
+            llm_status = manager.describe()
+        except Exception as e:
+            logger.warning("读取 LLM 状态失败 | error={}", str(e))
+    return {"health": detail, "llm": llm_status}
+
+
+# ── 问答明细 ────────────────────────────────────────
+@router.get("/ops/questions", summary="问答明细列表")
+async def ops_questions(
+    days: int = Query(default=7, ge=1, le=90),
+    status: str | None = Query(default=None, description="success/no_match/error/timeout"),
+    reason: str | None = Query(default=None, description="未命中分型"),
+    keyword: str | None = Query(default=None, max_length=100),
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=20, ge=1, le=100),
+) -> dict[str, Any]:
+    """分页查询问答明细，支持状态/分型/关键字筛选。"""
+    from src.services import ops_data
+
+    return ops_data.fetch_questions(
+        days=days, status=status, reason=reason,
+        keyword=ops_data.sanitize_keyword(keyword),
+        page=page, page_size=page_size,
+    )
+
+
+@router.get("/ops/questions/{record_id}", summary="单条问答诊断详情")
+async def ops_question_detail(record_id: str) -> dict[str, Any]:
+    """答案、来源、检索各阶段候选、Prompt 与接地命中。"""
+    from src.services import ops_data
+
+    detail = ops_data.fetch_question_detail(record_id)
+    if detail is None:
+        raise HTTPException(status_code=404, detail="记录不存在")
+    return detail
+
+
+# ── 知识运营：补卡审核 ───────────────────────────────
+class DraftAction(BaseModel):
+    """补卡草稿的保存/通过/拒绝请求。"""
+
+    action: str = Field(..., description="save / approve / reject")
+    form: dict[str, Any] = Field(default_factory=dict, description="表单值（save/approve）")
+    reviewer: str = Field(default="", description="审核人（空则用面板操作人）")
+    merge_target: str = Field(default="", description="并入的目标卡 card_id（amend）")
+    answer_mode: str = Field(default="keep", description="keep=只并问法 / replace=替换老卡答案")
+    reason: str = Field(default="", description="拒绝原因")
+
+
+@router.get("/ops/review", summary="补卡待审队列")
+async def ops_review(limit: int = Query(default=50, ge=1, le=200)) -> dict[str, Any]:
+    """待审草稿（含已解析的表单初值）+ 统计 + 最近处理记录。"""
+    from src.services import ops_data
+
+    return ops_data.fetch_review_queue(limit=limit)
+
+
+@router.post("/ops/review/{draft_id}", summary="补卡草稿操作")
+def ops_review_action(
+    draft_id: str, req: DraftAction, request: Request,
+) -> dict[str, Any]:
+    """
+    对一条补卡草稿执行保存/通过/拒绝。
+
+    - save：把表单写回草稿 YAML，不落库；
+    - approve：校验通过后写 data/cards 并标记已通过（amend 时并入老卡）；
+    - reject：标记拒绝并记录原因，夜跑不再重复生成。
+    """
+    _require_write(request)
+    from src.infrastructure.review_queue import ReviewQueue
+    from src.services import card_form
+    from src.services.review_actions import ReviewActions
+
+    queue = ReviewQueue(settings.REVIEW_QUEUE_DB_PATH)
+    actions = ReviewActions(queue, cards_dir=str(_PROJECT_ROOT / "data/cards"))
+    draft = queue.get(draft_id)
+    if draft is None:
+        raise HTTPException(status_code=404, detail="草稿不存在")
+    reviewer = req.reviewer or _operator(request)
+
+    if req.action == "reject":
+        ok = actions.reject(draft_id, reviewer=reviewer, reason=req.reason)
+        if not ok:
+            raise HTTPException(status_code=500, detail="拒绝失败")
+        return {"ok": True, "message": "已拒绝，同一问题夜跑不再生成"}
+
+    try:
+        base = actions.parse(draft)
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=f"草稿解析失败：{e}") from e
+
+    form = dict(req.form or {})
+    form.setdefault("_question", draft.get("question", ""))
+    yaml_text = card_form.form_to_yaml(form, base_card=base)
+
+    if req.action == "save":
+        passed = actions.save_edit(draft_id, yaml_text)
+        return {"ok": passed, "message": "已保存草稿" if passed else "保存失败"}
+
+    if req.action != "approve":
+        raise HTTPException(status_code=400, detail=f"未知操作：{req.action}")
+
+    # 通过：校验 →（amend 时定向并入老卡）→ 标记已通过
+    keep_only = bool(req.merge_target) and req.answer_mode == "keep"
+    if not keep_only:
+        errs = card_form.validate_form(form)
+        if errs:
+            return {"ok": False, "errors": errs, "message": "校验未通过"}
+    actions.save_edit(draft_id, yaml_text)
+    if req.merge_target:
+        try:
+            queue.set_mode(draft_id, "amend", req.merge_target)
+        except Exception as e:
+            logger.warning("设置并入目标失败 | draft={} | error={}", draft_id, e)
+    ok, msg = actions.approve(draft_id, reviewer=reviewer, answer_mode=req.answer_mode)
+    return {"ok": ok, "message": msg}
+
+
+# ── 知识运营：集合与索引 ─────────────────────────────
+async def _refresh_index_status(app) -> dict[str, Any]:
+    """
+    重算索引一致性并刷新 app.state。
+
+    索引状态在启动时只算一次；重建/切换集合后必须重算，否则 /health 与面板
+    会一直显示旧的「降级」结论，运维无法确认重建是否真的生效。
+    """
+    try:
+        from src.main import _check_index_consistency
+
+        status = await _check_index_consistency()
+        app.state.index_status = status
+        return status
+    except Exception as e:
+        logger.warning("索引一致性重算失败 | error={}", str(e))
+        return {}
+
+
+@router.get("/ops/kb", summary="知识库集合与索引状态")
+async def ops_kb() -> dict[str, Any]:
+    """blue-green 集合列表、指针与当前 embedding provider。"""
+    from src.services import ops_data
+
+    snap = ops_data.fetch_collections()
+    snap["embedding_provider"] = (
+        settings.EMBEDDING_PROVIDER or settings.LLM_PROVIDER
+    ).lower().strip()
+    return snap
+
+
+class KbSwitchRequest(BaseModel):
+    """集合切换请求。"""
+
+    collection: str = Field(..., description="目标集合名")
+    force: bool = Field(default=False, description="目标集合为空时是否强制切换")
+
+
+class KbDeleteRequest(BaseModel):
+    """旧集合删除请求。"""
+
+    collections: list[str] = Field(..., description="待删除的旧版本集合名")
+
+
+@router.post("/ops/kb/switch", summary="热切换活跃集合")
+async def ops_kb_switch(req: KbSwitchRequest, request: Request) -> dict[str, Any]:
+    """
+    把在线服务切到指定集合（立即生效，不重启）。
+
+    前置校验目标集合存在且非空；同时写磁盘指针，重启后仍生效；
+    切换后重算索引一致性，让健康检查反映新集合的真实状态。
+    """
+    _require_write(request)
+    import chromadb
+    from chromadb.config import Settings as ChromaSettings
+
+    from src.rag.kb_pointer import set_active_collection
+
+    target = req.collection.strip()
+    try:
+        client = chromadb.PersistentClient(
+            path=settings.CHROMA_PERSIST_DIR,
+            settings=ChromaSettings(anonymized_telemetry=False, allow_reset=True),
+        )
+        cnt = client.get_collection(target).count()
+    except Exception as e:
+        raise HTTPException(status_code=404, detail=f"集合不存在或不可读：{target}") from e
+    if cnt == 0 and not req.force:
+        raise HTTPException(status_code=409, detail=f"集合 {target} 为空，切过去将答不出")
+
+    retriever = None
+    services = getattr(request.app.state, "services", None)
+    if isinstance(services, dict):
+        retriever = services.get("retriever")
+    if retriever is None or not hasattr(retriever, "switch_collection"):
+        raise HTTPException(status_code=503, detail="检索器不支持热切换")
+    try:
+        retriever.switch_collection(target)
+    except Exception as e:
+        logger.error("热切换集合失败 | target={} | error={}", target, e)
+        raise HTTPException(status_code=500, detail=f"切换失败：{e}") from e
+
+    provider = "glm" if "glm" in target.lower() else "local"
+    persisted = True
+    try:
+        set_active_collection(provider, target)
+    except Exception as e:
+        persisted = False
+        logger.warning("切换已生效但写指针失败 | error={}", str(e))
+    await _refresh_index_status(request.app)
+    return {"ok": True, "collection": target, "indexed": cnt, "persisted": persisted}
+
+
+@router.post("/ops/kb/delete", summary="删除旧版本集合")
+def ops_kb_delete(req: KbDeleteRequest, request: Request) -> dict[str, Any]:
+    """
+    删除旧版本集合（活跃集合与默认兜底集合受保护）。
+
+    删除后重算索引一致性，避免删掉的集合仍被健康检查当作当前集合。
+    """
+    _require_write(request)
+    from src.services import kb_admin
+
+    try:
+        result = kb_admin.delete_collections(req.collections)
+    except Exception as e:
+        logger.error("删除集合失败 | error={}", str(e))
+        raise HTTPException(status_code=500, detail=f"删除失败：{e}") from e
+    return result
+
+
+def _drop_empty_versioned(provider: str) -> None:
+    """
+    清理某 provider 建库失败后留下的「空版本化集合」。
+
+    建库脚本先建新集合再写向量；embedding 中途失败（如 429）会留下一个
+    0 条的空集合。删掉它，避免每次失败在集合列表里堆垃圾。只删「本 provider
+    前缀 + __v 版本名 + 0 条」的集合，绝不碰活跃/默认集合。
+    """
+    try:
+        import chromadb
+        from chromadb.config import Settings as ChromaSettings
+
+        client = chromadb.PersistentClient(
+            path=settings.CHROMA_PERSIST_DIR,
+            settings=ChromaSettings(anonymized_telemetry=False, allow_reset=True),
+        )
+        prefix = f"{settings.CHROMA_COLLECTION_GLM if provider == 'glm' else settings.CHROMA_COLLECTION}__v"
+        for col in client.list_collections():
+            if not col.name.startswith(prefix):
+                continue
+            try:
+                if client.get_collection(col.name).count() == 0:
+                    client.delete_collection(col.name)
+                    logger.info("已清理建库失败留下的空集合 | collection={}", col.name)
+            except Exception:
+                continue
+    except Exception as e:
+        logger.warning("清理空集合跳过 | provider={} | error={}", provider, str(e))
+
+
+@router.post("/ops/kb/rebuild", summary="蓝绿重建索引")
+async def ops_kb_rebuild(request: Request) -> dict[str, Any]:
+    """
+    重建索引：新版本集合 → 切指针 → 在线服务热切换。
+
+    每个 embedding provider 单独构建：一个失败（如 GLM 限流）不影响另一个成功；
+    成功后立即重算索引一致性，面板/健康检查无需重启即可看到新状态。
+    """
+    _require_write(request)
+    from src.rag.kb_pointer import read_pointer
+
+    # 已知：当前实例不支持再建索引的 provider（如 GLM embedding 限流）。
+    # 用它收窄构建范围，避免一个 provider 失败就把成功的那次也判成失败。
+    skip = getattr(request.app.state, "ops_rebuild_skip_providers", set()) or set()
+    providers = [p for p in ("local", "glm") if p not in skip]
+    if not providers:
+        raise HTTPException(status_code=409, detail="没有可重建的 embedding provider")
+
+    ok_colls: list[str] = []
+    failed: list[dict[str, str]] = []
+    for provider in providers:
+        try:
+            proc = subprocess.run(
+                ["uv", "run", "scripts/build_index.py", "--provider", provider],
+                cwd=str(_PROJECT_ROOT), capture_output=True, text=True, timeout=900,
+            )
+        except subprocess.TimeoutExpired:
+            failed.append({"provider": provider, "error": "超时（>15 分钟）"})
+            continue
+        except Exception as e:
+            failed.append({"provider": provider, "error": f"启动失败：{e}"})
+            continue
+        if proc.returncode != 0:
+            err = (proc.stderr or proc.stdout)[-600:]
+            failed.append({"provider": provider, "error": err.strip() or f"exit={proc.returncode}"})
+            logger.error("重建索引失败 | provider={} | stderr={}", provider, err)
+            _drop_empty_versioned(provider)
+        else:
+            ok_colls.append(provider)
+
+    if not ok_colls:
+        return {
+            "ok": False,
+            "message": "重建失败",
+            "failed": failed,
+            "detail": "；".join(f"{f['provider']}: {f['error'][:200]}" for f in failed),
+        }
+
+    # 构建脚本已切指针；把成功 provider 的集合热切换到在线服务（本进程即在线服务）
+    active = read_pointer()
+    retriever = None
+    services = getattr(request.app.state, "services", None)
+    if isinstance(services, dict):
+        retriever = services.get("retriever")
+    switched: list[str] = []
+    for coll in active.values():
+        if retriever is not None and hasattr(retriever, "switch_collection"):
+            try:
+                retriever.switch_collection(coll)
+                switched.append(coll)
+            except Exception as e:
+                logger.warning("重建后热切换失败 | coll={} | error={}", coll, str(e))
+
+    # 重建后立即重算索引一致性并刷新 app.state，让 /health、面板不必重启就看得到新状态
+    await _refresh_index_status(request.app)
+    for f in failed:
+        if "429" in f["error"] or "限流" in f["error"]:
+            skip.add(f["provider"])
+    request.app.state.ops_rebuild_skip_providers = skip
+
+    msg = "索引已重建并切换"
+    if failed:
+        msg += f"（{'、'.join(f['provider'] for f in failed)} 未建：{failed[0]['error'][:60]}）"
+    return {
+        "ok": True,
+        "message": msg,
+        "collections": list(active.values()),
+        "switched": switched,
+        "built": ok_colls,
+        "failed": failed,
+    }
+
+
+# ── 运行指标 ────────────────────────────────────────
+@router.get("/ops/metrics", summary="运行指标快照")
+async def ops_metrics() -> dict[str, Any]:
+    """进程内指标（按中文释义分组）+ p95 + 索引健康。"""
+    from src.services import ops_data
+
+    return ops_data.fetch_metrics_snapshot()
