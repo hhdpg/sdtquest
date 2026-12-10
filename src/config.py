@@ -287,14 +287,18 @@ class Settings(BaseSettings):
         """
         会话存储轮数（兼容旧键）。
 
-        旧配置 SESSION_MAX_HISTORY 语义上是「消息条数」且被误当轮数用。
-        若显式配置了它，按每 2 条折算成轮，避免老 .env 行为突变。
+        历史事实：SESSION_MAX_HISTORY 的旧注释写的是「最大保留对话轮数」，
+        默认值 10 也是按「轮」设的；只是内部实现把它当成了「消息条数」
+        （所以旧行为实际只有 5 轮）。因此这里把旧值按「轮」理解、原值沿用，
+        既符合旧注释/默认值的本意，也不会让老 .env 的 10 变成 5。
+
+        新部署请直接用 SESSION_MAX_TURNS，不再依赖本兼容分支。
 
         Returns:
             实际使用的会话存储轮数
         """
         if self.SESSION_MAX_HISTORY:
-            return max(self.SESSION_MAX_HISTORY // 2, 1)
+            return max(int(self.SESSION_MAX_HISTORY), 1)
         return self.SESSION_MAX_TURNS
 
 

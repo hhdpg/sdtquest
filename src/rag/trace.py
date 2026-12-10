@@ -44,6 +44,10 @@ class RetrievalTrace:
     # 最终进入 Prompt 的卡
     prompt_cards: list[str] = field(default_factory=list)
     prompt_truncated: bool = False
+    # Dense 通道故障、靠 Sparse 兜底作答时为 True（诊断用：这类回答召回面变窄）。
+    # 注意与 qa_service 写入的 "degraded" 区分：那个指「LLM 生成失败降级返回原文」，
+    # 这里特指「检索召回降级」，用不同的键避免在同一份 trace 里互相覆盖。
+    retrieval_degraded: bool = False
     # 判定的相关性确认来源（首卡）
     relevance_source: str = ""
     status: str = ""
@@ -68,6 +72,7 @@ class RetrievalTrace:
             "rerank_shadow_backend": self.rerank_shadow_backend,
             "prompt_cards": self.prompt_cards[:TOP_N],
             "prompt_truncated": self.prompt_truncated,
+            "retrieval_degraded": self.retrieval_degraded,
             "relevance_source": self.relevance_source,
             "status": self.status,
             "no_match_reason": self.no_match_reason,

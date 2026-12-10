@@ -226,9 +226,26 @@ class HybridRetriever:
             # 多视角索引下一张卡有多个视图向量，要先按视图取足够宽再聚合，
             # 否则一张长卡的若干块会把窗口占满、别的卡进不来。取 top_k*5 且
             # 至少 40 个视图，聚合回卡片后再由后面的 pool_size 控制候选池。
+            #
+            # Dense 基础设施故障（embedding/向量库异常）会抛 RetrievalStageError。
+            # 此时不立刻让整次检索失败：先跑 Sparse 通道兜底；有精确命中就继续
+            # 作答（trace.degraded 标记，stage 错误指标已在 retrieve() 记），
+            # 只有 Sparse 也救不回来，才把故障上抛给上层判 ERROR（而非 gap）。
             view_fetch = max(top_k * 5, 40)
-            dense_scored = await self._dense_retrieve(query, view_fetch, threshold, filters)
-            logger.debug("Dense 检索完成 | views={}", len(dense_scored))
+            dense_error: RetrievalStageError | None = None
+            try:
+                dense_scored = await self._dense_retrieve(
+                    query, view_fetch, threshold, filters
+                )
+            except RetrievalStageError as e:
+                dense_error = e
+                dense_scored = []
+                if trace is not None:
+                    trace.retrieval_degraded = True
+            logger.debug(
+                "Dense 检索完成 | views={} | degraded={}",
+                len(dense_scored), dense_error is not None,
+            )
 
             # 多视角索引：同一张卡有 qa/summary/detail 多个向量。这里按 card_id
             # 聚合——取该卡所有视图里的最高分，并记下该卡命中的 detail 块。
@@ -264,6 +281,11 @@ class HybridRetriever:
             if not dense_results:
                 exact_hits = self._count_exact_sparse_hits(query, sparse_results)
                 if exact_hits == 0:
+                    # Dense 通道故障且 Sparse 也无精确命中：这不是「知识库没
+                    # 这条知识」，而是检索不可用。上抛故障，让上层判 ERROR，
+                    # 避免被记成 gap 去补卡。
+                    if dense_error is not None:
+                        raise dense_error
                     logger.info(
                         "混合检索未命中 | dense=0 | sparse={} | reason=语义低且无精确关键词",
                         len(sparse_results),

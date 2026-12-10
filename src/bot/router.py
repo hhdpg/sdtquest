@@ -367,10 +367,11 @@ class BotRouter:
             )
             inc("sdt_bot_queue_dropped_total", {"reason": "full"})
             # 队列满时给用户一条提示，避免「问题发出去却完全没反应」。
-            # 在事件循环里建任务，不阻塞入队路径。
+            # _enqueue 经 call_soon_threadsafe 在主循环内执行，可安全 create_task；
+            # 万一不在循环内（如单测直接调用），跳过提示而不是留下未 await 的协程。
             try:
-                asyncio.create_task(self._notify_queue_full(message_data))
-            except RuntimeError:
+                self._loop.create_task(self._notify_queue_full(message_data))  # type: ignore[union-attr]
+            except (RuntimeError, AttributeError):
                 pass
 
     async def _notify_queue_full(self, message_data: dict[str, Any]) -> None:

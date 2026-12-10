@@ -395,10 +395,17 @@ class CardClient:
         """
         if not record_id or self.answer_loader is None:
             return ""
+        import asyncio
+        import inspect
+
         try:
-            body = self.answer_loader(record_id)
-            if hasattr(body, "__await__"):
-                body = await body
+            if inspect.iscoroutinefunction(self.answer_loader):
+                body = await self.answer_loader(record_id)
+            else:
+                # 同步 loader（如 MySQL 仓储的 find_by_id）会阻塞事件循环，
+                # 放线程池执行。注意必须先判断类型再 to_thread——直接
+                # to_thread(lambda: body) 在参数已求值时不解决问题。
+                body = await asyncio.to_thread(self.answer_loader, record_id)
             return str(body or "").strip()
         except Exception as e:
             logger.warning("卡片正文回库失败 | record={} | error={}", record_id[:8], e)

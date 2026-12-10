@@ -223,11 +223,7 @@ class TestHybridRetrieverRetrieve:
 
     @pytest.mark.asyncio
     async def test_dense_infra_failure_raises_stage_error(self):
-        """Dense 基础设施故障（embedding/向量库异常）必须抛 RetrievalStageError。
-
-        这类故障不是「没检索到」：上层要据此判 ERROR（服务暂不可用），
-        而不是记成 gap（真缺知识）去补卡。
-        """
+        """Dense 故障且 Sparse 无精确命中：抛 RetrievalStageError（判 ERROR 而非 gap）。"""
         from src.domain.exceptions import RetrievalStageError
 
         mock_vs = MagicMock()
@@ -241,6 +237,30 @@ class TestHybridRetrieverRetrieve:
         with pytest.raises(RetrievalStageError) as ei:
             await retriever.retrieve("任意问题")
         assert ei.value.stage == "dense"
+
+    @pytest.mark.asyncio
+    async def test_dense_failure_falls_back_to_sparse_with_exact_hit(self):
+        """Dense 故障但 Sparse 有精确命中：继续作答（不让整体报错），trace 标 degraded。"""
+        from src.rag.trace import RetrievalTrace
+
+        mock_vs = MagicMock()
+        mock_vs.search_scored = AsyncMock(side_effect=RuntimeError("chroma down"))
+        # 卡正文含高区分度关键词「BatchExecutorException」，Sparse 才能精确命中
+        mock_vs.search_by_keywords = AsyncMock(return_value=[
+            make_item("t1", title="批量下单异常",
+                      content="ibatis BatchExecutorException 批量操作失败"),
+        ])
+
+        mock_emb = MagicMock()
+        mock_emb.embed_query = AsyncMock(return_value=[0.1, 0.2])
+
+        retriever = HybridRetriever(vectorstore=mock_vs, embedding=mock_emb)
+        trace = RetrievalTrace()
+        result = await retriever.retrieve(
+            "ibatis BatchExecutorException 报错", top_k=5, trace=trace
+        )
+        assert result, "Sparse 精确命中时应兜底返回候选"
+        assert trace.retrieval_degraded is True
 
 
 class TestKeywordExtraction:
