@@ -4,9 +4,7 @@
 """
 
 import asyncio
-import re
 import time
-from collections import defaultdict
 from typing import Any
 
 from loguru import logger
@@ -20,27 +18,6 @@ from src.rag.thresholds import dense_confirm_threshold, is_glm_embedding
 from src.rag.trace import RetrievalTrace
 from src.rag.vectorstore import ChromaVectorStore
 from src.shared.metrics import inc, observe
-
-# 关键词检索的停用词：这些疑问/虚词几乎出现在任何问句中，
-# 作为 OR 条件只会引入噪声，不能反映问题的具体主题。
-_SPARSE_STOPWORDS: tuple[str, ...] = (
-    "如何", "怎么", "怎样", "什么", "哪里", "在哪", "哪个",
-    "为什么", "是不是", "能不能", "可以", "请问", "一下",
-    "操作", "使用", "需要", "应该", "我要", "我想", "帮我",
-)
-
-# 时间/程度修饰片段：出现在问句开头，对检索无区分度，排序时靠后。
-_TEMPORAL_FRAGMENTS: tuple[str, ...] = (
-    "昨天", "今天", "前天", "刚才", "一直", "开始", "反馈", "辛苦", "帮忙",
-)
-
-# 业务术语高频片段：命中它们的中文 n-gram 更可能是真正的检索锚点。
-_DOMAIN_TERMS: tuple[str, ...] = (
-    "小程序", "黑名单", "加载", "登录", "登不上", "运单", "月结", "账",
-    "审批", "报表", "体积", "重量", "字段", "标签", "权限", "下单",
-    "导出", "导入", "接口", "报错", "支付", "退款", "库存",
-)
-
 
 class HybridRetriever:
     """
@@ -643,61 +620,10 @@ class HybridRetriever:
     def _aggregate_dense_by_card(
         scored: list[tuple[KnowledgeItem, float]],
     ) -> list[tuple[KnowledgeItem, float]]:
-        """
-        把多视角 Dense 结果按 card_id 聚合。
+        """多视角按卡聚合（实现见 src.rag.fusion.aggregate_dense_by_card）。"""
+        from src.rag.fusion import aggregate_dense_by_card
 
-        一张卡有 qa/summary/detail 多个视图向量，检索会分别命中。
-
-        **排序以「该卡最高视图相似度」为主**——这是相关性最可靠的信号；
-        多视图命中数只作同分 tiebreaker。不能按视图名次累加（RRF）：
-        detail 块多的卡会靠「视图数量」刷分反超单视图更相关的卡
-        （实测：企微卡 7 个 detail 块盖过相似度更高的 gold 标签卡）。
-
-        同时把命中的 detail 块按块序号记到 item.detail_hits，供上层只
-        回填命中的块而不是整篇 detail。
-
-        Args:
-            scored: (条目, 相似度) 列表，已按相似度降序；条目 id 已是 card_id
-
-        Returns:
-            按最高视图相似度降序的 (代表条目, 最高视图相似度) 列表
-        """
-        best: dict[str, tuple[KnowledgeItem, float]] = {}
-        view_hits: dict[str, int] = defaultdict(int)
-        hits: dict[str, dict[int, str]] = {}
-
-        for item, sim in scored:
-            cid = item.id
-            view_hits[cid] += 1
-            if item.view == "detail" and item.content:
-                hits.setdefault(cid, {})[item.chunk_index] = item.content
-            prev = best.get(cid)
-            if prev is None or sim > prev[1]:
-                best[cid] = (item, sim)
-
-        # 主序=最高视图相似度；同分时多视图命中者靠前
-        ordered = sorted(
-            best.items(),
-            key=lambda kv: (kv[1][1], view_hits[kv[0]]),
-            reverse=True,
-        )
-
-        # 回填命中块（按块序号排序，内容去重）
-        ranked: list[tuple[KnowledgeItem, float]] = []
-        for cid, (item, sim) in ordered:
-            chunk_map = hits.get(cid)
-            if chunk_map:
-                seen: set[str] = set()
-                blocks = []
-                for idx in sorted(chunk_map):
-                    text = chunk_map[idx]
-                    if text not in seen:
-                        seen.add(text)
-                        blocks.append(text)
-                item.detail_hits = blocks
-            ranked.append((item, sim))
-
-        return ranked
+        return aggregate_dense_by_card(scored)
 
     @staticmethod
     def _fill_dense_similarity(
@@ -862,71 +788,16 @@ class HybridRetriever:
             )
         return items + added
 
+    @staticmethod
     def _protect_top_dense_hit(
-        self,
         reranked: list[KnowledgeItem],
         dense_scored: list[tuple[KnowledgeItem, float]],
         dense_sim_by_id: dict[str, float],
     ) -> list[KnowledgeItem]:
-        """
-        规则重排若把「向量首位」压得太靠后，把它提回第 1。
+        """向量首位保护（实现见 src.rag.fusion.protect_top_dense_hit）。"""
+        from src.rag.fusion import protect_top_dense_hit
 
-        触发条件（同时满足才提）：
-        - 向量首位仍在重排结果里（没被挤出候选池）
-        - 它被规则排到第 2 名之后
-        - **它自身已通过规则确认（relevance > 0）**
-        - 它的 Dense 相似度明显高于当前首卡（差值 ≥ 保护阈值），
-          说明语义上它是更可靠的答案，规则压低属于字面偏好误伤
-
-        第 3 条是 2026-12-08 补的：此前只比 dense 差值，会把「规则分 0、仅靠
-        0.03 的 dense 微弱优势」的泛词相似卡硬提第 1，反而压掉规则已确认的
-        正确卡（实测「新建运单需要配置些什么」「顺店通 这个标签怎么用」两题
-        因此丢分）。保护只应在「两种信号都认为相关、只是排序有分歧」时生效，
-        而不是用未确认的语义分去否决肯定的规则证据。
-
-        不触发时原样返回，不干扰规则判断。
-
-        Args:
-            reranked: 规则重排后的候选
-            dense_scored: 带 Dense 分数的原始排序
-            dense_sim_by_id: card_id → Dense 相似度
-
-        Returns:
-            可能调整过首位的候选列表
-        """
-        if len(reranked) < 2 or not dense_scored:
-            return reranked
-
-        top_dense_id = dense_scored[0][0].id
-        top_dense_sim = float(dense_sim_by_id.get(top_dense_id, 0.0))
-        if top_dense_sim <= 0:
-            return reranked
-
-        # 向量首位在重排里的位置
-        pos = next(
-            (i for i, it in enumerate(reranked) if it.id == top_dense_id), None
-        )
-        if pos is None or pos == 0:
-            return reranked
-
-        # 向量首位必须自身已被规则确认，才值得为它推翻规则首卡。
-        # 否则就是拿「未确认的泛词语义相似」去否决规则证据（见 docstring）。
-        if reranked[pos].relevance <= 0:
-            return reranked
-
-        current_top_sim = float(dense_sim_by_id.get(reranked[0].id, 0.0))
-        # 语义优势要足够明显（差值 ≥ 保护阈值）才推翻规则首卡。
-        # 阈值不能放到 0：实测 margin=0（只要 dense 略高就提）Top-1 反而回落
-        # （16→15），多视角后相邻卡相似度差常在 0.01 量级，噪声会盖过真信号。
-        margin = settings.RAG_DENSE_PROTECT_MARGIN
-        if top_dense_sim - current_top_sim < margin:
-            return reranked
-        protected = [reranked[pos]] + [it for it in reranked if it.id != top_dense_id]
-        logger.info(
-            "重排压制保护：向量首位提回第 1 | card={} | dense@{:.3f} vs 首卡 {:.3f} | 原位置={}",
-            top_dense_id, top_dense_sim, current_top_sim, pos + 1,
-        )
-        return protected
+        return protect_top_dense_hit(reranked, dense_scored, dense_sim_by_id)
 
     @staticmethod
     def _mark_relevance(items: list[KnowledgeItem], value: float) -> None:
@@ -1098,227 +969,45 @@ class HybridRetriever:
             inc("sdt_retrieval_stage_errors_total", {"stage": "sparse"})
             return []
 
-    def _extract_keywords(self, query: str) -> list[str]:
-        """
-        从查询中提取用于字面匹配的关键词。
+    @staticmethod
+    def _extract_keywords(query: str) -> list[str]:
+        """提取字面匹配关键词（实现见 src.rag.keywords.extract_keywords）。"""
+        from src.rag.keywords import extract_keywords
 
-        中文没有天然词边界，这里用 n-gram 近似：
-        先按标点切分，再对中文片段取 2~4 字滑动窗口，
-        同时保留英文/数字连续串。
-
-        **为什么不能简单地「取前 N 个」**（2026-12-01 实测）：
-        原实现按生成顺序截断，长问句开头的噪声 n-gram 会占满配额，
-        把关键术语挤掉——
-          「客户在微信点击这个链接显示：请求IP已拉入黑名单」
-          只提取到 'IP' + 一串「客户在微/户在微信…」，'黑名单' 全丢；
-          「客户反馈从昨天开始就一直登不上小程序，一直在加载中」
-          '小程序''加载' 全丢。
-        因此改为「先按区分度排序再截断」：日期/修饰性 4-gram 排后，
-        术语（含 IP/字段名等英文、或与业务术语高度相关的片段）排前。
-
-        Args:
-            query: 查询文本
-
-        Returns:
-            去重后的关键词列表（按区分度降序，最多 RAG_SPARSE_MAX_KEYWORDS 个）
-        """
-        # 英文单词/数字串
-        latin_tokens = re.findall(r"[A-Za-z][A-Za-z0-9_]+|\d+", query)
-
-        # 中文片段
-        chinese_segments = re.findall(r"[\u4e00-\u9fff]+", query)
-
-        keywords: list[str] = []
-        seen: set[str] = set()
-
-        def _add(token: str) -> None:
-            if not self._is_meaningful_keyword(token):
-                return
-            if token not in seen:
-                seen.add(token)
-                keywords.append(token)
-
-        for token in latin_tokens:
-            _add(token)
-
-        for segment in chinese_segments:
-            seg_len = len(segment)
-            # 片段本身较短时优先作为整体关键词
-            if seg_len <= 4:
-                _add(segment)
-            # 4~2 字滑动窗口（长词更具体，优先保留）
-            for size in (4, 3, 2):
-                if seg_len < size:
-                    continue
-                for start in range(seg_len - size + 1):
-                    _add(segment[start:start + size])
-
-        # 按区分度重排后再截断，保证业务术语不被前缀噪声挤掉
-        keywords.sort(key=self._keyword_priority)
-        keywords = self._fold_contained(keywords)
-        return keywords[: settings.RAG_SPARSE_MAX_KEYWORDS]
+        return extract_keywords(query)
 
     @staticmethod
     def _fold_contained(keywords: list[str]) -> list[str]:
-        """
-        折叠纯包含关系的滑窗碎片（短词是长词的子串则丢弃）。
+        """折叠包含关系的碎片（实现见 src.rag.keywords.fold_contained）。"""
+        from src.rag.keywords import fold_contained
 
-        中文 n-gram 会把「接口下单」同时产出「接口下单 / 接口下 / 接口 /
-        下单」等互相包含的碎片。它们语义相同却各占一个配额，把后面的真实
-        业务词（「密钥认证」在第 11 位）挤出 RAG_SPARSE_MAX_KEYWORDS 的窗口，
-        导致 Sparse 通道漏召。折叠后「接口下单」只占 1 席，密钥认证就能进带。
-
-        ⚠️ **只处理包含关系，不碰部分重叠**（2026-12-07 实测）：
-        曾尝试用最长公共子串合并「始就有点/就有点问」这类移位碎片，结果把
-        「批量下单/批量导入」这种共享前缀的不同业务词也合并了，真实集 Top-1
-        从 78% 掉到 72%。移位碎片天然会被 _keyword_priority 排在业务词之后、
-        在截断时自然出局，不需要显式合并。
-
-        做法：按区分度顺序遍历（更优的词先入 kept），当前词若是已保留词的
-        子串则丢弃。因为排序已把业务词/长词排在前面，先入者即代表。
-
-        Args:
-            keywords: 已按区分度排序的关键词
-
-        Returns:
-            去包含冗余后的关键词（保持原区分度顺序）
-        """
-        kept: list[str] = []
-        for kw in keywords:
-            if any(kw != k and kw in k for k in kept):
-                continue
-            kept.append(kw)
-        return kept
-
-    def _keyword_priority(self, token: str) -> tuple:
-        """
-        关键词区分度排序（越小越靠前，截断时优先保留）。
-
-        排序依据：
-        1. 含英文/数字的术语（IP、appId、字段名）最优先——它们是精确锚点；
-        2. 命中业务术语词表的中文片段次之；
-        3. 日期/时间类修饰片段靠后（「昨天开始」「一直加载」）
-
-        **只在同一长度档内按类别排序**：长度更长的 n-gram 更具体，
-        必须排在短片段前（「创建订单」优于「创建」），否则会被 2-gram
-        占满配额。因此第一个排序键是「长度降序」，类别只用于同长度内比较。
-
-        Args:
-            token: 关键词
-
-        Returns:
-            排序键
-        """
-        has_latin = bool(re.search(r"[A-Za-z0-9_]", token))
-        is_temporal = any(t in token for t in _TEMPORAL_FRAGMENTS)
-        is_term = any(t in token for t in _DOMAIN_TERMS)
-        # 术语（英文/数字锚点或命中业务术语）整组靠前；组内长片段更具体。
-        # 时间/程度修饰词整组靠后。
-        return (
-            1 if is_temporal and not (has_latin or is_term) else 0,
-            0 if (has_latin or is_term) else 1,
-            -len(token),
-        )
-
-    def _count_exact_sparse_hits(
-        self,
-        query: str,
-        sparse_results: list[KnowledgeItem],
-    ) -> int:
-        """
-        统计 Sparse 结果中「高区分度关键词」的命中数量（双路兜底用）。
-
-        区分度定义：从问题里提取的关键词中，长度 >=3 且含英文/数字/下划线，
-        或长度 >=4 的中文串（如完整报错片段、专有名词）。这类词 Dense 常因
-        语义稀释给低分，但字面命中几乎不会误召回。纯泛词（2-3 字中文）不计。
-
-        Args:
-            query: 用户问题
-            sparse_results: Sparse 命中的候选
-
-        Returns:
-            同时满足「在候选中命中」的区分度关键词个数
-        """
-        if not sparse_results:
-            return 0
-
-        keywords = self._extract_keywords(query)
-        distinctive = [
-            k for k in keywords
-            if (bool(re.search(r"[A-Za-z0-9_]", k)) and len(k) >= 3)
-            or (len(k) >= 4 and re.fullmatch(r"[\u4e00-\u9fff]+", k))
-        ]
-        if not distinctive:
-            return 0
-
-        hit = 0
-        for item in sparse_results:
-            doc = f"{item.title} {item.content} {item.one_liner or ''}"
-            if any(k in doc for k in distinctive):
-                hit += 1
-        return hit
+        return fold_contained(keywords)
 
     @staticmethod
     def _is_meaningful_keyword(token: str) -> bool:
-        """
-        判断关键词是否有检索区分度。
+        """过滤无区分度的关键词（实现见 src.rag.keywords.is_meaningful_keyword）。"""
+        from src.rag.keywords import is_meaningful_keyword
 
-        过滤掉过短片段和疑问/虚词 n-gram（如 "如何"、"何创"），
-        这类词几乎出现在任何问句中，加入 OR 条件只会引入噪声。
+        return is_meaningful_keyword(token)
 
-        Args:
-            token: 候选关键词
+    @staticmethod
+    def _count_exact_sparse_hits(
+        query: str,
+        sparse_results: list[KnowledgeItem],
+    ) -> int:
+        """统计高区分度关键词命中数（实现见 src.rag.keywords.count_exact_sparse_hits）。"""
+        from src.rag.keywords import count_exact_sparse_hits
 
-        Returns:
-            是否保留该关键词
-        """
-        if len(token) < 2:
-            return False
-
-        # 纯英文/数字直接保留
-        if re.fullmatch(r"[A-Za-z][A-Za-z0-9_]+|\d+", token):
-            return True
-
-        # 关键词若由疑问/虚词构成则丢弃
-        for stopword in _SPARSE_STOPWORDS:
-            if token in stopword or stopword in token:
-                return False
-        return True
+        return count_exact_sparse_hits(query, sparse_results)
 
     def _rrf_merge(
         self,
         *result_lists: list[KnowledgeItem],
     ) -> list[tuple[KnowledgeItem, float]]:
-        """
-        RRF (Reciprocal Rank Fusion) 融合排序
+        """RRF 融合排序（实现见 src.rag.fusion.rrf_merge）。"""
+        from src.rag.fusion import rrf_merge
 
-        算法: score = sum(1 / (k + rank_i))
-
-        Args:
-            *result_lists: 多个检索结果列表
-
-        Returns:
-            (知识条目, RRF 分数) 列表，按分数降序排列
-        """
-        # 计算每个文档的 RRF 分数
-        scores: dict[str, float] = defaultdict(float)
-        items_map: dict[str, KnowledgeItem] = {}
-
-        for results in result_lists:
-            for rank, item in enumerate(results):
-                # RRF 分数 = 1 / (k + rank)
-                rrf_score = 1.0 / (self.rrf_k + rank + 1)
-                scores[item.id] += rrf_score
-                items_map[item.id] = item
-
-        # 按分数排序
-        sorted_items = sorted(
-            scores.items(),
-            key=lambda x: x[1],
-            reverse=True,
-        )
-
-        return [(items_map[doc_id], score) for doc_id, score in sorted_items]
+        return rrf_merge(self.rrf_k, *result_lists)
 
     def _get_top_k_by_category(self, category: QuestionCategory) -> int:
         """根据问题类型获取 top_k"""

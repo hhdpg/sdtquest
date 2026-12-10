@@ -17,7 +17,6 @@
 """
 
 import asyncio
-import re
 import time
 from typing import TYPE_CHECKING, Any
 
@@ -38,14 +37,17 @@ from src.shared.commands import (
 )
 from src.services.source_links import format_reference_markdown
 
+# 免责声明与文本处理集中在 src.bot.formatting（纯函数，可单独测试）。
+from src.bot.formatting import (
+    DISCLAIMER_MESSAGE,
+    beautify_answer_markdown,
+    clean_answer_text,
+    extract_question,
+)
+
 if TYPE_CHECKING:
     from src.services.duty_service import DutyService
     from src.services.vision_service import VisionService
-
-
-# 统一追加在 Markdown 回复末尾的免责声明。原放在 shared/constants.py，
-# 该模块因与 config 存在数值冲突已删除，文案就近定义在使用处。
-DISCLAIMER_MESSAGE = "\n\n> 💡 如有疑问请以实际系统操作为准。"
 
 
 class BotHandler:
@@ -449,41 +451,10 @@ class BotHandler:
         """
         return f"{conversation_id}:{sender_id}" if sender_id else conversation_id
 
-    def _extract_question(self, raw_text: str) -> str:
-        """
-        从原始消息文本中提取问题内容。
-
-        去除 @机器人 的部分、多余空白字符。
-
-        注意: 钉钉的 @ 后面可能紧跟正文（无空格），如 "@机器人怎么下单"。
-        因此不能简单地用 `@\\S+` 匹配——那样会把正文一并吃掉。
-        这里改为移除开头的 @提及（@ 后到第一个空白为止，或整段），
-        并额外处理 @ 与正文之间无空格的情况。
-
-        Args:
-            raw_text: 原始消息文本
-
-        Returns:
-            提取后的问题文本，为空时返回空字符串
-        """
-        if not raw_text:
-            return ""
-
-        text = raw_text.strip()
-
-        # 1. 移除开头的 @提及（@ 后无空白的连续字符，通常是机器人名）
-        #    仅在开头处理，避免误删正文中提到的 @某人
-        text = re.sub(r"^@\S+\s*", "", text)
-
-        # 2. 移除形如 "@机器人名 正文" 中的 @部分（存在于开头位置）
-        #    如果上一步后仍有 @ 开头（例如多个 @），继续剥离
-        text = re.sub(r"^(?:@\S+\s*)+", "", text)
-
-        # 3. 去除零宽字符和多余空白
-        text = re.sub(r"^[\s\u200b\u200c\u200d\ufeff]+", "", text)
-        text = re.sub(r"\s+", " ", text).strip()
-
-        return text
+    @staticmethod
+    def _extract_question(raw_text: str) -> str:
+        """剥离 @机器人 前缀（实现见 src.bot.formatting.extract_question）。"""
+        return extract_question(raw_text)
 
     async def _recognize_images(
         self,
@@ -1062,31 +1033,8 @@ class BotHandler:
 
     @staticmethod
     def _clean_answer_text(raw: str) -> str:
-        """
-        清理回答正文中的套话（来源 / 免责声明），保留正文。
-
-        Args:
-            raw: 回答原文
-
-        Returns:
-            清理后的正文
-        """
-        text = (raw or "").rstrip()
-
-        # 清理 LLM 可能自行输出的套话（来源、免责声明），统一由系统追加
-        text = re.sub(
-            r"\n*-{3,}\s*\n*\**参考来源\**[:：].*$",
-            "",
-            text,
-            flags=re.DOTALL | re.MULTILINE,
-        )
-        text = re.sub(r"\n*参考来源[:：].*$", "", text, flags=re.DOTALL | re.MULTILINE)
-        text = re.sub(
-            r"\n*>\s*[💡\s]*如有疑问请以实际系统(操作)?为准。?\s*$",
-            "",
-            text,
-        )
-        return text.rstrip()
+        """清理答案套话（实现见 src.bot.formatting.clean_answer_text）。"""
+        return clean_answer_text(raw)
 
     def _format_card_content(
         self,
@@ -1136,81 +1084,8 @@ class BotHandler:
 
     @staticmethod
     def _beautify_answer_markdown(text: str) -> str:
-        """
-        轻量美化回答 Markdown（不改变语义，只调排版/加粗）。
-
-        规则：
-        1. 编号/项目条目「1. xxx：yyy」→ 加粗冒号前的小标题：``1. **xxx**：yyy``
-        2. 条目之间补空行，避免挤成一坨
-        3. 结构符号「→」两侧统一空格，路径更易读
-        4. 三级以上空行压缩为两个换行
-
-        Args:
-            text: 原始回答正文
-
-        Returns:
-            美化后的 Markdown
-        """
-        import re as _re
-
-        if not text:
-            return ""
-        lines = text.split("\n")
-        out: list[str] = []
-        list_re = _re.compile(r"^(\s*)(\d+[.、)]|[-*•])\s*(.+)$")
-        # 独立短加粗行（如「**关键限制**：」）视为小标题段落
-        heading_re = _re.compile(r"^\s*\*\*([^*]{2,20})\*\*[：:]?\s*$")
-        for raw in lines:
-            line = raw.rstrip()
-            if not line.strip():
-                out.append("")
-                continue
-
-            # 小标题：`**xxx**` 独占一行 → 去掉尾随冒号，前后留空行做层级
-            hm = heading_re.match(line)
-            if hm:
-                title = hm.group(1).strip()
-                if out and out[-1].strip():
-                    out.append("")
-                out.append(f"**{title}**")
-                out.append("")
-                continue
-
-            m = list_re.match(line)
-            if m:
-                indent, bullet, content = m.group(1), m.group(2), m.group(3)
-                # 冒号前的小标题加粗（仅当尚未加粗、且标题较短）
-                if "**" not in content:
-                    for sep in ("：", ":"):
-                        idx = content.find(sep)
-                        if 0 < idx <= 14:
-                            head = content[:idx].strip()
-                            tail = content[idx + 1:].strip()
-                            if head and not head.startswith(("http", "《")):
-                                content = f"**{head}**{'：' if sep == '：' else ':'}{tail}"
-                            break
-                line = f"{indent}{bullet} {content}"
-                # 同层级条目之间留空行（避免列表贴在一起）
-                if out and out[-1].strip():
-                    out.append("")
-                out.append(line)
-                continue
-            # 路径箭头统一间距
-            line = _re.sub(r"\s*→\s*", " → ", line)
-            out.append(line)
-
-        # 压缩连续空行，最多一个
-        result: list[str] = []
-        blank = 0
-        for line in out:
-            if line.strip() == "":
-                blank += 1
-                if blank > 1:
-                    continue
-            else:
-                blank = 0
-            result.append(line)
-        return "\n".join(result).strip()
+        """排版美化（实现见 src.bot.formatting.beautify_answer_markdown）。"""
+        return beautify_answer_markdown(text)
 
     async def _handle_error(
         self,

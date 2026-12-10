@@ -42,16 +42,13 @@ from src.shared.commands import clarify_missing_context
 from src.shared.metrics import inc, observe
 from src.shared.utils import strip_think_tags
 from src.services.answer_grounding import verify_grounding
-from src.services.source_links import reference_links
-
-# LLM 拒答话术标记。提示词要求「知识库没有答案时」说这句，但状态仍是
-# success，需要识别出来当作未命中处理（转 @ 值班人），避免问题沉底。
-# 原放在 shared/constants.py，该模块因数值冲突已删除，就近定义在使用处。
-REFUSAL_MARKERS: tuple[str, ...] = (
-    "这个问题我暂时没有资料",
-    "暂时没有资料",
-    "没有相关资料",
+# 判定口径集中在 src.services.decision（纯函数），这里只是导入引用。
+from src.services.decision import (
+    calculate_confidence,
+    is_low_relevance,
+    is_refusal,
 )
+from src.services.source_links import reference_links
 
 
 def _visible_text(raw: str) -> str:
@@ -90,25 +87,6 @@ async def _safe_emit(on_chunk: Any, text: str) -> None:
             await result
     except Exception as e:
         logger.warning("流式回调失败（忽略） | error={}", str(e))
-
-
-def _safe_float(value: Any) -> float:
-    """
-    把可能缺失/非数值的字段转成 float，异常时返回 0.0。
-
-    测试常用 MagicMock 构造 KnowledgeItem，其属性会返回 Mock 而非数字，
-    这里兜底避免比较时抛 TypeError。
-
-    Args:
-        value: 原始值
-
-    Returns:
-        可比较的浮点数
-    """
-    try:
-        return float(value)
-    except (TypeError, ValueError):
-        return 0.0
 
 
 # ============================================================================
@@ -930,26 +908,8 @@ class QAService:
             return None
 
     def _is_refusal(self, text: str) -> bool:
-        """
-        判断 LLM 输出是否为「没有资料」式拒答。
-
-        提示词要求知识库无答案时说「这个问题我暂时没有资料」，但这类回答
-        状态仍是 SUCCESS，若不识别会漏掉 @ 值班人的接手。这里按标记词判定。
-
-        Args:
-            text: 已后处理的回答文本
-
-        Returns:
-            True 表示属于拒答
-        """
-        if not text:
-            return False
-        normalized = text.strip()
-        # 拒答很短（通常十几字）。加长度上限，避免长答案里恰好引用了
-        # 「没有资料」这类字样被误判成未命中。
-        if len(normalized) > 60:
-            return False
-        return any(marker in normalized for marker in REFUSAL_MARKERS)
+        """是否「没有资料」式拒答（实现见 src.services.decision.is_refusal）。"""
+        return is_refusal(text)
 
     def _post_process(self, answer_text: str, rag_result: RAGResult) -> str:
         """
@@ -1046,44 +1006,8 @@ class QAService:
         )
 
     def _is_low_relevance(self, rag_result: RAGResult) -> bool:
-        """
-        判断检索结果是否「没有真正命中相关卡」。
-
-        判据（任一成立则视为相关，全部不成立才算低相关）：
-        - 首卡经规则重排确认（relevance > 0）
-        - 首卡经语义确认（dense_similarity ≥ 语义确认阈值）
-        - 首卡来自 Dense 召回且带了相似度（旧数据兼容：无新字段时按 relevance 判）
-
-        为什么不能只看规则分：规则只看 title / one_liner / anchors 的字面重合，
-        用户口语换说法（「货到了没签字咋证明」对 POD 卡）时规则给 0 分，
-        但语义召回其实已经排在第一位。只看规则会把召回正确的卡判成「没资料」。
-
-        Args:
-            rag_result: RAG 检索结果
-
-        Returns:
-            True 表示低相关，不应算成功
-        """
-        if not rag_result.documents or not rag_result.sources:
-            return True
-
-        top = rag_result.documents[0]
-
-        # 检索器已标注来源：rule / dense / rerank 都表示「已确认相关」
-        source = getattr(top, "relevance_source", "")
-        if source in ("rule", "dense", "rerank"):
-            return False
-
-        # 兼容未经检索器标注的候选（如测试直接构造的 KnowledgeItem）
-        if float(getattr(top, "relevance", 0.0)) > 0.0:
-            return False
-
-        dense_sim = float(getattr(top, "dense_similarity", 0.0))
-        if dense_sim > 0.0:
-            return dense_sim < self._dense_confirm_threshold()
-
-        # 两路信号都没有 → 维持旧行为
-        return True
+        """检索是否未真正命中相关卡（实现见 src.services.decision.is_low_relevance）。"""
+        return is_low_relevance(rag_result, self._dense_confirm_threshold())
 
     def _dense_confirm_threshold(self) -> float:
         """
@@ -1101,70 +1025,10 @@ class QAService:
         rag_result: RAGResult,
         category: QuestionCategory | None,
     ) -> float:
-        """
-        根据检索确认强度计算回答置信度。
-
-        旧实现按「命中了几篇文档」线性加分，与答案正确率无关——命中 3 篇
-        无关卡比命中 1 篇精确卡的「置信度」还高，进日报会误导管理判断。
-
-        新口径只反映「检索是否真的确认了相关卡」：
-        - 规则确认（字面锚点命中）= 0.85，最高置信
-        - 语义确认（Dense 相似度过阈值）：以阈值处为 0.6，线性升到 1.0 处 0.95
-        - 多张已确认卡相互佐证：每多一张 +0.03，最多 +0.10
-        - 无任何确认信号：0.5（不判 0，检索有候选但弱相关，由上层的
-          low_relevance 判定是否降级为 NO_MATCH）
-
-        Args:
-            rag_result: RAG 检索结果
-            category: 问题分类
-
-        Returns:
-            置信度值 (0.0-1.0)
-        """
-        docs = rag_result.documents
-        if not docs:
-            return 0.0
-
-        top = docs[0]
-        source = getattr(top, "relevance_source", "") or ""
-        relevance = _safe_float(getattr(top, "relevance", 0.0))
-        dense_sim = _safe_float(getattr(top, "dense_similarity", 0.0))
-
-        if source == "rule" or (not source and relevance > 0.0):
-            base = 0.85
-        elif source == "rerank":
-            # 精排分阈值处 0.7，趋近 1.0 时到 0.95（比 dense 更可信）
-            rerank_score = _safe_float(getattr(top, "rerank_score", 0.0))
-            threshold = settings.RAG_RERANK_CONFIRM_THRESHOLD
-            span = max(1.0 - threshold, 1e-6)
-            ratio = min(max((rerank_score - threshold) / span, 0.0), 1.0)
-            base = 0.7 + 0.25 * ratio
-        elif source == "dense" or dense_sim > 0.0:
-            threshold = self._dense_confirm_threshold()
-            span = max(1.0 - threshold, 1e-6)
-            # 阈值处 0.6，相似度到 1.0 时 0.95
-            ratio = min(max((dense_sim - threshold) / span, 0.0), 1.0)
-            base = 0.6 + 0.35 * ratio
-        else:
-            base = 0.5
-
-        # 相互佐证：多张已确认卡同时命中，答案更可信
-        confirmed = 0
-        for doc in docs:
-            doc_source = getattr(doc, "relevance_source", "") or ""
-            if doc_source in ("rule", "dense", "rerank"):
-                confirmed += 1
-        if confirmed > 1:
-            base += min(0.03 * (confirmed - 1), 0.10)
-
-        base = min(base, 0.95)
-
-        # 分类上限：需要精确口径的场景不给满置信
-        if category == QuestionCategory.OPERATION_GUIDE:
-            return min(base, 0.90)
-        if category == QuestionCategory.ANOMALY_TROUBLESHOOT:
-            return min(base, 0.85)
-        return base
+        """回答置信度（实现见 src.services.decision.calculate_confidence）。"""
+        return calculate_confidence(
+            rag_result, category, self._dense_confirm_threshold()
+        )
 
     def _attach_similar_titles(
         self,
