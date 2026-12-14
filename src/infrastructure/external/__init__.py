@@ -3,12 +3,8 @@
 提供第三方服务的封装。
 """
 
-from src.infrastructure.external.dingtalk_client import (
-    DingTalkClient,
-    DingTalkStreamHandler,
-)
+from src.infrastructure.external.dingtalk_client import DingTalkClient
 
 __all__ = [
     "DingTalkClient",
-    "DingTalkStreamHandler",
 ]

@@ -22,6 +22,20 @@ from src.domain.exceptions import LLMServiceError
 
 SUPPORTED_PROVIDERS = ("local", "glm")
 
+# 场景预设：把「对话 provider + embedding provider」两个正交开关收成一个
+# 用户可理解的选择。LLMProviderManager.embedding_provider 是实例属性（可变），
+# 所以预设能在运行期把二者一起切过去，无需重启。
+PRESETS: dict[str, dict[str, str]] = {
+    # 省心：全部走本地。无外网依赖、零 API 费用；需要本机 Ollama 就绪。
+    "省心": {"provider": "local", "embedding_provider": "local"},
+    # 高质（当前默认形态）：对话走 GLM 免费模型，embedding 仍用本地 bge-m3——
+    # 能力更强且无需为 GLM 单独建索引；Ollama 只需活着跑 embedding。
+    "高质": {"provider": "glm", "embedding_provider": "local"},
+    # 兜底：全部走 GLM。本机 Ollama 整体不可用时的退路；embedding-3 计费，
+    # 且必须已建 GLM 专用集合（向量量纲与本地不同，不能复用本地索引）。
+    "兜底": {"provider": "glm", "embedding_provider": "glm"},
+}
+
 
 @dataclass
 class ProviderBundle:
@@ -206,10 +220,93 @@ class LLMProviderManager:
 
         优先级：内存覆盖（热切换）> 磁盘指针 > 默认集合名。
         """
-        prov = self.embedding_provider
+        return self.collection_of(self.embedding_provider)
+
+    def collection_of(self, provider: str) -> str:
+        """
+        指定 provider 的当前集合名（不改变运行状态）。
+
+        `/api/llm/presets` 需要预先说明「切过去会用哪个集合、里面已建了多少条」，
+        不能为了预览而改动当前状态，故单独暴露此方法。
+
+        Args:
+            provider: embedding provider（local / glm）
+
+        Returns:
+            该 provider 的集合名
+        """
+        prov = (provider or self.embedding_provider).lower().strip()
         if prov in self._collection_override:
             return self._collection_override[prov]
         return collection_for(prov)
+
+    def set_embedding_provider(self, provider: str) -> str:
+        """
+        运行期切换 embedding provider（决定向量集合与相似度阈值量纲）。
+
+        预设切换需要它：此前 embedding_provider 只能由 EMBEDDING_PROVIDER
+        在启动时决定，运行期无法改，导致「省心 ↔ 高质」无法一键切换。
+
+        Args:
+            provider: local / glm
+
+        Returns:
+            切换前使用的 embedding provider
+
+        Raises:
+            LLMServiceError: provider 不支持
+        """
+        target = (provider or "").lower().strip()
+        if target not in SUPPORTED_PROVIDERS:
+            raise LLMServiceError(
+                f"不支持的 embedding provider={target}，可选: {', '.join(SUPPORTED_PROVIDERS)}"
+            )
+        old = self.embedding_provider
+        self.embedding_provider = target
+        if old != target:
+            logger.info("embedding provider 已切换 | {} -> {}", old, target)
+        return old
+
+    @property
+    def current_preset(self) -> str:
+        """
+        当前状态命中的预设名；不对应任何预设时返回空串。
+
+        用于前端把「对话 provider + embedding provider」两个开关回显成
+        一个已选中的场景卡片。
+        """
+        for name, spec in PRESETS.items():
+            if (
+                spec["provider"] == self.current
+                and spec["embedding_provider"] == self.embedding_provider
+            ):
+                return name
+        return ""
+
+    def switch_preset(self, preset: str) -> dict[str, str]:
+        """
+        按场景预设同时切换对话与 embedding provider。
+
+        embedding 没变时不会有任何副作用；对话 provider 走 `switch`，
+        保证与单独的 `/api/llm/switch` 行为一致（校验 + 缓存 bundle）。
+
+        Args:
+            preset: PRESETS 中的场景名
+
+        Returns:
+            该预设的 {provider, embedding_provider}
+
+        Raises:
+            LLMServiceError: 预设不存在或 provider 不可用
+        """
+        spec = PRESETS.get(preset)
+        if spec is None:
+            raise LLMServiceError(
+                f"未知场景 preset={preset}，可选: {', '.join(PRESETS)}"
+            )
+        self.switch(spec["provider"])
+        self.set_embedding_provider(spec["embedding_provider"])
+        return dict(spec)
 
     def set_active_collection(self, collection: str, provider: str | None = None) -> None:
         """
@@ -299,6 +396,8 @@ class LLMProviderManager:
             "collection": emb_collection,
             "document_count": count,
             "supported": list(SUPPORTED_PROVIDERS),
+            "preset": self.current_preset,
+            "presets": list(PRESETS),
             "ready": not warnings,
             "warnings": warnings,
         }

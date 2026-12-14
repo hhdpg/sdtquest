@@ -19,7 +19,6 @@
 from src.analyzer.classifier import (
     CATEGORY_KEYWORDS,
     QuestionClassifier,
-    classify_batch,
 )
 from src.analyzer.reporter import (
     ReportGenerator,
@@ -35,7 +34,6 @@ __all__ = [
     # 分类器
     "QuestionClassifier",
     "CATEGORY_KEYWORDS",
-    "classify_batch",
     # 汇总器
     "QuestionSummarizer",
     "SummaryResult",

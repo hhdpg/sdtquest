@@ -76,6 +76,12 @@ make run
 写操作（补卡通过、重建索引、集合切换/删除）默认只允许本机访问；经反向代理暴露时，
 请由网关鉴权并置 `OPS_ALLOW_REMOTE_WRITE=true`。
 
+**开发环境自动重启**：`make run` / `make dev` 启动时，进程会记录源码指纹并每 3 秒比对
+一次（`src`、`config`、`.env`）。检测到真实内容变更、且语法检查通过后自动重启，
+避免后台旧进程与新代码错位。关闭方式：`.env` 置 `APP_AUTO_RESTART=false`。
+`/health/detailed` 的 `code` 字段会给出 `started` / `current` / `stale`，
+面板左下角状态灯在「后端比代码旧」时直接提示并等待重启完成。
+
 ## 切换 LLM 供应商（本地 / 远程）
 
 支持本地 Ollama 与远程智谱 GLM 两套模型，可随时切换。
@@ -114,17 +120,28 @@ make build-index provider=all    # 两份都建
 
 **3. 运行时切换（无需重启）**
 
+推荐按**场景预设**切换——一个选择同时决定对话模型与向量模型，避免
+「切了对话模型，向量还是另一套量纲」的误解：
+
 ```bash
-curl localhost:8000/api/llm/status                       # 查看当前 provider 与索引条数
+curl localhost:8000/api/llm/status                       # 当前 provider / 预设 / 索引条数
+curl localhost:8000/api/llm/presets                      # 三个场景的可用性与目标集合
 curl -X POST localhost:8000/api/llm/switch \
      -H 'Content-Type: application/json' \
-     -d '{"provider":"glm"}'                              # 切换
+     -d '{"preset":"高质"}'                                # 省心 / 高质 / 兜底
 ```
 
-切换会同时更换对话模型与配套索引。若目标索引为空会返回 409 并提示先建库，
-避免切过去检索不到知识（可加 `"force":true` 强制）。
+| 场景 | 对话模型 | 向量模型 | 适用 |
+|---|---|---|---|
+| 省心 | 本地 Ollama | 本地 bge-m3 | 无外网依赖、零 API 费用 |
+| 高质 | GLM 免费模型 | 本地 bge-m3 | 默认形态，能力更强且不用另建索引 |
+| 兜底 | GLM | GLM embedding-3 | 本机 Ollama 整体不可用 |
 
-> 运行时切换只影响当前进程，重启后以 `.env` 的 `LLM_PROVIDER` 为准。
+仍支持只切对话模型（`-d '{"provider":"glm"}'`，发散字段与 preset 二选一）。
+目标索引为空会返回 409 并提示先建库（可加 `"force":true` 强制）。
+
+> 运行时切换只影响当前进程，重启后以 `.env` 的 `LLM_PROVIDER` / `EMBEDDING_PROVIDER` 为准。
+> 生效阈值与是否被 `.env` 覆盖，可在 `GET /health/detailed` 的 `retrieval_config` 查看。
 
 ## 项目结构
 

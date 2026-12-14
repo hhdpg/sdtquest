@@ -123,6 +123,7 @@ body {
 }
 .topbar-title h1 { margin: 0; font-size: 19px; font-weight: 650; letter-spacing: 0.2px; }
 .topbar-title p { margin: 4px 0 0; font-size: 12.5px; color: var(--text-mute); }
+.topbar-actions { display: flex; align-items: center; gap: 12px; }
 
 .range { display: inline-flex; border: 1px solid var(--line-strong); border-radius: 9px; overflow: hidden; }
 .range button {
@@ -147,6 +148,8 @@ body {
   background: var(--panel); border: 1px solid var(--line);
   border-radius: var(--radius-lg); padding: 18px 20px;
 }
+/* 表格容器：只包一张表时收掉内边距，由单元格自己的 padding 控制留白 */
+.card.tight { padding: 6px 8px; }
 .card-head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 14px; }
 .card-head h3 { margin: 0; font-size: 13.5px; font-weight: 600; color: var(--text); }
 .card-head .hint { font-size: 11.5px; color: var(--text-mute); }
@@ -246,7 +249,6 @@ body {
 }
 .field input:focus, .field textarea:focus, .field select:focus { border-color: var(--accent-line); }
 .field textarea { resize: vertical; min-height: 84px; line-height: 1.6; }
-.field .help { font-size: 11.5px; color: var(--text-mute); }
 
 .seg { display: inline-flex; border: 1px solid var(--line-strong); border-radius: 8px; overflow: hidden; }
 .seg button {
@@ -357,6 +359,54 @@ pre.code {
 .review-form-grid .full { grid-column: 1 / -1; }
 .review-actions { display: flex; gap: 10px; justify-content: flex-end; margin-top: 16px; flex-wrap: wrap; }
 
+/* 老卡现状面板：判 keep / replace / 新建 的依据。
+   与 review-item 同属「卡中卡」：外层 --panel，内层下沉到 --bg-soft；
+   问法胶囊、正文代码块、下拉框全部复用全站既有组件，不另起一套。 */
+.old-card-wrap { margin: 14px 0 4px; }
+.old-card {
+  padding: 14px 16px; border-radius: var(--radius);
+  border: 1px solid var(--line); background: var(--bg-soft);
+}
+.old-card-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.old-card-title { font-size: 13.5px; font-weight: 600; margin: 10px 0 6px; }
+.old-card-answer { font-size: 13px; line-height: 1.65; margin: 0 0 8px; color: var(--text); }
+.old-card-body { margin: 6px 0 10px; }
+.old-card-body summary { cursor: pointer; font-size: 12px; color: var(--info); }
+.old-card-body pre.code { margin-top: 8px; max-height: 260px; overflow: auto; color: var(--text-dim); }
+.old-card-terms { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 6px 0; }
+.old-card-meta { margin: 8px 0 0; }
+.old-card-pick { margin: 12px 0 0; }
+/* 下拉框底色统一规则：比所在容器深一档。面板底色是 --bg-soft，
+   这里用 --bg 才能和 .field select（--bg-soft 于 --panel）/ .toolbar select
+   （--panel 于 --bg）保持同一层级关系。 */
+.old-card .field select { background: var(--bg); }
+
+/* 通用说明文字：原先只有 .field .help / .card-head .hint 有样式，
+   其他位置用这两个类会退回默认字号与亮色，导致同一页面文字层级不一致 */
+.help { font-size: 11.5px; color: var(--text-mute); }
+.help.warn { color: var(--warn); }
+.hint { font-size: 11.5px; color: var(--text-mute); }
+/* 区块标题下的一段说明：贴近标题、与下方内容留白 */
+.hint.section-hint { margin: -6px 0 14px; }
+/* 卡片内的独立说明行（如集合表下的脚注） */
+.card > .hint.footnote { margin-top: 12px; }
+/* 表格空值占位 */
+.muted { color: var(--text-mute); }
+.num-right { text-align: right; }
+.bad-text { color: var(--bad); }
+.gap-top { margin-top: 16px; }
+.health-line { margin-top: 6px; font-size: 12.5px; }
+/* 表/块内不换行的紧凑列（时间、等宽数值） */
+.nowrap { white-space: nowrap; }
+/* 区块内的告警提示行 */
+.warn-note { margin-top: 8px; }
+/* 非当前 provider 的集合行：压暗但不隐藏，仍可切换/删除 */.dim { opacity: 0.6; }
+.m-val.empty { color: var(--text-mute); }
+/* 表单里低高度的多行输入（问法/来源一类的短列表） */
+.field textarea.compact { min-height: 60px; }
+/* 标签的语义色：与 .tag 的语义色同口径，用于抽屉里的资料 chip */
+.chip.bad { color: var(--bad); border-color: rgba(240, 72, 62, 0.4); }
+
 /* 指标组 */
 .metric-group { margin-bottom: 22px; }
 .metric-group h3 { font-size: 13px; margin: 0 0 10px; color: var(--accent); font-weight: 600; letter-spacing: 0.3px; }
@@ -387,4 +437,14 @@ pre.code {
   .sidebar { display: none; }
   .kpi-row, .stat-row { grid-template-columns: 1fr; }
   .review-form-grid { grid-template-columns: 1fr; }
+}
+
+/* 场景预设：一行按钮，当前生效的高亮 */
+.preset-row {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 8px;
+  margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--line);
+}
+.preset-row .btn { padding: 4px 12px; font-size: 12px; }
+.preset-row .btn.is-active {
+  background: var(--accent-soft); color: var(--accent); border-color: var(--accent-line);
 }

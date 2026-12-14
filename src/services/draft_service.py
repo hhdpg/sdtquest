@@ -65,7 +65,9 @@ class DraftService:
 
     Attributes:
         review_queue: 草稿审核队列
-        llm_client: 可选的 LLM 客户端，用于提议问法/锚点；为 None 时走兜底
+        llm_client: 固定 LLM 客户端；仅在未传 provider_manager 时使用
+        provider_manager: LLM 供应商管理器。传入后每次生成都取**当前**
+            provider 的客户端，跟随 /api/llm/switch 运行期切换
         cards_dir: 可选卡片目录，用于判断「是否已有相似卡」
     """
 
@@ -75,21 +77,32 @@ class DraftService:
         llm_client: _TextLLM | None = None,
         cards_dir: str | None = None,
         embedding_service=None,
+        provider_manager=None,
     ):
         """
         初始化草稿生成服务。
 
         Args:
             review_queue: 审核队列
-            llm_client: 可选 LLM 客户端（需有 async generate）
+            llm_client: 固定 LLM 客户端（需有 async generate）。传了
+                provider_manager 时本参数退化为兜底（manager 不可用时用）
             cards_dir: 可选卡片根目录
             embedding_service: 可选 EmbeddingService，用于「相似问题合并」的
                 语义相似度判定；为 None 时退化为关键词重合（更保守）
+            provider_manager: LLM 供应商管理器。与 QAService 同一范式：
+                每次取当前 provider 的客户端，避免运行时切换后仍打旧模型。
         """
         self.review_queue = review_queue
         self.llm_client: _TextLLM | None = llm_client
         self.cards_dir = cards_dir
         self.embedding_service = embedding_service
+        self.provider_manager = provider_manager
+
+    def _current_llm(self) -> _TextLLM | None:
+        """取当前生效的 LLM 客户端（有 manager 时随切换，否则用固定实例）。"""
+        if self.provider_manager is not None:
+            return self.provider_manager.llm
+        return self.llm_client
 
     async def generate(self, items: list[dict], limit: int = _MAX_DRAFTS_PER_RUN) -> int:
         """
@@ -308,7 +321,8 @@ class DraftService:
         Returns:
             (anchors, question_patterns)；LLM 不可用/解析失败时抛异常由上层兜底
         """
-        if self.llm_client is None:
+        llm = self._current_llm()
+        if llm is None:
             raise RuntimeError("未配置 LLM")
 
         prompt = (
@@ -318,7 +332,7 @@ class DraftService:
             "\"patterns\": [3 句口语化问法]}。中文。\n\n"
             f"用户问题：{question}"
         )
-        text = await self.llm_client.generate(
+        text = await llm.generate(
             prompt, GenerateOptions(temperature=0.3, max_tokens=300),
         )
         anchors, patterns = self._parse_terms(text)

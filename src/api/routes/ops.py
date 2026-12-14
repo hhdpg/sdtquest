@@ -133,6 +133,7 @@ class DraftAction(BaseModel):
     form: dict[str, Any] = Field(default_factory=dict, description="表单值（save/approve）")
     reviewer: str = Field(default="", description="审核人（空则用面板操作人）")
     merge_target: str = Field(default="", description="并入的目标卡 card_id（amend）")
+    target_mode: str = Field(default="", description="approve 时的处置：new=判定新建卡；空=沿用草稿")
     answer_mode: str = Field(default="keep", description="keep=只并问法 / replace=替换老卡答案")
     reason: str = Field(default="", description="拒绝原因")
 
@@ -143,6 +144,22 @@ async def ops_review(limit: int = Query(default=50, ge=1, le=200)) -> dict[str, 
     from src.services import ops_data
 
     return ops_data.fetch_review_queue(limit=limit)
+
+
+@router.get("/ops/cards/{card_id}", summary="单张卡片的审核上下文")
+async def ops_card_context(
+    card_id: str, draft_id: str = Query(default=""),
+) -> dict[str, Any]:
+    """
+    指定卡的详情与问法差集（审核页切换「并入目标卡」时局部刷新用）。
+
+    Args:
+        card_id: 目标卡 ID
+        draft_id: 草稿 ID，用于算「本次要并入的问法」
+    """
+    from src.services import ops_data
+
+    return ops_data.fetch_card_context(card_id, draft_id=draft_id)
 
 
 @router.post("/ops/review/{draft_id}", summary="补卡草稿操作")
@@ -181,6 +198,12 @@ def ops_review_action(
 
     form = dict(req.form or {})
     form.setdefault("_question", draft.get("question", ""))
+    if req.action == "approve" and req.target_mode == "new" and not req.merge_target:
+        # 「判定为另一件事」= 补新卡，不是并入：草稿骨架里的 card_id 被草稿
+        # 生成写成了老卡 id，沿用它新建会撞已有文件。丢掉 card_id/related，
+        # 让 card_form 按问题重新生成一个可读 id。
+        base = {k: v for k, v in base.items() if k not in ("card_id", "related")}
+        form.pop("card_id", None)
     yaml_text = card_form.form_to_yaml(form, base_card=base)
 
     if req.action == "save":
@@ -197,11 +220,15 @@ def ops_review_action(
         if errs:
             return {"ok": False, "errors": errs, "message": "校验未通过"}
     actions.save_edit(draft_id, yaml_text)
+    # merge_target 显式给出时定向并入；显式传 new 表示「判定为另一件事」，新建卡。
+    # 两者都为空时沿用草稿原有 mode，兼容旧前端。
     if req.merge_target:
         try:
             queue.set_mode(draft_id, "amend", req.merge_target)
         except Exception as e:
             logger.warning("设置并入目标失败 | draft={} | error={}", draft_id, e)
+    elif req.target_mode == "new":
+        queue.set_mode(draft_id, "new", "")
     ok, msg = actions.approve(draft_id, reviewer=reviewer, answer_mode=req.answer_mode)
     return {"ok": ok, "message": msg}
 
@@ -226,13 +253,17 @@ async def _refresh_index_status(app) -> dict[str, Any]:
 
 
 @router.get("/ops/kb", summary="知识库集合与索引状态")
-async def ops_kb() -> dict[str, Any]:
+async def ops_kb(request: Request) -> dict[str, Any]:
     """blue-green 集合列表、指针与当前 embedding provider。"""
     from src.services import ops_data
 
     snap = ops_data.fetch_collections()
+    # 以运行期 manager 为准（预设可能在运行期切换 embedding provider），
+    # 回退到静态配置，避免面板把「实际在用的集合」标错。
+    manager = getattr(request.app.state, "provider_manager", None)
     snap["embedding_provider"] = (
-        settings.EMBEDDING_PROVIDER or settings.LLM_PROVIDER
+        getattr(manager, "embedding_provider", None)
+        or settings.EMBEDDING_PROVIDER or settings.LLM_PROVIDER
     ).lower().strip()
     return snap
 

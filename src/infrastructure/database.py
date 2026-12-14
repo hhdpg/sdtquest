@@ -5,6 +5,7 @@
 """
 
 import sqlite3
+import threading
 from pathlib import Path
 from typing import Self
 
@@ -21,7 +22,7 @@ class DatabaseManager:
 
     Attributes:
         db_path: 数据库文件路径
-        conn: 数据库连接
+        conn: 主线程连接（向后兼容；其它线程各自持有连接）
     """
 
     _instance: Self | None = None
@@ -35,7 +36,7 @@ class DatabaseManager:
 
     def __init__(self, db_path: str | None = None):
         """
-        初始化数据库管理器
+        初始化数据库管理器。
 
         Args:
             db_path: 数据库文件路径，默认从配置读取
@@ -46,6 +47,13 @@ class DatabaseManager:
         self.db_path = db_path or settings.ANALYTICS_DB_PATH
         self.conn: sqlite3.Connection | None = None
 
+        # python-sqlite3 的 connections 不能并发使用：即便
+        # check_same_thread=False 允许多线程持有，内部游标状态也不是线程安全的
+        # （实测多线程共用一条连接会抛 InterfaceError: bad parameter or other
+        # API misuse，约 1/4 写入丢失）。异步落库走 asyncio.to_thread 后必须
+        # 按线程各用一条连接，这里用 thread-local 保存。
+        self._local = threading.local()
+
         # 确保数据库目录存在
         Path(self.db_path).parent.mkdir(parents=True, exist_ok=True)
 
@@ -54,30 +62,44 @@ class DatabaseManager:
 
     def get_connection(self) -> sqlite3.Connection:
         """
-        获取数据库连接
+        获取当前线程的数据库连接（每个线程独立，互不干扰）。
+
+        sqlite3 连接不能跨线程并发使用：即使 check_same_thread=False 允许
+        持有，内部游标状态也不线程安全。异步落库走 asyncio.to_thread 后，
+        多个线程同时写同一张表必须各用一条连接（同库同 WAL 下由 SQLite
+        自身的文件锁 + busy_timeout 协调）。
 
         Returns:
             sqlite3.Connection 对象
         """
-        if self.conn is None:
-            self.conn = sqlite3.connect(
+        conn = getattr(self._local, "conn", None)
+        if conn is None:
+            conn = sqlite3.connect(
                 self.db_path,
-                check_same_thread=False,  # 允许多线程访问
+                check_same_thread=False,  # 连接在本线程创建、本线程使用
             )
             # 设置行工厂，返回字典格式
-            self.conn.row_factory = sqlite3.Row
+            conn.row_factory = sqlite3.Row
 
             # ── 并发访问优化 ──
             # WAL 模式: 允许读写并发（多读 + 一写），避免默认 rollback journal
             # 模式下"读阻塞写、写阻塞读"的问题。适合问答记录与定时汇总并发写入场景。
-            self.conn.execute("PRAGMA journal_mode=WAL")
+            conn.execute("PRAGMA journal_mode=WAL")
             # busy_timeout: 遇到锁时等待指定毫秒数再报错，而非立即抛出
             # "database is locked"。5 秒对大多数并发场景足够。
-            self.conn.execute("PRAGMA busy_timeout=5000")
+            conn.execute("PRAGMA busy_timeout=5000")
 
-            logger.debug("数据库连接已创建 | db_path={}", self.db_path)
+            self._local.conn = conn
+            if threading.current_thread() is threading.main_thread():
+                # 主线程连接单独保留一份引用，兼容 close()/reset() 等旧用法
+                self.conn = conn
 
-        return self.conn
+            logger.debug(
+                "数据库连接已创建 | db_path={} | thread={}",
+                self.db_path, threading.current_thread().name,
+            )
+
+        return conn
 
     def initialize_tables(self) -> None:
         """
@@ -212,22 +234,26 @@ class DatabaseManager:
         return conn.execute(query, params)
 
     def commit(self) -> None:
-        """提交事务"""
-        if self.conn:
-            self.conn.commit()
+        """提交当前线程连接上的事务"""
+        conn = getattr(self._local, "conn", None)
+        if conn:
+            conn.commit()
 
     def close(self) -> None:
-        """关闭数据库连接"""
-        if self.conn:
-            self.conn.close()
-            self.conn = None
+        """关闭当前线程的数据库连接（其它线程的连接随线程退出回收）"""
+        conn = getattr(self._local, "conn", None)
+        if conn:
+            conn.close()
+            self._local.conn = None
             logger.info("数据库连接已关闭")
 
     @classmethod
     def reset(cls) -> None:
         """重置单例（仅用于测试）"""
-        if cls._instance and cls._instance.conn:
-            cls._instance.conn.close()
+        if cls._instance:
+            conn = getattr(cls._instance, "conn", None)
+            if conn:
+                conn.close()
         cls._instance = None
         cls._initialized = False
 

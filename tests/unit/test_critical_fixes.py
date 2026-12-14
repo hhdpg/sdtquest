@@ -346,3 +346,49 @@ class TestDatabaseWalModeFix:
             "存在 -journal 文件，说明 rollback journal 模式仍在生效，"
             "WAL 模式可能未正确启用。"
         )
+
+    def test_concurrent_thread_writes_not_lost(
+        self,
+        tmp_path: Path,
+    ) -> None:
+        """多线程经 to_thread 并发落库时，写入不能丢失。
+
+        共享单条 sqlite3 连接时内部游标状态会互相踩（实测 InterfaceError:
+        bad parameter or other API misuse，约 1/4 写入丢失）。每个线程必须
+        拿到自己的连接。
+        """
+        DatabaseManager.reset()
+        db_path = str(tmp_path / "test_threads.db")
+        manager = DatabaseManager(db_path=db_path)
+        manager.initialize_tables()
+
+        errors: list[str] = []
+        per_thread = 60
+
+        def _writer(tid: int) -> None:
+            for i in range(per_thread):
+                try:
+                    conn = manager.get_connection()
+                    conn.execute(
+                        "INSERT OR REPLACE INTO question_records "
+                        "(id, question, sender_id, status) VALUES (?, ?, ?, ?)",
+                        (f"q{tid}-{i}", "q", f"u{tid}", "SUCCESS"),
+                    )
+                    conn.commit()
+                except Exception as e:  # noqa: BLE001 - 收集所有并发异常
+                    errors.append(f"{type(e).__name__}: {e}")
+
+        threads = [threading.Thread(target=_writer, args=(tid,)) for tid in range(6)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+
+        total = manager.get_connection().execute(
+            "SELECT COUNT(*) FROM question_records"
+        ).fetchone()[0]
+        manager.close()
+        DatabaseManager.reset()
+
+        assert not errors, f"并发写入报错 {len(errors)} 次，例：{errors[:3]}"
+        assert total == 6 * per_thread, f"期望 {6 * per_thread} 行，实际 {total}"

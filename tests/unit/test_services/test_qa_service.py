@@ -1013,3 +1013,80 @@ class TestQATotalTimeout:
         answer = await svc.ask("门店要货超时怎么配", "c1")
         assert answer.status == AnswerStatus.SUCCESS
         assert "要货超时卡" in answer.text
+
+
+class TestSaveRecordOffloaded:
+    """落库必须在线程池执行，不能阻塞事件循环。"""
+
+    @pytest.mark.asyncio
+    async def test_save_record_runs_in_thread(self, mock_llm, mock_question_repo):
+        """_save_record 在非主线程执行同步写入。"""
+        import threading
+
+        pipeline = MagicMock(spec=RAGPipeline)
+        svc = QAService(llm=mock_llm, rag_pipeline=pipeline,
+                        question_repo=mock_question_repo)
+
+        seen: dict[str, int] = {}
+        main_ident = threading.get_ident()
+
+        def _record_thread(*a, **k):
+            seen["ident"] = threading.get_ident()
+
+        mock_question_repo.save.side_effect = _record_thread
+
+        question = MagicMock()
+        answer = MagicMock()
+        answer.retrieval_trace = None
+        answer.prompt_text = ""
+        answer.status.value = "success"
+        answer.category = None
+
+        await svc._save_record(question, answer)
+
+        assert seen["ident"] != main_ident
+        mock_question_repo.save.assert_called_once()
+
+    @pytest.mark.asyncio
+    async def test_ask_does_not_block_loop_on_slow_save(
+        self, mock_llm, mock_question_repo, sample_knowledge_items,
+    ):
+        """即使落库阻塞 0.3 秒，事件循环仍能推进（计时器不被冻住）。"""
+        import asyncio as _asyncio
+        import time as _time
+
+        docs = [d.model_copy(update={"relevance": 8.0}) for d in sample_knowledge_items]
+        rag_result = RAGResult(
+            question=MagicMock(),
+            prompt="test prompt",
+            documents=docs,
+            sources=["订单管理"],
+            category=QuestionCategory.OPERATION_GUIDE,
+        )
+        pipeline = MagicMock(spec=RAGPipeline)
+        pipeline.query = AsyncMock(return_value=rag_result)
+        mock_llm.generate = AsyncMock(return_value="点击新建按钮即可。")
+
+        def _slow_save(*a, **k):
+            _time.sleep(0.3)
+
+        mock_question_repo.save.side_effect = _slow_save
+        svc = QAService(llm=mock_llm, rag_pipeline=pipeline,
+                        question_repo=mock_question_repo)
+
+        ticks = 0
+
+        async def _ticker():
+            nonlocal ticks
+            while True:
+                await _asyncio.sleep(0.01)
+                ticks += 1
+
+        ticker = _asyncio.create_task(_ticker())
+        try:
+            await svc.ask("如何创建订单?", "conv_123", sender_id="user_1")
+        finally:
+            ticker.cancel()
+
+        # 落库 0.3s 期间事件循环应已跑了多轮计时器（若同步阻塞则几乎为 0）
+        assert ticks >= 5

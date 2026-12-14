@@ -76,8 +76,11 @@ function toast(msg, kind) {
   el.className = "toast " + (kind || "");
   el.textContent = msg;
   $("#toasts").appendChild(el);
-  setTimeout(() => { el.style.opacity = "0"; el.style.transition = "opacity .3s"; }, 3200);
-  setTimeout(() => el.remove(), 3600);
+  // 失败/警告提示常带「怎么修」（如 409 的建库命令），3200ms 读不完；
+  // 成功提示保持原有时长，避免堆积刷屏。
+  const hold = (kind === "bad" || kind === "warn") ? 8000 : 3200;
+  setTimeout(() => { el.style.opacity = "0"; el.style.transition = "opacity .3s"; }, hold);
+  setTimeout(() => el.remove(), hold + 400);
 }
 
 function emptyState(text, icon) {
@@ -244,9 +247,9 @@ function overviewHtml(data, health) {
 
   const topRows = (data.top_questions || []).map((q, i) => `
     <tr data-q="${esc(q.question)}">
-      <td class="mono" style="color:var(--text-mute)">${i + 1}</td>
+      <td class="mono muted">${i + 1}</td>
       <td class="q-text">${esc(q.question)}</td>
-      <td class="mono" style="text-align:right">${fmtNum(q.count)}</td>
+      <td class="mono num-right">${fmtNum(q.count)}</td>
     </tr>`).join("");
 
   const h = health.health || {};
@@ -257,8 +260,8 @@ function overviewHtml(data, health) {
     const ok = v.status === "ok";
     return `<div class="health-item">
       <div class="h-name"><i class="dot ${ok ? "ok" : "warn"}"></i>${esc(compLabels[k] || k)}</div>
-      <div style="margin-top:6px;font-size:12.5px">${ok ? "正常" : "降级"}</div>
-      ${v.reason ? `<div class="m-expect" style="margin-top:4px">${esc(v.reason)}</div>` : ""}
+      <div class="health-line">${ok ? "正常" : "降级"}</div>
+      ${v.reason ? `<div class="m-expect">${esc(v.reason)}</div>` : ""}
     </div>`;
   }).join("");
 
@@ -275,7 +278,7 @@ function overviewHtml(data, health) {
       <div class="bars">${nmBars || emptyState("没有未命中记录", "✓")}</div>
     </div>
   </div>
-  <div class="grid cols-2" style="margin-top:16px">
+  <div class="grid cols-2 gap-top">
     <div class="card">
       <div class="card-head"><h3>高频问题 Top 10</h3><span class="hint">点击查看明细</span></div>
       ${topRows ? `<table class="table"><tbody>${topRows}</tbody></table>` : emptyState("无数据")}
@@ -338,15 +341,15 @@ async function renderQuestions() {
         <td class="q-text" title="${esc(it.question)}">${esc(it.question)}</td>
         <td>${statusTag(it.status)}</td>
         <td><span class="tag mute">${esc(it.category_label || "—")}</span></td>
-        <td>${it.no_match_reason ? `<span class="tag warn">${esc(it.no_match_label)}</span>` : '<span style="color:var(--text-mute)">—</span>'}</td>
-        <td>${it.grounding_flagged ? `<span class="tag bad">${Number(it.grounding_flagged)} 项存疑</span>` : '<span style="color:var(--text-mute)">—</span>'}</td>
-        <td class="mono" style="color:var(--text-mute);white-space:nowrap">${fmtTimeSafe(it.created_at)}</td>
+        <td>${it.no_match_reason ? `<span class="tag warn">${esc(it.no_match_label)}</span>` : '<span class="muted">—</span>'}</td>
+        <td>${it.grounding_flagged ? `<span class="tag bad">${Number(it.grounding_flagged)} 项存疑</span>` : '<span class="muted">—</span>'}</td>
+        <td class="mono muted nowrap">${fmtTimeSafe(it.created_at)}</td>
       </tr>`).join("");
 
     const pages = Math.max(1, Math.ceil(data.total / data.page_size));
     root.innerHTML = `
       ${questionsToolbar(data.total)}
-      <div class="card" style="padding:6px 8px">
+      <div class="card tight">
         ${rows ? `<table class="table">
           <thead><tr><th>问题</th><th>状态</th><th>分类</th><th>未命中分型</th><th>接地</th><th>时间</th></tr></thead>
           <tbody>${rows}</tbody></table>` : emptyState("没有符合条件的问答记录", "∅")}
@@ -404,7 +407,7 @@ async function openQuestionDetail(id) {
       </div>
       <div class="block">
         <h4>机器人回答</h4>
-        <div class="answer-box">${esc(d.answer) || '<span style="color:var(--text-mute)">（无）</span>'}</div>
+        <div class="answer-box">${esc(d.answer) || '<span class="muted">（无）</span>'}</div>
       </div>
       <div class="block">
         <h4>基本信息</h4>
@@ -421,8 +424,8 @@ async function openQuestionDetail(id) {
         <div class="chip-list">${d.sources.map(s => `<span class="chip">${esc(s)}</span>`).join("")}</div></div>` : ""}
       ${(t.reference_links || []).length ? `<div class="block"><h4>参考资料</h4>
         <div class="chip-list">${t.reference_links.map(l => `<a class="chip" href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.name)}</a>`).join("")}</div></div>` : ""}
-      ${(t.grounding_unsupported || []).length ? `<div class="block"><h4 style="color:var(--bad)">接地校验：资料中未提到</h4>
-        <div class="chip-list">${t.grounding_unsupported.map(s => `<span class="chip" style="color:var(--bad);border-color:rgba(240,72,62,.4)">${esc(s)}</span>`).join("")}</div></div>` : ""}
+      ${(t.grounding_unsupported || []).length ? `<div class="block"><h4 class="bad-text">接地校验：资料中未提到</h4>
+        <div class="chip-list">${t.grounding_unsupported.map(s => `<span class="chip bad">${esc(s)}</span>`).join("")}</div></div>` : ""}
       <div class="block">
         <h4>检索链路</h4>
         <div class="steps">
@@ -432,7 +435,7 @@ async function openQuestionDetail(id) {
           ${stage("Rerank", t.rerank)}
           ${promptCards ? `<div class="step"><span class="step-name">喂给模型</span><div class="step-nums">${promptCards}</div></div>` : ""}
         </div>
-        ${t.prompt_truncated ? `<div class="help" style="margin-top:8px;color:var(--warn)">提示：上下文已达长度上限，部分卡片被截断</div>` : ""}
+        ${t.prompt_truncated ? `<div class="help warn warn-note">提示：上下文已达长度上限，部分卡片被截断</div>` : ""}
       </div>
       ${t.prompt_preview ? `<div class="block"><h4>模型输入（Prompt ${t.prompt_total_chars} 字，显示前 ${t.prompt_preview.length} 字）</h4>
         <pre class="code">${esc(t.prompt_preview)}</pre></div>` : ""}
@@ -465,7 +468,7 @@ async function renderKnowledge() {
         <h2>补卡待审</h2><div class="rule"></div>
         <button class="btn primary small" id="rebuild-btn">重建索引</button>
       </div>
-      <p class="hint" style="margin:-6px 0 14px;color:var(--text-mute);font-size:12px">
+      <p class="hint section-hint">
         机器人答不上来的问题在这里补答案；能并入老卡就并入，避免同质卡膨胀。通过后需重建索引生效。
       </p>
       <div class="review-list" id="review-list">${reviewHtml(review)}</div>
@@ -498,14 +501,85 @@ function reviewHtml(review) {
         <span class="tag ${d.mode === "amend" ? "info" : "warn"}">${esc(d.mode_label)}</span>
         <span class="review-q">${esc(d.question)}</span>
         <span class="tag mute">被问 ${Number(d.count)} 次</span>
-        <span style="color:var(--text-mute)">${open ? "▲" : "▼"}</span>
+        <span class="muted">${open ? "▲" : "▼"}</span>
       </div>
       <div class="review-body ${open ? "open" : ""}" data-body="${esc(d.draft_id)}">
-        ${d.similar_card ? `<p class="help" style="color:var(--info)">相似卡：${esc(d.similar_card)}（优先并入）</p>` : ""}
+        ${oldCardPanel(d)}
         ${reviewForm(d, f)}
       </div>
     </div>`;
   }).join("");
+}
+
+/* 老卡现状：审核人判「只并问法 / 换答案 / 其实是另一件事」的唯一依据。
+ * 结构固定为两层：
+ *   [data-oldcard]  详情区，切换目标卡时只替换这里
+ *   [data-merge-pick] 下拉框，常驻不随详情替换，避免切换后事件/提交丢失选中值
+ * 之前只回一个 card_id，页面上看不到老卡答案，等于瞎判。 */
+function oldCardPanel(d) {
+  if (d.mode !== "amend") return "";
+  return `<div class="old-card-wrap" data-oldcard="${esc(d.draft_id)}">${oldCardBody(d, d.context || null)}</div>
+    ${mergePicker(d)}`;
+}
+
+/* 目标卡下拉：始终保留「草稿判定卡」和「新建」两个出口，另附查重候选。
+ * 候选以草稿问题为准（与目标卡无关），所以切换目标后下拉内容保持不变。 */
+function mergePicker(d) {
+  const cur = d.similar_card || "";
+  const seen = new Set(cur ? [cur] : []);
+  const alt = [];
+  for (const s of (d.context && d.context.similar) || []) {
+    if (!s || !s.card_id || seen.has(s.card_id)) continue;
+    seen.add(s.card_id);
+    alt.push(s);
+  }
+  const opt = (cid, label) => `<option value="${esc(cid)}"${cid === cur ? " selected" : ""}>${esc(label)}</option>`;
+  return `<div class="field old-card-pick">
+    <label>并入目标卡</label>
+    <select data-merge-pick="${esc(d.draft_id)}">
+      ${cur ? opt(cur, `${cur}（草稿判定）`) : ""}
+      ${alt.map(s => opt(s.card_id, `${s.card_id} · ${s.title || ""}（${s.score}）`)).join("")}
+      <option value="__new__">其实是另一件事 → 新建卡</option>
+    </select>
+  </div>`;
+}
+
+function oldCardBody(d, c) {
+  // 后端未返回 context（旧版本进程）时不能说「卡池找不到」——那是误报。
+  if (!c) {
+    return `<div class="old-card"><p class="help warn">
+      服务端未返回老卡数据，通常是接口进程还是旧版本：请重启服务后刷新本页。</p></div>`;
+  }
+  const t = c.target;
+  if (!t) {
+    return `<div class="old-card"><p class="help warn">
+      ${esc(d.similar_card || "所指定的卡")} 已不在卡池中${c.warning ? "：" + esc(c.warning) : ""}。
+      可从下方换一张目标卡，或选「其实是另一件事」新建。</p></div>`;
+  }
+  const list = arr => arr && arr.length
+    ? arr.map(x => `<span class="chip">${esc(x)}</span>`).join("")
+    : '<span class="help">（无）</span>';
+  const newA = (c.new_anchors || []).length + (c.new_patterns || []).length;
+  return `<div class="old-card">
+    <div class="old-card-head">
+      <span class="tag info">老卡现状</span>
+      <span class="mono">${esc(t.card_id)}</span>
+      <span class="tag mute">${esc(t.type || "—")} · ${esc(t.module || "—")}</span>
+      <span class="tag ${newA ? "ok" : "mute"}">本次新增问法 ${newA} 条</span>
+    </div>
+    <p class="old-card-title">${esc(t.title)}</p>
+    <p class="old-card-answer"><b>一句话答案：</b>${esc(t.one_liner || "（空）")}</p>
+    <details class="old-card-body">
+      <summary>展开老卡正文（${(t.body || "").length} 字）</summary>
+      <pre class="code">${esc(t.body || "（空）")}</pre>
+    </details>
+    <div class="old-card-terms"><span class="help">已有问法：</span>${list(t.anchors.concat(t.question_patterns || []))}</div>
+    <div class="old-card-terms"><span class="help">本次要并入：</span>${
+      newA ? list((c.new_anchors || []).concat(c.new_patterns || []))
+           : '<span class="help warn">没有新问法，并入将是空操作</span>'}</div>
+    <p class="help old-card-meta">来源：${esc((t.source_ref || []).join("；") || "（空）")}
+      · 负责人 ${esc(t.owner || "—")} · 有效期至 ${esc(t.expires_at || "—")}</p>
+  </div>`;
 }
 
 function reviewForm(d, f) {
@@ -533,21 +607,22 @@ function reviewForm(d, f) {
     <div class="field"><label>所属模块</label><input data-f="module" value="${esc(f.module || "")}" /></div>
     <div class="field"><label>负责人</label><input data-f="owner" value="${esc(f.owner || "")}" /></div>
     <div class="field full"><label>其它问法（一行一个，自动生成）</label>
-      <textarea data-f="question_patterns" style="min-height:60px">${esc(f.question_patterns || "")}</textarea></div>
+      <textarea class="compact" data-f="question_patterns">${esc(f.question_patterns || "")}</textarea></div>
     <div class="field full"><label>来源（文档名或后端模块，一行一个）</label>
-      <textarea data-f="source_ref" style="min-height:60px">${esc(f.source_ref || "")}</textarea></div>
-  </div>
-  <div class="field full">
-    <label>答案处理</label>
-    <select data-f="answer_mode">
-      <option value="keep">只并问法（老卡答案正确，保持不变）</option>
-      <option value="replace">用上面的答案更新老卡</option>
-    </select>
+      <textarea class="compact" data-f="source_ref">${esc(f.source_ref || "")}</textarea></div>
+    ${d.similar_card ? `<div class="field full" data-answer-mode="${esc(d.draft_id)}">
+      <label>答案处理</label>
+      <select data-f="answer_mode">
+        <option value="keep">只并问法（老卡答案正确，保持不变）</option>
+        <option value="replace">用上面的答案更新老卡</option>
+      </select>
+      <span class="help">判 keep 时上面的「一句话答案/详细说明」不会采用，可留原样；判 replace 必须先填好答案。</span>
+    </div>` : ""}
   </div>
   <div class="review-actions">
     <button class="btn small" data-act="reject" data-id="${esc(d.draft_id)}">拒绝</button>
     <button class="btn small" data-act="save" data-id="${esc(d.draft_id)}">保存草稿</button>
-    <button class="btn primary small" data-act="approve" data-id="${esc(d.draft_id)}">${d.similar_card ? "通过并并入老卡" : "通过并新建卡"}</button>
+    <button class="btn primary small" data-act="approve" data-id="${esc(d.draft_id)}">${d.similar_card ? "通过并处理" : "通过并新建卡"}</button>
   </div>`;
 }
 
@@ -561,7 +636,7 @@ function kbHtml(kb) {
     const state = it.active
       ? (provInUse ? '<span class="tag ok">活跃</span>' : '<span class="tag mute">备用</span>')
       : '<span class="tag mute">历史</span>';
-    const dimmed = !provInUse ? ' style="opacity:.6"' : "";
+    const dimmed = !provInUse ? ' class="dim"' : "";
     return `
     <tr${dimmed}>
       <td class="mono">${esc(it.collection)}</td>
@@ -580,7 +655,7 @@ function kbHtml(kb) {
     ${rows ? `<table class="table">
       <thead><tr><th>集合</th><th>条数</th><th>状态</th><th>操作</th></tr></thead>
       <tbody>${rows}</tbody></table>` : emptyState("没有集合", "∅")}
-    <p class="hint" style="margin:12px 0 0;color:var(--text-mute);font-size:11.5px">
+    <p class="hint footnote">
       「活跃」= 当前 embedding 正在使用的集合；「备用」= 另一 provider 的集合（切换 embedding 后才生效）；
       「历史」= 旧版本，可删除回收磁盘。切换立即生效、不重启，旧集合保留可回滚。
     </p>
@@ -588,6 +663,7 @@ function kbHtml(kb) {
 }
 
 function bindKnowledge(root, review, kb) {
+  bindMergePick(root);
   $$("[data-toggle]", root).forEach(h => {
     h.addEventListener("click", () => {
       const id = h.dataset.toggle;
@@ -621,6 +697,43 @@ function f_defaultKind(review, id) {
   return d && d.form && d.form.kind === "full" ? "full" : "simple";
 }
 
+/* 切换「并入目标卡」：拉目标卡详情，只替换详情区 [data-oldcard]，
+ * 下拉框与表单原样保留——既不丢已填内容，也保证提交时读得到选中值。 */
+function bindMergePick(root) {
+  $$("[data-merge-pick]", root).forEach(sel => {
+    sel.addEventListener("change", async () => {
+      const id = sel.dataset.mergePick;
+      const wrap = $(`[data-oldcard="${CSS.escape(id)}"]`, root);
+      const d = (state.review.pending || []).find(x => x.draft_id === id);
+      if (!wrap || !d) return;
+      const modeField = $(`[data-answer-mode="${CSS.escape(id)}"]`, root);
+
+      if (sel.value === "__new__") {
+        wrap.innerHTML = `<div class="old-card"><p class="help">
+          已判定为<b>另一件事</b>：通过后将新建独立卡片，不并入任何老卡。可从下拉框改回。
+        </p></div>`;
+        if (modeField) modeField.hidden = true;   // 新建卡没有「只并问法/换答案」之分
+        return;
+      }
+      if (modeField) modeField.hidden = false;
+
+      const cid = sel.value;
+      wrap.innerHTML = `<div class="old-card"><p class="help">正在读取 ${esc(cid)} …</p></div>`;
+      try {
+        const c = await api(
+          `/api/ops/cards/${encodeURIComponent(cid)}?draft_id=${encodeURIComponent(id)}`,
+        );
+        // 用户可能在请求返回前又换了一张，过期响应直接丢弃
+        if (sel.value !== cid) return;
+        wrap.innerHTML = oldCardBody(d, c);
+      } catch (e) {
+        if (sel.value !== cid) return;
+        wrap.innerHTML = `<div class="old-card"><p class="help warn">读取 ${esc(cid)} 失败：${esc(e.message)}</p></div>`;
+      }
+    });
+  });
+}
+
 function collectForm(root, id) {
   const scope = $(`[data-body="${CSS.escape(id)}"]`, root);
   const form = { card_id_hint: "" };
@@ -635,7 +748,17 @@ function collectForm(root, id) {
 async function submitDraft(action, id, root) {
   const form = collectForm(root, id);
   const d = (state.review.pending || []).find(x => x.draft_id === id);
-  const mergeTarget = action === "approve" && d && d.similar_card ? d.similar_card : "";
+  // 并入目标以审核人在「老卡现状」面板里的选择为准；选「另一件事」则走新建。
+  const pick = $(`[data-merge-pick="${CSS.escape(id)}"]`, root);
+  let mergeTarget = "";
+  let targetMode = "";
+  if (action === "approve") {
+    if (pick && pick.value === "__new__") {
+      targetMode = "new";
+    } else {
+      mergeTarget = (pick && pick.value) || (d && d.similar_card) || "";
+    }
+  }
   let reason = "";
   if (action === "reject") {
     const input = prompt("拒绝原因（夜跑将不再为同一问题生成草稿）：");
@@ -644,7 +767,7 @@ async function submitDraft(action, id, root) {
   }
   try {
     const payload = {
-      action, form, merge_target: mergeTarget,
+      action, form, merge_target: mergeTarget, target_mode: targetMode,
       answer_mode: form.answer_mode || "keep", reason,
     };
     delete form.answer_mode;
@@ -723,6 +846,10 @@ async function renderMetrics() {
       ${p95Card("精排耗时 p95", p.rerank, "cross-encoder 打分")}
     </div>`;
 
+    const presetBtns = (llm.presets || []).map(name => `
+      <button class="btn preset-btn${name === llm.preset ? " is-active" : ""}"
+              data-preset="${esc(name)}">${esc(name)}</button>`).join("");
+
     const llmCard = `<div class="card">
       <div class="card-head"><h3>模型与索引</h3><span class="hint">${llm.ready ? "就绪" : "有告警"}</span></div>
       <dl class="kv">
@@ -732,7 +859,12 @@ async function renderMetrics() {
         <dt>向量条数</dt><dd class="mono">${fmtNum(llm.document_count != null ? llm.document_count : idx.vectors)}</dd>
         <dt>索引一致性</dt><dd>${idx.consistent ? '<span class="tag ok">一致</span>' : '<span class="tag warn">需重建（卡片已变更）</span>'}</dd>
       </dl>
-      ${(llm.warnings || []).map(w => `<div class="help" style="margin-top:8px;color:var(--warn)">⚠ ${esc(w)}</div>`).join("")}
+      ${presetBtns ? `<div class="preset-row">
+        <span class="hint">场景（同时决定对话与向量模型）：</span>
+        ${presetBtns}
+        ${llm.preset ? "" : '<span class="tag mute">自定义组合</span>'}
+      </div>` : ""}
+      ${(llm.warnings || []).map(w => `<div class="help warn warn-note">⚠ ${esc(w)}</div>`).join("")}
     </div>`;
 
     const groups = (m.groups || []).map(g => `
@@ -745,18 +877,35 @@ async function renderMetrics() {
               <div class="m-desc">${esc(r.desc)}</div>
             </div>
             <div class="m-expect">${esc(r.expect)}</div>
-            <div class="m-val" style="color:${r.value ? "var(--text)" : "var(--text-mute)"}">${fmtNum(r.value)}</div>
+            <div class="m-val${r.value ? "" : " empty"}">${fmtNum(r.value)}</div>
           </div>`).join("")}
       </div>`).join("");
 
     root.innerHTML = `
       ${p95Cards}
-      <div style="margin-top:16px">${llmCard}</div>
+      <div class="gap-top">${llmCard}</div>
       <div class="section-title"><h2>指标明细</h2><div class="rule"></div>
-        <span class="hint" style="color:var(--text-mute);font-size:11.5px">计数类为进程启动以来累计，重启清零，看趋势为主</span></div>
+        <span class="hint">计数类为进程启动以来累计，重启清零，看趋势为主</span></div>
       ${groups || emptyState("暂无指标", "∅")}`;
+
+    root.querySelectorAll(".preset-btn").forEach(btn => {
+      btn.addEventListener("click", () => switchPreset(btn.dataset.preset));
+    });
   } catch (e) {
     root.innerHTML = emptyState("加载失败：" + e.message, "!");
+  }
+}
+
+async function switchPreset(name) {
+  if (!confirm(`切到场景「${name}」？\n会同时切换对话模型与向量模型，立即生效。`)) return;
+  try {
+    const res = await api("/api/llm/switch", {
+      method: "POST", body: JSON.stringify({ preset: name }),
+    });
+    toast(`已切到 ${name}（${res.to} / ${res.embedding_provider}，索引 ${fmtNum(res.indexed)} 条）`, "ok");
+    renderMetrics();
+  } catch (e) {
+    toast("切换失败：" + e.message, "bad");
   }
 }
 
@@ -790,23 +939,53 @@ async function boot() {
   const style = document.createElement("style");
   style.textContent = "@keyframes shimmer{0%{background-position:200% 0}100%{background-position:-200% 0}}";
   document.head.appendChild(style);
+  await refreshStatus();
+  switchView("overview");
+}
+
+/* 后端比代码旧时自动重启会短暂断连：轮询直到新进程回来。
+ * 只在页面上提示并重试，不整页刷新打断正在编辑的表单。 */
+async function waitForRestart() {
+  for (let i = 0; i < 20; i++) {
+    await new Promise(r => setTimeout(r, 2000));
+    try {
+      const h = await api("/api/ops/health");
+      const code = (h.health || {}).code || {};
+      if (code.stale) { setStatus("warn", `代码已更新，自动重启中…（${i + 1}）`); continue; }
+      setStatus("ok", "服务正常");
+      toast("服务已自动重启，代码版本已更新", "ok");
+      renderView(state.view);
+      return;
+    } catch (e) { /* 重启窗口内连接失败，继续等 */ }
+  }
+  setStatus("bad", "自动重启未见效，请手动重启");
+}
+
+async function refreshStatus() {
   try {
     const h = await api("/api/ops/health");
-    const st = h.health && h.health.status;
+    const health = h.health || {};
+    const st = health.status;
     // 降级时优先指出具体是哪个组件，运维一眼知道该看什么
     let detail = "";
     if (st !== "ok") {
-      const bad = Object.entries((h.health && h.health.components) || {})
+      const bad = Object.entries(health.components || {})
         .filter(([, v]) => v.status !== "ok")
         .map(([k]) => ({ app: "应用", database: "数据库", chromadb: "向量库",
           llm: "大模型", redis: "Redis", index: "索引" })[k] || k);
       detail = bad.length ? ` · ${bad.join("、")}` : "";
     }
+    // 进程比代码旧：接口可能缺新字段，页面表现会与代码不一致
+    const code = health.code || {};
+    if (code.stale) {
+      if (code.auto_restart) { setStatus("warn", "代码已更新，自动重启中…"); waitForRestart(); }
+      else setStatus("warn", "后端比代码旧，请重启服务");
+      return;
+    }
     setStatus(st === "ok" ? "ok" : "warn", st === "ok" ? "服务正常" : "降级" + detail);
   } catch (e) {
     setStatus("bad", "服务不可达");
   }
-  switchView("overview");
 }
 
 document.addEventListener("DOMContentLoaded", boot);

@@ -42,23 +42,35 @@ class CardLookup:
         self._tried = False
 
     def _ensure(self) -> bool:
-        """懒加载打分器；卡片目录变更（mtime+数量）时重新加载。"""
+        """懒加载卡池；卡片目录变更（mtime+数量）时重新加载。"""
         if not self.cards_dir.is_dir():
             return False
         sig = self._signature()
-        if self._tried and self._scorer is not None and sig == self._sig:
-            return True
+        if self._tried and sig == self._sig:
+            return bool(self._cards)
         self._tried = True
         try:
             from src.rag.card_loader import load_cards
+
+            self._cards = load_cards(self.cards_dir)
+            # 打分器按需再建（仅 find() 需要，get_by_id() 不该为它付成本）
+            self._scorer = None
+            self._sig = sig
+            return bool(self._cards)
+        except Exception as e:
+            logger.warning("卡片池初始化失败 | error={}", e)
+            return False
+
+    def _ensure_scorer(self) -> bool:
+        """按需构建打分器（复用已加载卡池）。"""
+        if not self._ensure():
+            return False
+        if self._scorer is not None:
+            return True
+        try:
             from src.rag.card_scoring import CardScorer
 
-            cards = load_cards(self.cards_dir)
-            if not cards:
-                return False
-            self._cards = cards
-            self._scorer = CardScorer.from_config().fit(cards)
-            self._sig = sig
+            self._scorer = CardScorer.from_config().fit(self._cards)
             return True
         except Exception as e:
             logger.warning("查重打分器初始化失败 | error={}", e)
@@ -92,7 +104,7 @@ class CardLookup:
             无相似卡或打分器不可用时返回空列表
         """
         q = (question or "").strip()
-        if len(q) < 2 or not self._ensure():
+        if len(q) < 2 or not self._ensure_scorer():
             return []
         scorer = self._scorer
         if scorer is None:
@@ -107,19 +119,54 @@ class CardLookup:
         out: list[dict] = []
         for score, card in ranked[:top_k]:
             out.append({
-                "card_id": str(card.get("card_id") or ""),
-                "title": str(card.get("title") or ""),
-                "module": str(card.get("module") or ""),
-                # 完整答案与问法：审核人员要据此判断「老卡能不能答这个问题」，
-                # 只看标题没法判断答案是否一致/够不够。
-                "one_liner": str(card.get("one_liner") or ""),
-                "body": str(card.get("body") or card.get("detail") or ""),
-                "anchors": [str(a) for a in (card.get("anchors") or [])],
-                "question_patterns": [str(p) for p in (card.get("question_patterns") or [])],
+                **self._public_card(card),
                 "score": round(float(score), 2),
                 "merge_suggested": float(score) >= MERGE_SCORE,
             })
         return out
+
+    def get_by_id(self, card_id: str) -> dict | None:
+        """
+        按 card_id 取整张老卡（审核页要据此判断「能不能并入」）。
+
+        与 find() 共用同一份懒加载卡池；card_id 与文件名不一定相同，
+        因此走内存索引而不是拼文件路径。
+
+        Args:
+            card_id: 目标卡 ID
+
+        Returns:
+            卡片 dict（含 card_id/title/one_liner/body/anchors/
+            question_patterns/module/source_ref/owner/expires_at），
+            找不到或卡池不可用返回 None
+        """
+        cid = (card_id or "").strip()
+        if not cid or not self._ensure():
+            return None
+        for card in self._cards:
+            if str(card.get("card_id") or "") == cid:
+                return self._public_card(card)
+        return None
+
+    @staticmethod
+    def _public_card(card: dict) -> dict:
+        """把原始卡 dict 收敛成审核页要看的字段（不外泄内部字段）。"""
+        return {
+            "card_id": str(card.get("card_id") or ""),
+            "title": str(card.get("title") or ""),
+            "type": str(card.get("type") or ""),
+            "module": str(card.get("module") or ""),
+            # 完整答案与问法：审核人员要据此判断「老卡能不能答这个问题」，
+            # 只看标题没法判断答案是否一致/够不够。
+            "one_liner": str(card.get("one_liner") or ""),
+            "body": str(card.get("body") or card.get("detail") or ""),
+            "anchors": [str(a) for a in (card.get("anchors") or [])],
+            "question_patterns": [str(p) for p in (card.get("question_patterns") or [])],
+            "source_ref": [str(s) for s in (card.get("source_ref") or [])],
+            "owner": str(card.get("owner") or ""),
+            "verified_at": str(card.get("verified_at") or ""),
+            "expires_at": str(card.get("expires_at") or ""),
+        }
 
     def best(self, question: str) -> dict | None:
         """返回最相似的一张卡（含分数），供草稿生成判 new/amend。"""

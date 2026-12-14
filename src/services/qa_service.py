@@ -361,7 +361,7 @@ class QAService:
             if clarify:
                 logger.info("缺上下文需澄清 | question={}", question_text[:50])
                 answer = self._create_clarify_answer(question, clarify)
-                self._save_record(question, answer)
+                await self._save_record(question, answer)
                 self._record_answer_metrics(answer, start_time)
                 return answer
 
@@ -402,17 +402,17 @@ class QAService:
                 inc("sdt_qa_timeout_total", None)
                 if rag_result is not None and rag_result.documents:
                     answer = self._build_degrade_answer(question, rag_result, category)
-                    self._save_record(question, answer)
+                    await self._save_record(question, answer)
                     self._record_answer_metrics(answer, start_time)
                     return answer
                 answer = self._create_error_answer(question, "回答超时，请稍后再试")
-                self._save_record(question, answer)
+                await self._save_record(question, answer)
                 self._record_answer_metrics(answer, start_time)
                 return answer
 
             if degraded:
                 # 已构造降级回答，跳过正常后处理，直接进入落库
-                self._save_record(question, answer)
+                await self._save_record(question, answer)
                 latency = time.time() - start_time
                 logger.info(
                     "问答完成（降级）| status={} | latency={:.1f}s | sources={}",
@@ -539,7 +539,7 @@ class QAService:
             answer = self._create_error_answer(question, "暂时无法回答，请稍后再试")
 
         # ── 7. 记录问答日志 ──
-        self._save_record(question, answer)
+        await self._save_record(question, answer)
 
         latency = time.time() - start_time
         logger.info(
@@ -1122,11 +1122,25 @@ class QAService:
             status=AnswerStatus.ERROR,
         )
 
-    def _save_record(self, question: Question, answer: Answer) -> None:
+    async def _save_record(self, question: Question, answer: Answer) -> None:
         """
-        保存问答记录到数据库。
+        保存问答记录到数据库（放线程池，不阻塞事件循环）。
+
+        SQLite 连接是同步的，WAL + busy_timeout=5s 意味着并发写时最坏可在
+        事件循环里阻塞 5 秒——期间所有 worker 的问答、卡片流式刷新都会被
+        挂住。这里整体丢到线程池执行，落库延迟不再影响回答链。
 
         失败时仅记录日志，不影响主流程返回。
+
+        Args:
+            question: 问题对象
+            answer: 回答对象
+        """
+        await asyncio.to_thread(self._save_record_sync, question, answer)
+
+    def _save_record_sync(self, question: Question, answer: Answer) -> None:
+        """
+        问答记录落库的实际实现（同步，由 _save_record 在线程池中调用）。
 
         Args:
             question: 问题对象

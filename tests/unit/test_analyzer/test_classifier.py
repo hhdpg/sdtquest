@@ -5,7 +5,7 @@
 
 import pytest
 
-from src.analyzer.classifier import QuestionClassifier, classify_batch
+from src.analyzer.classifier import QuestionClassifier
 from src.domain.enums import QuestionCategory
 
 
@@ -159,25 +159,6 @@ class TestQuestionClassifier:
         category, confidence = await classifier.classify_with_confidence("")
         assert category == QuestionCategory.GENERAL
         assert confidence == 0.0
-
-    # ── 批量分类测试 ──
-
-    @pytest.mark.asyncio
-    async def test_classify_batch(self):
-        """测试批量分类"""
-        questions = [
-            "如何创建订单?",
-            "系统报错了",
-            "你好",
-        ]
-
-        results = await classify_batch(questions)
-
-        assert len(results) == 3
-        assert results[0] == QuestionCategory.OPERATION_GUIDE
-        assert results[1] == QuestionCategory.ANOMALY_TROUBLESHOOT
-        assert results[2] == QuestionCategory.GENERAL
-
 
 class TestQuestionClassifierCustomKeywords:
     """自定义关键词配置测试"""

@@ -17,7 +17,6 @@
 """
 
 import re
-from typing import Protocol
 
 from loguru import logger
 
@@ -64,30 +63,6 @@ GREETING_PATTERNS: list[str] = [
 
 
 # ============================================================================
-# ML 分类器接口（预留扩展）
-# ============================================================================
-
-class MLClassifier(Protocol):
-    """
-    机器学习分类器接口（预留扩展）。
-
-    后续可以训练 SVM、TextCNN 等模型替换规则分类器。
-    """
-
-    async def predict(self, text: str) -> tuple[QuestionCategory, float]:
-        """
-        预测问题分类
-
-        Args:
-            text: 问题文本
-
-        Returns:
-            (分类结果, 置信度) 元组
-        """
-        ...
-
-
-# ============================================================================
 # 问题分类器
 # ============================================================================
 
@@ -106,7 +81,6 @@ class QuestionClassifier:
 
     Attributes:
         keywords: 分类关键词配置
-        use_ml_fallback: 是否在规则匹配失败时使用 ML 分类器
 
     Example:
         >>> classifier = QuestionClassifier()
@@ -119,22 +93,18 @@ class QuestionClassifier:
     def __init__(
         self,
         keywords: dict[QuestionCategory, list[str]] | None = None,
-        ml_classifier: MLClassifier | None = None,
     ):
         """
         初始化问题分类器。
 
         Args:
             keywords: 自定义关键词配置，默认使用内置配置
-            ml_classifier: 可选的 ML 分类器（用于规则匹配失败时的兜底）
         """
         self.keywords = keywords or CATEGORY_KEYWORDS
-        self.ml_classifier = ml_classifier
 
         logger.info(
-            "QuestionClassifier 初始化 | categories={} | ml_fallback={}",
+            "QuestionClassifier 初始化 | categories={}",
             len(self.keywords),
-            ml_classifier is not None,
         )
 
     async def classify(
@@ -175,17 +145,7 @@ class QuestionClassifier:
                 logger.debug("规则匹配分类 | category={} | question={}", category.value, question[:30])
                 return category
 
-        # 3. ML 分类器兜底
-        if self.ml_classifier is not None:
-            try:
-                category, confidence = await self.ml_classifier.predict(question)
-                if confidence > 0.6:
-                    logger.debug("ML 分类 | category={} | confidence={:.2f}", category.value, confidence)
-                    return category
-            except Exception as e:
-                logger.warning("ML 分类失败，使用默认分类 | error={}", str(e))
-
-        # 4. 默认分类
+        # 3. 默认分类
         logger.debug("默认分类 | question={}", question[:30])
         return QuestionCategory.GENERAL
 
@@ -227,13 +187,6 @@ class QuestionClassifier:
                 total = sum(scores.values())
                 confidence = best_score / total if total > 0 else 0.5
                 return best_category, min(confidence, 1.0)
-
-        # ML 兜底
-        if self.ml_classifier is not None:
-            try:
-                return await self.ml_classifier.predict(question)
-            except Exception:
-                pass
 
         return QuestionCategory.GENERAL, 0.3
 
@@ -303,32 +256,3 @@ class QuestionClassifier:
                 score += len(keyword)
 
         return score
-
-
-# ============================================================================
-# 批量分类
-# ============================================================================
-
-async def classify_batch(
-    questions: list[str],
-    classifier: QuestionClassifier | None = None,
-) -> list[QuestionCategory]:
-    """
-    批量分类问题。
-
-    Args:
-        questions: 问题列表
-        classifier: 分类器实例，默认创建新的
-
-    Returns:
-        分类结果列表
-    """
-    if classifier is None:
-        classifier = QuestionClassifier()
-
-    results = []
-    for question in questions:
-        category = await classifier.classify(question)
-        results.append(category)
-
-    return results

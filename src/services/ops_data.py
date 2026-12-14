@@ -21,6 +21,7 @@ import json
 import re
 import sqlite3
 from datetime import datetime, timedelta
+from pathlib import Path
 from typing import Any
 
 from loguru import logger
@@ -485,6 +486,143 @@ def _top_candidates(raw: Any, limit: int = 10) -> list[dict[str, Any]]:
 
 
 # ── 补卡审核 ────────────────────────────────────────
+_CARDS_DIR = Path(__file__).resolve().parents[2] / "data" / "cards"
+# 卡池加载约 0.1~0.2s，审核页每条草稿都要查老卡与候选。
+# 按目录复用实例，内部签名（数量+mtime）变更时会自行重载。
+_LOOKUPS: dict[str, Any] = {}
+
+
+def _card_lookup(cards_dir: str | Path):
+    """取（并缓存）指定卡目录的 CardLookup 实例。"""
+    from src.services.card_lookup import CardLookup
+
+    key = str(Path(cards_dir).resolve())
+    if key not in _LOOKUPS:
+        _LOOKUPS[key] = CardLookup(cards_dir)
+    return _LOOKUPS[key]
+
+
+def _term_diff(target: dict, base: dict | None) -> tuple[list[str], list[str]]:
+    """
+    算出草稿里老卡还没有的问法（并入后实际新增的内容）。
+
+    Args:
+        target: 老卡（含 anchors/question_patterns）
+        base: 草稿 YAML 解析结果
+
+    Returns:
+        (新增 anchors, 新增 question_patterns)
+    """
+    have = set(target.get("anchors") or []) | set(target.get("question_patterns") or [])
+    anchors = [str(a) for a in ((base or {}).get("anchors") or []) if str(a).strip()]
+    patterns = [str(p) for p in ((base or {}).get("question_patterns") or []) if str(p).strip()]
+    return (
+        [a for a in dict.fromkeys(anchors) if a not in have],
+        [p for p in dict.fromkeys(patterns) if p not in have],
+    )
+
+
+def fetch_card_context(
+    card_id: str, draft_id: str = "", cards_dir: str | Path | None = None,
+) -> dict[str, Any]:
+    """
+    取单张卡的审核上下文（切换「并入目标卡」后前端据此局部刷新）。
+
+    与 fetch_review_queue 里的 context 同结构，差别只在目标卡由调用方指定：
+    · target：该卡标题/答案/正文/已有问法；
+    · new_anchors / new_patterns：给出 draft_id 时，草稿相对该卡的新增问法；
+    · similar：以草稿问题为准的候选列表（未给 draft_id 时为空）。
+
+    Args:
+        card_id: 目标卡 ID
+        draft_id: 草稿 ID（可选，用于算问法差集与候选）
+        cards_dir: 卡池根目录（缺省取项目 data/cards）
+
+    Returns:
+        {target, similar, new_anchors, new_patterns, warning}
+    """
+    from src.infrastructure.review_queue import ReviewQueue
+
+    out: dict[str, Any] = {
+        "target": None, "similar": [], "new_anchors": [], "new_patterns": [], "warning": "",
+    }
+    cid = (card_id or "").strip()
+    if not cid:
+        return out
+
+    base: dict | None = None
+    question = ""
+    if draft_id:
+        try:
+            from src.services.review_actions import ReviewActions
+
+            queue = ReviewQueue(settings.REVIEW_QUEUE_DB_PATH)
+            draft = queue.get(draft_id)
+            if draft:
+                question = str(draft.get("question") or "")
+                base = ReviewActions(queue).parse(draft)
+        except Exception as e:
+            logger.warning("读取草稿失败 | draft={} | error={}", draft_id, e)
+
+    try:
+        lookup = _card_lookup(cards_dir or _CARDS_DIR)
+        target = lookup.get_by_id(cid)
+        if target is None:
+            out["warning"] = f"卡池中找不到 {cid}"
+        else:
+            out["target"] = target
+            out["new_anchors"], out["new_patterns"] = _term_diff(target, base)
+        if question:
+            out["similar"] = lookup.find(question, top_k=3)
+    except Exception as e:
+        logger.warning("目标卡上下文读取失败 | card={} | error={}", cid, e)
+    return out
+
+
+def _review_card_context(
+    draft: dict, base: dict | None, cards_dir: str | Path | None = None,
+) -> dict[str, Any]:
+    """
+    给「建议并入老卡」的草稿补齐老卡现状与问法增量。
+
+    审核人判 keep / replace 必须同时看到两边的答案，否则只能凭 card_id 猜。
+    这里把老卡原文和「草稿新增的问法」一起给出：
+    · target：老卡当前标题/答案/正文/已有问法；
+    · new_anchors / new_patterns：草稿里老卡还没有的问法（并入后实际新增什么）；
+    · similar：查重候选（含分数），用于页面上更换并入目标。
+
+    Args:
+        draft: 草稿行（含 mode/similar_card/question）
+        base: 草稿 YAML 解析结果（可能为 None）
+        cards_dir: 卡池根目录（缺省取项目 data/cards）
+
+    Returns:
+        {target, similar, new_anchors, new_patterns, warning}
+    """
+    out: dict[str, Any] = {
+        "target": None, "similar": [], "new_anchors": [], "new_patterns": [], "warning": "",
+    }
+    if draft.get("mode") != "amend":
+        return out
+    target_id = str(draft.get("similar_card") or "").strip()
+    if not target_id:
+        return out
+    try:
+        lookup = _card_lookup(cards_dir or _CARDS_DIR)
+        target = lookup.get_by_id(target_id)
+        if target is None:
+            out["warning"] = f"卡池中找不到老卡 {target_id}，通过时会落到 _amend 建议文件"
+        else:
+            out["target"] = target
+            out["new_anchors"], out["new_patterns"] = _term_diff(target, base)
+        # 查重候选：允许审核人把草稿改投另一张更合适的卡
+        out["similar"] = lookup.find(str(draft.get("question") or ""), top_k=3)
+    except Exception as e:
+        logger.warning("老卡上下文读取失败 | draft={} | error={}",
+                       draft.get("draft_id"), e)
+    return out
+
+
 def fetch_review_queue(limit: int = 50) -> dict[str, Any]:
     """
     读取补卡待审队列（统计 + 待审草稿 + 已处理最近记录）。
@@ -528,6 +666,7 @@ def fetch_review_queue(limit: int = 50) -> dict[str, Any]:
             "created_at": d.get("created_at") or "",
         }
         # 草稿 YAML → 表单初值；解析失败给空表单，不让一条坏草稿拖垮列表
+        base: dict | None = None
         try:
             from src.services.review_actions import ReviewActions
 
@@ -543,6 +682,8 @@ def fetch_review_queue(limit: int = 50) -> dict[str, Any]:
                 "owner": "", "expires_at": "", "card_id_hint": "", "_question": d["question"],
                 "card_id": "",
             }
+        # 老卡现状 + 问法增量（amend 才有；审核人据此判 keep / replace）
+        item["context"] = _review_card_context(d, base)
         items.append(item)
 
     return {"stats": stats, "pending": items, "recent": recent, "available": True}
@@ -692,5 +833,3 @@ def sanitize_keyword(keyword: str | None) -> str | None:
         return None
     cleaned = re.sub(r"[\x00-\x1f]", "", keyword).strip()
     return cleaned[:MAX_KEYWORD_LEN] or None
-
-
