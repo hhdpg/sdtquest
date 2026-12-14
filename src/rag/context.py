@@ -9,6 +9,7 @@ from src.config import settings
 from src.domain.enums import QuestionCategory
 from src.domain.models import KnowledgeItem, Message
 from src.llm.prompts.qa import build_qa_prompt
+from src.rag.trace import RetrievalTrace
 
 
 class ContextAssembler:
@@ -45,6 +46,8 @@ class ContextAssembler:
         history: list[Message] | None = None,
         category: QuestionCategory | None = None,
         image_context: str = "",
+        trace: "RetrievalTrace | None" = None,
+        knowledge_out: dict | None = None,
     ) -> str:
         """
         组装完整的 Prompt
@@ -55,12 +58,19 @@ class ContextAssembler:
             history: 对话历史
             category: 问题分类
             image_context: 截图识别出的文字描述（无截图时为空）
+            trace: 分阶段记录对象（可选）。传入后按真实的截断动作写
+                `prompt_truncated`（单卡超长/总预算超出），供诊断面板使用；
+                不再用「Prompt 总长度猜阈值」的口径。
+            knowledge_out: 回传知识库上下文原文（可选，写入 "text"）。
+                接地校验只回链知识库部分，不能拿含示例的整段 Prompt 校验。
 
         Returns:
             完整的 Prompt 字符串
         """
         # 构建知识上下文
-        knowledge_context = self._build_knowledge_context(docs)
+        knowledge_context = self._build_knowledge_context(docs, trace=trace)
+        if knowledge_out is not None:
+            knowledge_out["text"] = knowledge_context
 
         # 构建对话历史
         conversation_history = self._build_conversation_history(history)
@@ -93,7 +103,11 @@ class ContextAssembler:
 
         return prompt
 
-    def _build_knowledge_context(self, docs: list[KnowledgeItem]) -> str:
+    def _build_knowledge_context(
+        self,
+        docs: list[KnowledgeItem],
+        trace: RetrievalTrace | None = None,
+    ) -> str:
         """
         构建知识上下文文本
 
@@ -101,8 +115,13 @@ class ContextAssembler:
         导致回答被截断（9B 模型在超长 prompt 下只输出前几个 token）。
         GLM 窗口远大于本地模型，使用更宽松的上限。
 
+        截断事实写回 trace.prompt_truncated（单卡超长或被总预算跳过都算），
+        不再由调用方按「Prompt 总长度 ≥ 某个写死的数字」推断——那种口径
+        在 GLM（12000 预算）下会把未截断的 Prompt 误标为已截断。
+
         Args:
             docs: 知识文档列表
+            trace: 分阶段记录对象（可选）
 
         Returns:
             格式化的知识上下文字符串
@@ -144,6 +163,8 @@ class ContextAssembler:
 
             if len(content) > max_doc_chars:
                 content = content[:max_doc_chars] + "\n...(内容过长已截断)"
+                if trace is not None:
+                    trace.prompt_truncated = True
                 logger.debug(
                     "知识文档超长已截断 | title={} | 原始长度={}",
                     doc.title, len(raw),
@@ -207,6 +228,8 @@ class ContextAssembler:
 
             # 整体预算控制：超限则停止追加后续文档
             if used + len(block) > max_total_chars:
+                if trace is not None:
+                    trace.prompt_truncated = True
                 logger.info(
                     "上下文达到长度上限，其余文档已跳过 | 已用={} | 上限={} | 跳过数量={}",
                     used, max_total_chars, len(docs) - (i - 1),

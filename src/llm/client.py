@@ -274,6 +274,13 @@ class OllamaClient:
                     },
                 }
 
+                # 与非流式保持一致地下发思考开关：qwen3.5 等模型默认开启
+                # 思考，不下发 think=False 时思考过程会先吃掉 num_predict
+                # 配额，卡片上只剩空答案/半截答案（_visible_text 只做展示过滤，
+                # 救不回已消耗的 token）。
+                if self.think is not None:
+                    payload["think"] = self.think
+
                 async with create_direct_client(timeout=self.timeout) as client:
                     async with client.stream(
                         "POST",

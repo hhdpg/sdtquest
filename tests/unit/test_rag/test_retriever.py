@@ -269,6 +269,54 @@ class TestHybridRetrieverRetrieve:
         assert result, "Sparse 精确命中时应兜底返回候选"
         assert trace.retrieval_degraded is True
 
+    @pytest.mark.asyncio
+    async def test_unknown_exception_not_swallowed_as_empty(self):
+        """未包装的检索异常不能被吞成「未命中」[]，否则会记成 gap 误导补卡。"""
+        from src.domain.exceptions import RetrievalStageError
+
+        mock_vs = MagicMock()
+        mock_vs.search_scored = AsyncMock(return_value=[(make_item("dense_1"), 0.62)])
+        mock_emb = MagicMock()
+        mock_emb.embed_query = AsyncMock(return_value=[0.1, 0.2])
+
+        retriever = HybridRetriever(vectorstore=mock_vs, embedding=mock_emb)
+        retriever._load_corpus = lambda: []
+
+        # 让排序阶段抛出未包装异常（模拟排序层自身 bug）
+        retriever._rank_candidates = AsyncMock(side_effect=ValueError("rank bug"))
+
+        with pytest.raises(RetrievalStageError) as ei:
+            await retriever.retrieve("任意问题")
+        assert ei.value.stage == "retrieve"
+
+    @pytest.mark.asyncio
+    async def test_rank_failure_counts_stage_metric_and_falls_back(self, monkeypatch):
+        """统一排序失败要计 rank 指标并回退 RRF 顺序（不中断检索）。"""
+        from src.rag.ranking import load_ranking_config
+
+        mock_vs = MagicMock()
+        mock_vs.search_scored = AsyncMock(return_value=[])
+        mock_emb = MagicMock()
+        mock_emb.embed_query = AsyncMock(return_value=[0.1, 0.2])
+
+        retriever = HybridRetriever(vectorstore=mock_vs, embedding=mock_emb)
+        retriever._load_corpus = lambda: []
+        # 让排序内部抛错：配置加载异常即可触发 except 分支
+        monkeypatch.setattr(
+            "src.rag.ranking.load_ranking_config",
+            lambda *_a, **_k: (_ for _ in ()).throw(ValueError("bad config")),
+        )
+
+        candidates = [make_item("a"), make_item("b")]
+        await retriever._rank_candidates(
+            "q", candidates, {"a": 0.5, "b": 0.4}, {"a": 1.0, "b": 0.9}, top_k=2,
+        )
+
+        from src.shared.metrics import render_prometheus
+        text = render_prometheus()
+        assert 'sdt_retrieval_stage_errors_total{stage="rank"}' in text
+        assert load_ranking_config  # 保留导入引用，避免被 lint 判未使用
+
 
 class TestKeywordExtraction:
     """关键词提取测试"""

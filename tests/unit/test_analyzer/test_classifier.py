@@ -175,3 +175,22 @@ class TestQuestionClassifierCustomKeywords:
         # 使用自定义关键词
         result = await classifier.classify("使用自定义操作词")
         assert result == QuestionCategory.OPERATION_GUIDE
+
+
+class TestGreetingReply:
+    """问候/致谢短路模板：只对「整句寒暄」生效，不误伤业务提问。"""
+
+    def test_thanks(self):
+        from src.analyzer.classifier import greeting_reply
+        assert "不客气" in greeting_reply("谢谢")
+        assert "不客气" in greeting_reply("谢谢你!")
+
+    def test_hello(self):
+        from src.analyzer.classifier import greeting_reply
+        assert "操作助手" in greeting_reply("你好")
+
+    def test_business_question_not_matched(self):
+        from src.analyzer.classifier import greeting_reply
+        assert greeting_reply("怎么感谢客户") == ""
+        assert greeting_reply("好的 帮我看看这个报错") == ""
+        assert greeting_reply("") == ""

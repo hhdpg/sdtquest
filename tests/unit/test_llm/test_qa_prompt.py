@@ -42,6 +42,23 @@ class TestQuestionPromptRules:
         text = QA_SYSTEM_PROMPT.render()
         assert "边界话术" in text
 
+    def test_structured_refusal_flag_rule(self):
+        """拒答必须由模型显式打 [[NOKB]] 标记（问题清单 #17）。"""
+        text = QA_SYSTEM_PROMPT.render()
+        assert "[[NOKB]]" in text
+
+    def test_with_kb_example_does_not_teach_entry_fabrication(self):
+        """知识库没给入口时，示例不能自带可照抄的具体菜单路径。
+
+        否则模型会把示例里的「订单管理 → 新建订单」当成真入口写进答案，
+        接地校验又因为示例出现过而判「可回链」——硬校验形同虚设。
+        """
+        from src.llm.prompts.qa import QA_SYSTEM_PROMPT
+        text = QA_SYSTEM_PROMPT.render()
+        # 示例中的路径必须是抽象占位（如「某模块 → 某页面」），
+        # 不能是真实业务路径。
+        assert "订单管理 → 新建订单" not in text
+
 
 class TestBuildQaPrompt:
     """构建逻辑测试"""

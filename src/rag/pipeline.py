@@ -34,6 +34,10 @@ class RAGResult:
     sources: list[str]
     category: QuestionCategory | None = None
     search_query: str = ""
+    # 知识库上下文（不含系统提示词与问题）。接地校验只拿这部分做回链：
+    # 系统提示词里可能带格式示例，若拿整段 Prompt 校验，模型编造的内容
+    # 可能命中示例、让硬校验失效。
+    knowledge_context: str = ""
     # 分阶段检索记录（dense/sparse/rrf/rerank/prompt），供诊断与落库
     trace: "RetrievalTrace | None" = None
 
@@ -123,19 +127,24 @@ class RAGPipeline:
                 documents = self.retriever.expand_related(documents, limit=2)
 
             # 组装上下文
+            knowledge_ctx: dict = {}
             prompt = self.context_assembler.assemble(
                 question=question.text,
                 docs=documents,
                 history=history,
                 category=category,
                 image_context=getattr(question, "image_context", ""),
+                trace=trace,
+                knowledge_out=knowledge_ctx,
             )
 
             # 构建引用来源
             sources = self.context_assembler.format_sources(documents)
 
             trace.prompt_cards = [d.id for d in documents]
-            trace.prompt_truncated = len(prompt) >= 6000
+            # prompt_truncated 由 ContextAssembler 按真实截断动作写入
+            # （单卡超长 / 总预算跳过后续卡）；不再按 Prompt 总长度猜阈值，
+            # 否则 GLM（12000 预算）下未截断的 Prompt 会被误标为已截断。
 
             result = RAGResult(
                 question=question,
@@ -144,6 +153,7 @@ class RAGPipeline:
                 sources=sources,
                 category=category,
                 search_query=search_query or question.text,
+                knowledge_context=knowledge_ctx.get("text", ""),
                 trace=trace,
             )
 

@@ -25,6 +25,7 @@ from uuid import uuid4
 
 from loguru import logger
 
+from src.analyzer.classifier import greeting_reply
 from src.config import settings
 from src.domain.enums import AnswerStatus, QuestionCategory
 from src.domain.exceptions import (
@@ -47,6 +48,7 @@ from src.services.decision import (
     calculate_confidence,
     is_low_relevance,
     is_refusal,
+    verdict_refusal,
 )
 from src.services.source_links import reference_links
 
@@ -57,12 +59,14 @@ def _visible_text(raw: str) -> str:
 
     思考模型会先输出 <think>...</think>：已完成块整段去掉，尚未闭合的
     块（只有开始标签）也裁掉——避免思考过程在卡片上闪出来。
+    拒答标记 [[NOKB]] 是控制信号，流式展示时也要剔除，不能让它在卡片上
+    闪一下再消失（最终文本由 verdict_refusal 剥离）。
 
     Args:
         raw: 累计原始文本
 
     Returns:
-        去掉 think 块后的可见文本
+        去掉 think 块与拒答标记后的可见文本
     """
     if not raw:
         return ""
@@ -70,6 +74,8 @@ def _visible_text(raw: str) -> str:
     open_idx = text.find("<think>")
     if open_idx >= 0:
         text = text[:open_idx]
+    # 标记可能尚未输出完整，前缀也一并裁掉
+    text = re.sub(r"\[\[N(?:O(?:K(?:B)?)?)?\]?\]?", "", text)
     return text
 
 
@@ -352,6 +358,27 @@ class QAService:
         )
 
         # ── 6. RAG 检索 + LLM 生成 ──
+        # 问候/致谢直接回模板：这类消息走检索必然「未找到资料」，用户说句
+        # 「谢谢」却收到一段「没找到资料」很伤体验。带截图时不短路——用户
+        # 的寒暄可能是在描述截图语境，交给正常链路更稳妥。
+        if not image_context.strip():
+            greeting = greeting_reply(question_text)
+            if greeting:
+                logger.info("问候短路 | question={}", question_text[:30])
+                answer = Answer(
+                    id=str(uuid4()),
+                    question_id=question.id,
+                    text=greeting,
+                    sources=[],
+                    confidence=0.0,
+                    category=QuestionCategory.GENERAL,
+                    status=AnswerStatus.SUCCESS,
+                    no_match_reason="",
+                )
+                await self._save_record(question, answer)
+                self._record_answer_metrics(answer, start_time)
+                return answer
+
         try:
             # 指代类提问但缺上下文（「这是什么报错」「图片里什么提示」却
             # 没带截图/报错原文）：库里上没有报错串，硬检索必然抓一张无关卡
@@ -424,6 +451,17 @@ class QAService:
             # 后处理
             answer_text = self._post_process(answer_text, rag_result)
 
+            # 拒答判定（结构化标记优先，话术兜底）：先剥离 [[NOKB]]，
+            # 它只是模型与后处理之间的控制信号，绝不能出现在用户看到的答案里。
+            # 有截图仅检索为空时答案来自截图本身，「没资料」是模型误判，
+            # 保持 SUCCESS 避免冤 @ 值班人，因此忽略标记。
+            has_image_only = (
+                bool(getattr(question, "image_context", "").strip())
+                and not rag_result.documents
+            )
+            verdict = verdict_refusal(answer_text)
+            answer_text = verdict.text
+            is_refusal = verdict.is_refusal and not has_image_only
             # 接地校验（句子级回链）：答案里的字段名/UI 名/菜单路径/带单位数字
             # 若在喂给模型的资料里找不到出处，判定为可能编造。命中时**不删答案**，
             # 而是在末尾显式标注「资料中未提到：…」——既不掩盖已答部分，也不让
@@ -434,22 +472,12 @@ class QAService:
                     answer_text, grounding_unsupported
                 )
 
-            # 拒答识别：LLM 说「没有资料」时虽命中检索，但实质未答。
-            # 统一按 NO_MATCH 处理，才能触发 @ 值班人接手，避免问题沉底。
-            # 例外：本轮有截图且检索为空时，答案来自截图本身，
-            # 「没资料」是模型误判，保持 SUCCESS 避免冤 @ 值班人。
-            has_image_only = (
-                bool(getattr(question, "image_context", "").strip())
-                and not rag_result.documents
-            )
-
             # 相关性判定：sources 为空、或首卡未经规则确认相关（相关性为 0），
             # 说明检索没真正命中相关卡，答案可能泛化/答非所问，不能算成功。
             # 有截图按截图作答属于例外（答案来源不是知识库）。
             low_relevance = not has_image_only and self._is_low_relevance(rag_result)
 
-            is_refusal = self._is_refusal(answer_text)
-            if is_refusal and not has_image_only:
+            if is_refusal:
                 status = AnswerStatus.NO_MATCH
             elif low_relevance:
                 status = AnswerStatus.NO_MATCH
@@ -968,7 +996,10 @@ class QAService:
         # 无截图依据时，资料就是 Prompt 里的知识库部分；有截图且无知识时不校验
         if not rag_result.documents:
             return []
-        context = rag_result.prompt or ""
+        # 只回链知识库上下文，不用整段 Prompt：系统提示词自带
+        # 「订单管理 → 新建订单」这类示例，拿整段 Prompt 校验会让模型编造的
+        # 路径命中示例、硬校验形同虚设。缺省（旧构造/测试）退回整段 Prompt。
+        context = rag_result.knowledge_context or rag_result.prompt or ""
         if not context:
             return []
         try:
@@ -1039,8 +1070,13 @@ class QAService:
         """
         未命中时在回复里追加「你是不是想问…」的相近卡标题。
 
-        没有候选时不加（避免空指引）；有候选但未确认相关时，
-        候选的 title 本身就是用户问法，列出可让用户换个说法自助命中。
+        没有候选时不加（避免空指引）；有候选但未确认相关时，候选的
+        title 本身就是用户问法，列出可让用户换个说法自助命中。
+
+        只给标题时，干扰项（「只差一点」的相邻卡，如问打印机却列出
+        「打印设置」）会让人以为机器人听懂了。因此每条补上所属模块与
+        一句话结论：用户能自己判断「这不是我要的」，比一个光秃秃的
+        标题更难被误导（问题清单 #21）。
 
         Args:
             answer: 原始回答
@@ -1050,17 +1086,28 @@ class QAService:
         Returns:
             可能追加了相近标题的 Answer
         """
-        titles: list[str] = []
+        entries: list[str] = []
+        seen: set[str] = set()
         for doc in rag_result.documents:
-            title = (doc.title or "").strip()
-            if title and title not in titles:
-                titles.append(title)
-            if len(titles) >= limit:
+            title = str(getattr(doc, "title", "") or "").strip()
+            if not title or title in seen:
+                continue
+            seen.add(title)
+            parts = [title]
+            module = str(getattr(doc, "module", "") or "").strip()
+            if module:
+                parts.append(f"（{module}）")
+            one_liner = str(getattr(doc, "one_liner", "") or "").strip()
+            if one_liner and one_liner != title:
+                parts.append(f"：{one_liner[:40]}")
+            entries.append("- " + "".join(parts))
+            if len(entries) >= limit:
                 break
-        if not titles:
+        if not entries:
             return answer
 
-        hint = "\n\n你是不是想问：\n" + "\n".join(f"- {t}" for t in titles)
+        hint = "\n\n这些是你想问的吗（如果不是，换个说法或补充页面/报错原文）：\n"
+        hint += "\n".join(entries)
         return answer.model_copy(update={"text": answer.text + hint})
 
     def _create_no_match_answer(

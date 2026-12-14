@@ -233,8 +233,9 @@ def _prime_metrics() -> None:
     # 检索结果分布
     for outcome in ("confirmed", "unconfirmed", "empty", "error"):
         inc("sdt_retrieval_total", {"outcome": outcome}, 0)
-    # 检索阶段基础设施故障（dense/sparse）：与「未命中」分开，避免误判为缺知识
-    for stage in ("dense", "sparse"):
+    # 检索阶段故障（dense/sparse/retrieve/rank/related）：与「未命中」分开，
+    # 避免误判为缺知识
+    for stage in ("dense", "sparse", "retrieve", "rank", "related"):
         inc("sdt_retrieval_stage_errors_total", {"stage": stage}, 0)
     # 问答状态
     for status in ("success", "no_match", "error"):

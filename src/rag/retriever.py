@@ -361,8 +361,12 @@ class HybridRetriever:
             # 检索基础设施故障：向上抛出，由 QAService 判 ERROR（而非 gap）。
             raise
         except Exception as e:
-            logger.error("混合检索失败 | error={}", str(e))
-            return []
+            # 未包装的检索异常（如排序/回填阶段自身抛错）同样不是「缺知识」：
+            # 若静默返回 []，上层会记 gap，运维会朝补卡方向排查。此处向上抛出；
+            # 若是检索阶段故障由外层检索指标包装，知识库（卡片目录）缺失这类
+            # 数据/配置故障也按 ERROR 处理而非「没资料」。
+            logger.error("混合检索失败（判检索故障） | error={}", str(e))
+            raise RetrievalStageError("retrieve", e) from e
 
     @staticmethod
     def _aggregate_dense_by_card(
@@ -518,7 +522,13 @@ class HybridRetriever:
 
             try:
                 extra = to_knowledge_item(by_cid[cid])
-            except Exception:
+            except Exception as e:
+                # 单张关联卡转换失败不阻塞主卡作答，但必须留痕：否则
+                # 「related 填了却总补不进来」只能靠人工翻卡排查。
+                logger.warning(
+                    "关联卡转换失败已跳过 | card={} | error={}", cid, str(e)
+                )
+                inc("sdt_retrieval_stage_errors_total", {"stage": "related"})
                 continue
             # 关联卡只作补充，不给规则分（不参与首卡判定）
             extra.relevance = 0.0
@@ -627,8 +637,11 @@ class HybridRetriever:
             return [it for _, it in scored[:top_k]]
 
         except Exception as e:
-            # 排序是增强能力，失败不应中断检索：回退 RRF 顺序
+            # 排序是增强能力，失败不应中断检索：回退 RRF 顺序。
+            # 但必须计 stage 指标——静默回退会让「排序层坏了」长期无人发现，
+            # 表现为「答案质量莫名下降」。
             logger.warning("统一排序失败，回退 RRF 顺序 | error={}", str(e))
+            inc("sdt_retrieval_stage_errors_total", {"stage": "rank"})
             fallback = candidates[:top_k]
             self._fill_dense_similarity(fallback, dense_sim_by_id)
             return fallback

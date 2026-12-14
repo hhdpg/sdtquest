@@ -273,3 +273,53 @@ class TestOllamaClientListModels:
             client = OllamaClient()
             result = await client.list_models()
             assert result == []
+
+
+class TestOllamaClientStream:
+    """流式生成测试"""
+
+    @staticmethod
+    def _patch_stream(lines: list[str]):
+        """构造返回 aiter_lines 的流式响应 mock。"""
+        async def _aiter_lines():
+            for line in lines:
+                yield line
+
+        mock_response = MagicMock()
+        mock_response.raise_for_status = MagicMock()
+        mock_response.aiter_lines = _aiter_lines
+
+        stream_ctx = AsyncMock()
+        stream_ctx.__aenter__ = AsyncMock(return_value=mock_response)
+        stream_ctx.__aexit__ = AsyncMock(return_value=None)
+
+        mock_client = AsyncMock()
+        mock_client.stream = MagicMock(return_value=stream_ctx)
+        mock_client.__aenter__ = AsyncMock(return_value=mock_client)
+        mock_client.__aexit__ = AsyncMock(return_value=None)
+        return mock_client
+
+    @pytest.mark.asyncio
+    async def test_stream_sends_think_flag(self):
+        """流式与非流式一致：配置关闭思考时必须下发 think=False"""
+        mock_client = self._patch_stream(['{"response": "答案", "done": true}'])
+        with patch("src.llm.client.httpx.AsyncClient", return_value=mock_client):
+            client = OllamaClient(think=False)
+            chunks = [c async for c in client.generate_stream("提示")]
+
+        assert chunks == ["答案"]
+        payload = mock_client.stream.call_args[1]["json"]
+        assert payload["think"] is False
+        assert payload["stream"] is True
+
+    @pytest.mark.asyncio
+    async def test_stream_think_true_sends_flag(self):
+        """显式开启思考时同样下发 think=True（口径与非流式一致）"""
+        mock_client = self._patch_stream(['{"response": "答案", "done": true}'])
+        with patch("src.llm.client.httpx.AsyncClient", return_value=mock_client):
+            client = OllamaClient(think=True)
+            _ = [c async for c in client.generate_stream("提示")]
+
+        payload = mock_client.stream.call_args[1]["json"]
+        assert payload["think"] is True
+

@@ -71,7 +71,7 @@ class ChatResponse(BaseModel):
         question_id: 问题 ID
         answer_id: 回答 ID
         category: 问题分类
-        confidence: 置信度（0.0-1.0）
+        retrieval_confidence: 检索侧置信度（0.0-1.0，非答案正确率）
         status: 回答状态（success/no_match/error/timeout）
         sources: 引用来源列表
 
@@ -79,14 +79,18 @@ class ChatResponse(BaseModel):
         >>> response = ChatResponse(
         ...     answer="创建订单的步骤...",
         ...     category="operation_guide",
-        ...     confidence=0.85,
+        ...     retrieval_confidence=0.85,
         ... )
     """
     answer: str = Field(..., description="回答文本")
     question_id: str = Field(..., description="问题 ID")
     answer_id: str = Field(..., description="回答 ID")
     category: str = Field(..., description="问题分类")
-    confidence: float = Field(..., description="置信度")
+    # 语义：**检索侧**确认强度（规则/语义/精排确认推导），不是「答案正确
+    # 的概率」。字段名带 retrieval_ 前缀，避免下游把它当准确率使用。
+    retrieval_confidence: float = Field(
+        ..., description="检索侧置信度（检索确认强度，非答案正确率）"
+    )
     status: str = Field(..., description="回答状态")
     sources: list[str] = Field(default_factory=list, description="引用来源列表")
     reference_links: list[dict[str, str]] = Field(
@@ -151,7 +155,7 @@ async def chat(
     )
 
     logger.info(
-        "对话完成 | status={} | confidence={:.2f} | sources={}",
+        "对话完成 | status={} | retrieval_confidence={:.2f} | sources={}",
         answer.status.value,
         answer.confidence,
         len(answer.sources),
@@ -162,7 +166,7 @@ async def chat(
         question_id=answer.question_id,
         answer_id=answer.id,
         category=answer.category.value,
-        confidence=answer.confidence,
+        retrieval_confidence=answer.confidence,
         status=answer.status.value,
         sources=answer.sources,
         reference_links=answer.reference_links,

@@ -398,6 +398,60 @@ class TestContextLengthControl:
         assert "订单创建流程：先校验再入库。" in context
         assert "已截断" not in context
 
+    def test_trace_flag_set_on_doc_truncation(self):
+        """单卡超长截断时 trace.prompt_truncated 置 True"""
+        from src.rag.context import ContextAssembler
+        from src.rag.trace import RetrievalTrace
+
+        assembler = ContextAssembler()
+        doc = KnowledgeItem(
+            id="k1", type=KnowledgeType.MANUAL, title="订单",
+            content="订单流程说明。" * 2000,
+        )
+        trace = RetrievalTrace()
+
+        assembler._build_knowledge_context([doc], trace=trace)
+
+        assert trace.prompt_truncated is True
+
+    def test_trace_flag_set_on_total_budget(self):
+        """总预算跳过后续卡时 trace.prompt_truncated 置 True"""
+        from src.rag.context import ContextAssembler
+        from src.rag.trace import RetrievalTrace
+
+        assembler = ContextAssembler()
+        docs = [
+            KnowledgeItem(
+                id=f"k{i}", type=KnowledgeType.MANUAL, title=f"文档{i}",
+                content="内容" * 900,
+            )
+            for i in range(10)
+        ]
+        trace = RetrievalTrace()
+
+        assembler._build_knowledge_context(docs, trace=trace)
+
+        assert trace.prompt_truncated is True
+
+    def test_trace_flag_false_when_fits(self):
+        """未发生截断时不置位（GLM 12000 预算下的长 Prompt 不再误标）"""
+        from src.rag.context import ContextAssembler
+        from src.rag.trace import RetrievalTrace
+
+        assembler = ContextAssembler()
+        docs = [
+            KnowledgeItem(
+                id=f"k{i}", type=KnowledgeType.MANUAL, title=f"文档{i}",
+                content="内容" * 400,
+            )
+            for i in range(3)
+        ]
+        trace = RetrievalTrace()
+
+        assembler._build_knowledge_context(docs, trace=trace)
+
+        assert trace.prompt_truncated is False
+
 
 def test_assemble_includes_image_context():
     """有截图描述时应并入 Prompt"""

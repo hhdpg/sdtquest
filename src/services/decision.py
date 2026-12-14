@@ -12,6 +12,8 @@ QAService 保留同名薄方法委托到这里，调用方（含既有单测）�
 
 from __future__ import annotations
 
+import re
+
 from src.config import settings
 from src.domain.enums import QuestionCategory
 from src.rag.pipeline import RAGResult
@@ -24,8 +26,28 @@ REFUSAL_MARKERS: tuple[str, ...] = (
     "没有相关资料",
 )
 
+# 结构化拒答标记：提示词要求整条回答答不上来时在末尾追加，由模型显式判定，
+# 不依赖话术长度或措辞。话术标记（REFUSAL_MARKERS）保留为兜底——旧提示词、
+# 模型偶尔漏标记时仍能识别。
+REFUSAL_FLAG = "[[NOKB]]"
+
 # 拒答识别长度上限：拒答通常十几字；超过则多半是长答案里引用了这类字样。
 REFUSAL_MAX_LEN = 60
+
+
+class RefusalVerdict:
+    """拒答判定结果。
+
+    Attributes:
+        is_refusal: 是否为拒答
+        text: 去掉拒答标记后的答案文本（结构化标记必须从用户可见文本中剥离）
+    """
+
+    __slots__ = ("is_refusal", "text")
+
+    def __init__(self, is_refusal: bool, text: str):
+        self.is_refusal = is_refusal
+        self.text = text
 
 
 def safe_float(value) -> float:
@@ -54,6 +76,12 @@ def is_refusal(text: str) -> bool:
     提示词要求知识库无答案时说「这个问题我暂时没有资料」，但这类回答
     状态仍是 SUCCESS，若不识别会漏掉 @ 值班人的接手。这里按标记词判定。
 
+    两条判据（任一成立即拒答）：
+    1. 整条回答较短且含标记词（历史上最常见的「一句话拒答」）；
+    2. **首句**就是拒答话术——模型常接着说「知识库中未包含…请联系运营」
+       把整条写到 60 字以上，只看总长度会漏判（真实链路实测）。
+       首句长度同样有上限，避免长句里顺带提到标记词被误伤。
+
     Args:
         text: 已后处理的回答文本
 
@@ -63,9 +91,68 @@ def is_refusal(text: str) -> bool:
     if not text:
         return False
     normalized = text.strip()
-    if len(normalized) > REFUSAL_MAX_LEN:
+    if not any(marker in normalized for marker in REFUSAL_MARKERS):
         return False
-    return any(marker in normalized for marker in REFUSAL_MARKERS)
+    if len(normalized) <= REFUSAL_MAX_LEN:
+        return True
+    first = re.split(r"[。！？!?\n]", normalized, maxsplit=1)[0].strip()
+    return len(first) <= REFUSAL_MAX_LEN and any(
+        marker in first for marker in REFUSAL_MARKERS
+    )
+
+
+def strip_refusal_flag(text: str) -> tuple[str, bool]:
+    """
+    剥离结构化拒答标记，返回（可见文本, 是否带标记）。
+
+    [[NOKB]] 是模型与后处理之间的控制信号，绝不能出现在用户看到的答案里。
+    标记可能出现在任意位置（模型有时加在句末、有时跟换行），统一删除并把
+    由此产生的尾部空行清掉。
+
+    Args:
+        text: 原始答案文本
+
+    Returns:
+        (剥离标记后的文本, 文本中是否出现过标记)
+    """
+    if not text or REFUSAL_FLAG not in text:
+        return text or "", False
+    cleaned = text.replace(REFUSAL_FLAG, "").strip()
+    return cleaned, True
+
+
+# 标记只在这条「全文」本身就是拒答时才算数：短句。
+# 实测小模型会把标记加在「已经正常作答、只在末尾补了一句资料未覆盖」的
+# 长答案后面（如「进某路径→填字段→提交，资料中未提到其他前置条件 [[NOKB]]」），
+# 这种不是拒答，若按标记判 NO_MATCH 会把好答案沉底。
+# 短答案不再要求命中固定话术：模型换个说法（「无法回答」）时，标记本身
+# 就是它的显式判定信号。
+_FLAGGED_REFUSAL_MAX_LEN = 80
+
+
+def _flag_indicates_refusal(cleaned: str) -> bool:
+    """带标记的文本是否确实是「没答上来」式拒答。"""
+    return len(cleaned.strip()) <= _FLAGGED_REFUSAL_MAX_LEN
+
+
+def verdict_refusal(text: str) -> RefusalVerdict:
+    """
+    综合结构化标记与话术做拒答判定。
+
+    优先看模型显式标记（[[NOKB]]），话术启发式只作兜底：
+    模型回「这个问题我暂时没有资料，但你可以去订单管理里看看……」时，
+    纯话术 + 长度上限会漏判；有标记则不会。但标记本身也要过一道常识：
+    只有「整条回答就是一句没资料」才算拒答，长答案末尾顺手带的标记不算。
+
+    Args:
+        text: 含标记的答案文本
+
+    Returns:
+        RefusalVerdict（is_refusal 与剥离标记后的可见文本）
+    """
+    cleaned, flagged = strip_refusal_flag(text)
+    flagged_refusal = flagged and _flag_indicates_refusal(cleaned)
+    return RefusalVerdict(is_refusal=flagged_refusal or is_refusal(cleaned), text=cleaned)
 
 
 def is_low_relevance(

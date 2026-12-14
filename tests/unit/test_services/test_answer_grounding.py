@@ -71,6 +71,29 @@ class TestVerify:
         items = extract_specific_items(ans)
         assert not any(it.kind == "path" for it in items)
 
+    def test_cue_path_extracted_without_quotes(self):
+        """「入口：A → B」没有引号也要抽出来做硬校验（问题清单 #20）。"""
+        items = extract_specific_items("入口：订单管理 → 新建订单")
+        paths = [it.text for it in items if it.kind == "path"]
+        assert paths == ["订单管理 → 新建订单"]
+
+    def test_cue_path_wrong_order_flagged(self):
+        """路径顺序与资料不符 → 不可回链。"""
+        ctx = "收单中心 → 销售报表导入 可导出数据"
+        res = verify_grounding("入口：销售报表导入 → 收单中心", ctx)
+        assert not res.passed
+
+    def test_cue_path_missing_flagged(self):
+        """资料里根本没有这条路径 → 抓到。"""
+        ctx = "订单管理只能查看订单列表"
+        res = verify_grounding("入口：订单管理 → 新建订单", ctx)
+        assert "订单管理 → 新建订单" in res.unsupported_texts
+
+    def test_bare_arrow_statement_still_not_path(self):
+        """「先做A→B」这类无锚定叙述仍不抽。"""
+        items = extract_specific_items("先做A→B再说")
+        assert not any(it.kind == "path" for it in items)
+
     def test_empty_answer_passes(self):
         res = verify_grounding("", "任意上下文")
         assert res == GroundingResult() or res.passed

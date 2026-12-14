@@ -98,7 +98,7 @@ class RetrievalStageError(AppException):
     而不是把它当成「知识库没有这条知识」去补卡。
 
     Attributes:
-        stage: 出错的阶段（dense / sparse / rerank / expand）
+        stage: 出错的阶段（dense / sparse / retrieve / rank / related 等）
         cause: 原始异常
     """
 

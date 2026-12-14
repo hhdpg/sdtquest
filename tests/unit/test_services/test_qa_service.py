@@ -562,6 +562,44 @@ class TestImageOnlyFlow:
         assert result is rag
 
 
+class TestGreetingShortCircuit:
+    """问候/致谢不进检索，直接回模板。"""
+
+    @pytest.fixture
+    def service(self, mock_llm, mock_question_repo):
+        pipeline = MagicMock(spec=RAGPipeline)
+        pipeline.query = AsyncMock()
+        return QAService(llm=mock_llm, rag_pipeline=pipeline,
+                         question_repo=mock_question_repo)
+
+    @pytest.mark.asyncio
+    async def test_thanks_returns_template_without_retrieval(self, service, mock_llm):
+        answer = await service.ask("谢谢", "c1")
+        assert answer.status == AnswerStatus.SUCCESS
+        assert "不客气" in answer.text
+        service.rag_pipeline.query.assert_not_called()
+        mock_llm.generate.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_hello_returns_template(self, service):
+        answer = await service.ask("你好", "c1")
+        assert answer.status == AnswerStatus.SUCCESS
+        assert "操作助手" in answer.text
+        service.rag_pipeline.query.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_business_question_not_short_circuited(self, service):
+        """「怎么感谢客户」是业务提问，不能被寒暄短路。"""
+        from src.domain.exceptions import RetrievalStageError
+        service.rag_pipeline.query = AsyncMock(
+            side_effect=RetrievalStageError("dense", RuntimeError("x"))
+        )
+        answer = await service.ask("怎么感谢客户", "c1")
+        # 走了检索（这里检索故障），说明没被短路
+        service.rag_pipeline.query.assert_called_once()
+        assert answer.status == AnswerStatus.ERROR
+
+
 class TestLowRelevanceStatus:
     """检索未真正命中相关卡时不算 success"""
 
@@ -748,20 +786,37 @@ class TestSimilarTitles:
         ans = Answer(id="a", question_id="q", text="没有资料",
                      status=AnswerStatus.NO_MATCH)
         out = svc._attach_similar_titles(ans, self._rag(["卡A", "卡B"]))
-        assert "你是不是想问" in out.text
+        assert "这些是你想问的吗" in out.text
         assert "卡A" in out.text and "卡B" in out.text
 
     def test_no_titles_no_hint(self, svc):
         ans = Answer(id="a", question_id="q", text="没有资料",
                      status=AnswerStatus.NO_MATCH)
         out = svc._attach_similar_titles(ans, self._rag([]))
-        assert "你是不是想问" not in out.text
+        assert "这些是你想问的吗" not in out.text
 
     def test_limits_to_three(self, svc):
         ans = Answer(id="a", question_id="q", text="没有资料",
                      status=AnswerStatus.NO_MATCH)
         out = svc._attach_similar_titles(ans, self._rag([f"卡{i}" for i in range(6)]))
         assert out.text.count("- 卡") == 3
+
+    def test_includes_module_and_one_liner(self, svc):
+        """相近卡提示补充所属模块与结论，避免干扰项只有一个标题。"""
+        from src.rag.pipeline import RAGResult
+        docs = [
+            KnowledgeItem(
+                id="c1", type=KnowledgeType.MANUAL, title="打印设置",
+                content="x", module="基础设置", one_liner="配置打印机与纸张",
+            ),
+        ]
+        rag = RAGResult(question=MagicMock(), prompt="", documents=docs, sources=[])
+        ans = Answer(id="a", question_id="q", text="没有资料",
+                     status=AnswerStatus.NO_MATCH)
+        out = svc._attach_similar_titles(ans, rag)
+        assert "打印设置" in out.text
+        assert "基础设置" in out.text
+        assert "配置打印机与纸张" in out.text
 
 
 class TestQAServiceStreaming:
@@ -827,8 +882,24 @@ class TestQAServiceStreaming:
         assert "真正答案" in answer.text
 
     @pytest.mark.asyncio
+    async def test_refusal_flag_hidden_from_stream(self, service, mock_llm):
+        """拒答标记不能闪现在流式卡片上，最终文本也不含标记"""
+        service.rag_pipeline.query = AsyncMock(return_value=self._rag())
+        mock_llm.generate_stream = self._stream(
+            ["这个问题我暂时没有资料", "[[NO", "KB]]"]
+        )
+        chunks = []
+
+        async def on_chunk(text):
+            chunks.append(text)
+
+        answer = await service.ask("问题", "c1", on_chunk=on_chunk)
+        assert all("[[" not in c for c in chunks)
+        assert "[[NOKB]]" not in answer.text
+        assert answer.status == AnswerStatus.NO_MATCH
+
+    @pytest.mark.asyncio
     async def test_stream_failure_before_first_chunk_falls_back(self, service, mock_llm):
-        """流式首包前失败 → 回退非流式生成"""
         service.rag_pipeline.query = AsyncMock(return_value=self._rag())
 
         async def _boom(prompt, options):
@@ -945,6 +1016,53 @@ class TestGroundingAnnotation:
         )
         answer = await svc.ask("门店要货超时是几小时", "c1")
         assert "资料中未提到" not in answer.text
+
+
+class TestRefusalFlagFlow:
+    """结构化拒答标记 [[NOKB]] 接入真链路的行为。"""
+
+    @staticmethod
+    def _svc(mock_llm, mock_question_repo, answer: str):
+        pipeline = MagicMock(spec=RAGPipeline)
+        doc = MagicMock()
+        doc.relevance_source = "rule"
+        doc.relevance = 5.0
+        doc.dense_similarity = 0.0
+        from src.rag.trace import RetrievalTrace
+        rag = RAGResult(
+            question=MagicMock(), prompt="资料", documents=[doc],
+            sources=["s"], category=QuestionCategory.GENERAL,
+            trace=RetrievalTrace(query="q"),
+        )
+        pipeline.query = AsyncMock(return_value=rag)
+        mock_llm.generate = AsyncMock(return_value=answer)
+        return QAService(llm=mock_llm, rag_pipeline=pipeline,
+                         question_repo=mock_question_repo)
+
+    @pytest.mark.asyncio
+    async def test_flag_marks_no_match_and_strips_marker(
+        self, mock_llm, mock_question_repo
+    ):
+        """带标记 → NO_MATCH（refusal），并且标记不能出现在用户可见文本里。"""
+        svc = self._svc(
+            mock_llm, mock_question_repo,
+            answer="这个问题我暂时没有资料，但你可以去订单管理里看看情况。[[NOKB]]",
+        )
+        answer = await svc.ask("怎么取消分账", "c1")
+        assert answer.status == AnswerStatus.NO_MATCH
+        assert answer.no_match_reason == "refusal"
+        assert "[[NOKB]]" not in answer.text
+
+    @pytest.mark.asyncio
+    async def test_no_flag_stays_success(self, mock_llm, mock_question_repo):
+        """没有标记的正常答案不受影响。"""
+        svc = self._svc(
+            mock_llm, mock_question_repo,
+            answer="在「订单管理 → 订单列表」里可以取消。",
+        )
+        answer = await svc.ask("怎么取消订单", "c1")
+        assert answer.status == AnswerStatus.SUCCESS
+        assert "[[NOKB]]" not in answer.text
 
 
 class TestQATotalTimeout:

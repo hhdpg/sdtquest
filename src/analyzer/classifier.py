@@ -61,6 +61,51 @@ GREETING_PATTERNS: list[str] = [
     r"^(嗯|哦|好的|收到|ok|OK)[!！。.？?]?$",
 ]
 
+# 问候/致谢的短路回复（(模式, 模板)）。问候类问题走检索必然「未找到资料」，
+# 体验很差；识别出来直接回模板，不检索、不调模型。模式与 GREETING_PATTERNS
+# 同一口径（整句就是寒暄），列表顺序 = 匹配优先级。
+GREETING_REPLIES: list[tuple[str, str]] = [
+    (
+        r"^(你好|您好|hi|hello|嗨|hey)[!！。.？?]?$",
+        "你好！我是顺店通的操作助手，直接问我就行，比如「怎么新建订单」「运单状态在哪看」。",
+    ),
+    (
+        r"^(谢谢|感谢|多谢|thx|thanks)(你|您|啦|了|啊|呀|噢|哦)*[!！。.？?]?$",
+        "不客气，还有问题随时问我。",
+    ),
+    (
+        r"^(再见|拜拜|bye|goodbye)[!！。.？?]?$",
+        "再见，有问题随时找我。",
+    ),
+    (
+        r"^(嗯|哦|好的|收到|ok)[!！。.？?]?$",
+        "收到，还有问题随时问我。",
+    ),
+]
+
+
+def greeting_reply(text: str) -> str:
+    """
+    问候/致谢的短路回复模板。
+
+    只匹配「整句就是问候/致谢」的消息（与 `_is_greeting` 同一组模式），
+    避免把「怎么感谢客户」这类正常业务提问误当寒暄。
+
+    Args:
+        text: 用户问题文本（保留原有大小写，内部转小写匹配）
+
+    Returns:
+        可直接回复的模板；不是寒暄时返回空字符串
+    """
+    value = (text or "").strip()
+    if not value:
+        return ""
+    lowered = value.lower()
+    for pattern, reply in GREETING_REPLIES:
+        if re.match(pattern, lowered):
+            return reply
+    return ""
+
 
 # ============================================================================
 # 问题分类器
