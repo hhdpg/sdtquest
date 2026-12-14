@@ -271,7 +271,18 @@ def build_views(card: dict) -> list[CardView]:
         ))
 
     # ── 结论视图 ──
-    summary_text = "\n".join(p for p in (f"[{module}/{card_type}]" if module else "", title, one_liner) if p)
+    # body 是摘要层、detail 是长内容；summary 视图只取标题+一句话答案会让
+    # 「答案其实写在 detail 里」的长流程知识在摘要侧召回不到。追加 detail
+    # 前 200 字（仅影响向量文本，不进 Prompt），让长卡在两头都能被语义命中。
+    detail_head = str(card.get("detail") or "").strip()[:200]
+    summary_text = "\n".join(
+        p for p in (
+            f"[{module}/{card_type}]" if module else "",
+            title,
+            one_liner,
+            detail_head,
+        ) if p
+    )
     if summary_text.strip():
         views.append(CardView(
             vector_id=f"{cid}#summary",

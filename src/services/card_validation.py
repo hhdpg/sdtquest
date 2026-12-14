@@ -35,7 +35,7 @@ CODE_LEAK_PATTERNS = (
 MIN_ONELINER_CHARS = 10
 MAX_ONELINER_CHARS = 80
 MIN_BODY_CHARS = 60
-MAX_BODY_CHARS = 600          # body 是摘要层；细节放 detail，不受此限
+MAX_BODY_CHARS = 800          # body 是摘要层；细节放 detail，不受此限
 MAX_DETAIL_CHARS = 8000       # detail 软上限，超出提示拆成多张卡
 MIN_ANCHORS = 3
 
@@ -97,8 +97,8 @@ def validate_card(card: dict, path: Path | None = None) -> list[str]:
         errors.append(f"one_liner 过短（当前 {len(one_liner)} 字）")
 
     # 正文长度
-    # body 是「摘要层」：始终进 Prompt，因此仍限 600 字，避免单卡稀释语义。
-    # 超出 600 字的细节应拆到 detail（详情层）——detail 按标题分块入索引、
+    # body 是「摘要层」：始终进 Prompt，上限仍有限制，避免单卡稀释语义。
+    # 超出上限的细节应拆到 detail（详情层）——detail 按标题分块入索引、
     # 命中后只回填命中的块，不受此限制。
     body = str(card["body"])
     detail = str(card.get("detail") or "")
@@ -346,6 +346,31 @@ def check_reserved_fields(cards: list[tuple[Path, dict]]) -> list[str]:
             f"口语化问法召回可能不足（可跑 scripts/backfill_question_patterns.py 预填后再人工审核）"
         )
     return notes
+
+
+def card_warnings(card: dict) -> list[str]:
+    """
+    单张卡片的内容治理告警（不计失败，仅供维护者参考）。
+
+    与 validate_card 的区别：错误拦截入库，告警只提示「离上限/最佳实践还差
+    多少」。当前规则：body 已接近上限（≥550）却没有 detail——说明长流程
+    知识在摘要层顶格，细节该下沉到 detail（否则只能靠拆卡/related 补）。
+
+    Args:
+        card: 卡片数据
+
+    Returns:
+        告警信息列表，空列表表示无需关注
+    """
+    warnings: list[str] = []
+    body_len = len(str(card.get("body") or ""))
+    has_detail = bool(str(card.get("detail") or "").strip())
+    if body_len >= 550 and not has_detail:
+        warnings.append(
+            f"body {body_len} 字接近上限 {MAX_BODY_CHARS} 且无 detail，"
+            f"建议把流程细节下沉到 detail（detail 单独分块入索引，不进 Prompt 预算）"
+        )
+    return warnings
 
 
 def validate_draft(card: dict) -> list[str]:

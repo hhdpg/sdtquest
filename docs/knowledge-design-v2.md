@@ -131,7 +131,7 @@ card_id:        string    # 稳定 ID，建议 {module}-{cardtype}-{slug}，如 
 type:           enum      # glossary | task | rule | state | trouble | flow | faq
 title:          string    # 用户问法，≤ 30 字，不含内部团队名/代码名
 one_liner:      string    # 一句话答案，单行 ≤ 80 字，检索主力字段
-body:           string    # 正文，200–500 字，按 cardtype 结构组织
+body:           string    # 正文（摘要层），200–800 字，按 cardtype 结构组织；细节放 detail
 anchors:        list[str] # 别名·同义词·错误码·枚举值·按钮名·表名·方法名（检索视图）
 module:         string    # 业务域：订单 / 运单 / 商品 / 库存 / 财务 ...
 entry_path:     string?   # 页面路由，如 /adiBus/order
@@ -151,7 +151,7 @@ related:        list[str] # 关联 card_id
 |---|---|---|
 | `title` | 必须写成用户问法；不含类名、表名、团队名 | Fin 会把标题复述给用户，技术名会造成困惑 |
 | `one_liner` | 单行 ≤ 80 字，必须先说"怎么做/是什么" | 这是召回与首句答案的主力，过长则失去作用 |
-| `body` | 200–500 字；超 500 字必须拆卡 | 语义稀释，见 §1.3 |
+| `body` | 200–800 字（摘要层）；超限或细节多时放 `detail` | 语义稀释，见 §1.3 |
 | `anchors` | 至少 3 个；必须覆盖用户可能使用的所有别名 | 词汇鸿沟，见 §7.2 |
 | `source_ref` | 必填且需可定位到具体章节 | 无法追溯 = 无法治理 |
 | `owner` | 必填，须为在职工号 | 无主知识必然腐烂（Guru 反面案例） |

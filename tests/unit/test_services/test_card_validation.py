@@ -89,3 +89,37 @@ def test_validate_draft_blocks_placeholder() -> None:
 
 def test_validate_draft_ok_for_real_card() -> None:
     assert validate_draft(dict(_VALID)) == []
+
+
+class TestBodyLimitAndWarnings:
+    """#13：body 上限 800 + 接近上限时提示下沉 detail。"""
+
+    def _card(self, body_len: int, detail: str = "") -> dict:
+        c = dict(_VALID)
+        c["body"] = "测" * body_len
+        if detail:
+            c["detail"] = detail
+        return c
+
+    def test_body_800_passes(self):
+        assert not any("body 长度" in e for e in validate_card(self._card(800)))
+
+    def test_body_801_rejected(self):
+        errs = validate_card(self._card(801))
+        assert any("body 长度" in e for e in errs)
+
+    def test_warn_when_long_body_without_detail(self):
+        from src.services.card_validation import card_warnings
+
+        warns = card_warnings(self._card(600))
+        assert warns and "detail" in warns[0]
+
+    def test_no_warn_when_detail_present(self):
+        from src.services.card_validation import card_warnings
+
+        assert card_warnings(self._card(600, detail="## 细节\n补充说明")) == []
+
+    def test_no_warn_for_short_body(self):
+        from src.services.card_validation import card_warnings
+
+        assert card_warnings(self._card(200)) == []

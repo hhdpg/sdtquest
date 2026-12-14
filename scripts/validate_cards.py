@@ -28,6 +28,7 @@ except ImportError:
     sys.exit(1)
 
 from src.services.card_validation import (  # noqa: E402
+    card_warnings,
     check_duplicates,
     check_expiry,
     check_relations,
@@ -108,6 +109,16 @@ def main() -> int:
         print("\nℹ️  预留字段提示（不影响校验结果）")
         for note in reserved_notes:
             print(f"   · {note}")
+
+    # 内容治理告警：只提示、不计失败（保持 CI 通过）
+    body_warn = 0
+    for path, data in all_cards:
+        for warn in card_warnings(data):
+            body_warn += 1
+            print(f"\n💡 {path.name}  [{data.get('card_id', '?')}]")
+            print(f"   · {warn}")
+    if body_warn:
+        print(f"\n💡 共 {body_warn} 条内容治理告警（不影响校验结果）")
 
     print("\n" + "=" * 64)
     passed = len(files) - failed

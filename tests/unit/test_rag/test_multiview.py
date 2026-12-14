@@ -208,3 +208,30 @@ class TestCardViewModel:
     def test_prefix_mismatch(self):
         v = CardView(vector_id="b#qa", card_id="a", view="qa", text="x")
         assert any("前缀" in e for e in v.validate())
+
+
+class TestSummaryIncludesDetailHead:
+    """#13：summary 视图追加 detail 前 200 字，长知识在摘要侧也能召回。"""
+
+    def test_summary_contains_detail_head(self):
+        from src.rag.card_loader import build_views
+
+        card = _card(detail="## 月结验证\n校验月结卡号是否绑定成功后再下单。")
+        summary = next(v for v in build_views(card) if v.view == "summary")
+        assert "校验月结卡号是否绑定成功" in summary.text
+
+    def test_summary_detail_head_truncated_to_200(self):
+        from src.rag.card_loader import build_views
+
+        long_detail = "细" * 500
+        card = _card(detail=long_detail)
+        summary = next(v for v in build_views(card) if v.view == "summary")
+        assert "细" * 200 in summary.text
+        assert "细" * 201 not in summary.text
+
+    def test_summary_without_detail_unchanged(self):
+        from src.rag.card_loader import build_views
+
+        card = _card()  # 无 detail
+        summary = next(v for v in build_views(card) if v.view == "summary")
+        assert "【待补" not in summary.text
