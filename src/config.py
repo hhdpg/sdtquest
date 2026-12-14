@@ -7,6 +7,10 @@ class Settings(BaseSettings):
     # ── 应用 ──
     APP_NAME: str = "dingtalk-qa-bot"
     APP_ENV: str = "development"            # development / production
+    # 开发环境代码热重启：检测到 src/config/.env 变更后自动重启进程，
+    # 避免后台跑的旧进程与新前端/新接口定义错位。生产环境始终不生效。
+    APP_AUTO_RESTART: bool = True
+    APP_AUTO_RESTART_INTERVAL: float = 3.0  # 轮询间隔（秒）
     LOG_LEVEL: str = "INFO"
 
     # ── 钉钉 ──
@@ -83,20 +87,27 @@ class Settings(BaseSettings):
     # 本地 bge-m3 用 CHROMA_COLLECTION，GLM embedding-3 用以下集合。
     CHROMA_COLLECTION_GLM: str = "knowledge_base_glm"
     RAG_TOP_K: int = 5
-    # 阈值均为「余弦相似度」(0-1)，两个 provider 的向量分布不同，必须分别标定。
-    # ── 本地 bge-m3（2026-11 实测）：相关问句 top-1 约 0.51~0.65，无关 0.31~0.37 ──
-    RAG_THRESHOLD_STANDARD: float = 0.52    # 标准操作类：要求高精度
-    RAG_THRESHOLD_PROCESS: float = 0.48      # 流程咨询类
-    RAG_THRESHOLD_FLEXIBLE: float = 0.45     # 异常排查类：多召回一些候选
-    RAG_THRESHOLD_GENERAL: float = 0.45      # 未分类问题
-    # ── 远程 GLM embedding-3（2026-11 实测）：相关 top-1 约 0.59~0.76，无关 0.35~0.58 ──
-    # GLM 整体相似度比 bge-m3 高，沿用 0.52 会误召回（如「打印机卡纸」命中打印设置卡）。
-    # 取 0.58：挡住绝大多数无关问题，跨域近似问题（打印机卡纸 0.583）由提示词兜底拒答。
+    # ── 向量相似度阈值（余弦相似度，0-1）──
+    # ⚠️ 本组与 config/retrieval.yaml 的 keyword_score 是**两套量纲**：
+    #    这里过滤「语义是否相关」，yaml 里过滤「字面规则分是否命中」。
+    #    调参前先确认改的是哪一层；标定过程与数据见
+    #    docs/project-design-knowledge-retrieval.md §3.10，此处只留结论。
+    #    bge-m3 与 GLM embedding-3 分布不同，必须分别标定（按 embedding provider 取）。
+    RAG_THRESHOLD_STANDARD: float = 0.52
+    RAG_THRESHOLD_PROCESS: float = 0.48
+    RAG_THRESHOLD_FLEXIBLE: float = 0.45
+    RAG_THRESHOLD_GENERAL: float = 0.45
     RAG_THRESHOLD_GLM_STANDARD: float = 0.58
     RAG_THRESHOLD_GLM_PROCESS: float = 0.56
     RAG_THRESHOLD_GLM_FLEXIBLE: float = 0.54
     RAG_THRESHOLD_GLM_GENERAL: float = 0.54
     RAG_SPARSE_MAX_KEYWORDS: int = 8         # 关键词检索最多使用的 n-gram 数
+    # 全库语料「变更签名」的重扫间隔（秒）。一次检索会多次取全库（规则打分、
+    # 正文回填、过期过滤、关联扩展、精排），每次都 rglob+stat 245 个 yaml 属于
+    # 纯浪费；缓存内容本身由签名决定，这里只限制「多久才重新计算签名」。
+    # 2 秒足够覆盖单次问答内的重复调用，且改卡后最多晚 2 秒生效（改卡本就
+    # 要走「重建索引 + 热切换」，此延迟不影响正确性）。
+    RAG_CORPUS_SIG_TTL: float = 2.0
     # 语义确认阈值：规则重排未给分时，Dense 相似度达到此值即认为「召回相关卡」。
     # 标定依据（本地 bge-m3，178 条人工同域集 + 10 条域外负样本）：
     #   gold 卡相似度 min 0.429 / p1 0.477；域外问题 top1 最高 0.467。

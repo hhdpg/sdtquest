@@ -82,11 +82,14 @@ async def detailed_health_check(request: Request) -> dict:
     if settings.REDIS_ENABLED:
         checks["redis"] = await _check_redis(redis_client)
 
-    # 索引一致性：当前 provider 索引与卡片内容不一致时标记为 degraded
+    # 索引一致性：当前 embedding 索引与卡片内容不一致时标记为 degraded
     # 「当前」按 embedding provider（检索实际用的集合），与对话 provider 解耦。
     index_status = getattr(request.app.state, "index_status", None) or {}
     if index_status:
-        cur_provider = (settings.EMBEDDING_PROVIDER or settings.LLM_PROVIDER).lower().strip()
+        cur_provider = (
+            getattr(manager, "embedding_provider", None)
+            or settings.EMBEDDING_PROVIDER or settings.LLM_PROVIDER
+        ).lower().strip()
         cur = index_status.get(cur_provider)
         if cur is not None:
             checks["index"] = {
@@ -105,6 +108,51 @@ async def detailed_health_check(request: Request) -> dict:
         "environment": settings.APP_ENV,
         "version": "0.1.0",
         "components": checks,
+        "code": _code_version_info(),
+        "retrieval_config": _retrieval_config_info(),
+    }
+
+
+def _retrieval_config_info() -> dict:
+    """
+    当前生效的检索配置（向量阈值 + 规则阈值 + 配置文件版本）。
+
+    阈值可能被 .env 覆盖，这里如实展示生效值与默认值，便于排查
+    「改了配置没生效 / 生效的不是我以为的值」。
+
+    Returns:
+        与 src.shared.effective_config.effective_retrieval_config 同构；
+        计算失败时返回 {"error": ...}，不影响健康检查主体
+    """
+    try:
+        from src.shared.effective_config import effective_retrieval_config
+
+        return effective_retrieval_config()
+    except Exception as e:  # 展示层绝不拖垮健康检查
+        return {"error": str(e)}
+
+
+def _code_version_info() -> dict[str, object]:
+    """
+    启动时代码版本与当前源码版本（用于发现「进程比代码旧」）。
+
+    两者不一致说明改了代码但没重启：接口可能缺少新字段，页面行为会与
+    代码不符。开发环境由看门狗自动重启，这里作为可见的兜底信号。
+
+    Returns:
+        {started, current, started_at, stale, auto_restart}
+    """
+    from src.shared import code_version
+
+    started = code_version.get_started()
+    started_ver = str(started.get("version") or "")
+    current_ver = code_version.compute_code_version(".")
+    return {
+        "started": started_ver,
+        "current": current_ver,
+        "started_at": started.get("started_at") or "",
+        "stale": bool(started_ver) and started_ver != current_ver,
+        "auto_restart": bool(started.get("auto_restart")),
     }
 
 

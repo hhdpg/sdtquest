@@ -448,9 +448,12 @@ def create_services(infra: dict) -> dict:
     review_queue = ReviewQueue(settings.REVIEW_QUEUE_DB_PATH)
     draft_service = DraftService(
         review_queue=review_queue,
-        llm_client=llm_client,
         cards_dir="data/cards",
         embedding_service=embedding_service,
+        # 与 QAService 一致：注入 manager，每次取当前 provider 的客户端。
+        # 若传启动时的固定实例，/api/llm/switch 后补卡链路仍打旧模型，
+        # 且失败会被静默兜底，运营很难发现。
+        provider_manager=provider_manager,
     )
     logger.info("DraftService 初始化完成 | queue={}", settings.REVIEW_QUEUE_DB_PATH)
 
@@ -887,6 +890,40 @@ async def lifespan(app):
     # 初始化基础设施
     infra = init_infrastructure()
 
+    # 记录启动时代码版本，并（仅开发环境）启动代码变更看门狗
+    from src.shared import code_version
+
+    started = code_version.mark_started(".")
+    logger.info("代码版本 | version={} | auto_restart={}",
+                started.get("version"), started.get("auto_restart"))
+
+    # 有效检索配置：把 config.py（向量阈值）与 retrieval.yaml（规则阈值）
+    # 的生效值与来源一次性打出来。阈值常被 .env 覆盖，不显式提示时
+    # 「以为改的是 0.48、线上其实是 0.52」这类问题只能靠猜。
+    from src.shared.effective_config import describe_overrides, effective_retrieval_config
+
+    eff = effective_retrieval_config()
+    logger.info(
+        "检索配置 | file={} | version={} | supported={} | keyword_score={}",
+        eff["file"]["path"], eff["file"]["version"],
+        eff["file"]["supported_versions"], eff["keyword_layer"].get("threshold", "?"),
+    )
+    if not eff["file"]["ok"]:
+        logger.warning(
+            "检索配置版本不受支持或读取失败 | version={} | error={}",
+            eff["file"]["version"], eff["file"]["error"] or "版本不在支持列表",
+        )
+    for line in describe_overrides(eff):
+        logger.warning("阈值被环境覆盖 | {}", line)
+    restart_task = None
+    if code_version.should_auto_restart():
+        restart_task = asyncio.create_task(
+            code_version.watch_and_restart(
+                ".", interval=settings.APP_AUTO_RESTART_INTERVAL,
+            ),
+            name="code-auto-restart",
+        )
+
     # 索引一致性检查（卡片与向量集合是否同步，不同步仅告警不阻断）
     index_status = await _check_index_consistency()
 
@@ -922,6 +959,9 @@ async def lifespan(app):
 
     # ── 关闭阶段 ──
     logger.info("🛑 正在关闭应用...")
+
+    if restart_task is not None:
+        restart_task.cancel()
 
     # 关闭钉钉机器人：stop() 会先停后台 worker，再通知连接线程收尾
     if bot_router is not None:
