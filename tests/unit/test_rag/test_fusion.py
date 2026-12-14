@@ -2,11 +2,7 @@
 
 from src.domain.enums import KnowledgeType
 from src.domain.models import KnowledgeItem
-from src.rag.fusion import (
-    aggregate_dense_by_card,
-    protect_top_dense_hit,
-    rrf_merge,
-)
+from src.rag.fusion import aggregate_dense_by_card, rrf_merge
 
 
 def make_item(id: str, **kw) -> KnowledgeItem:
@@ -49,36 +45,3 @@ class TestAggregate:
 
     def test_empty(self):
         assert aggregate_dense_by_card([]) == []
-
-
-class TestProtect:
-    def test_restores_dense_top_when_confirmed(self):
-        top = make_item("gold")
-        top.relevance = 5.0
-        other = make_item("other")
-        other.relevance = 8.0
-        reranked = [other, top]
-        dense_scored = [(top, 0.60)]
-        out = protect_top_dense_hit(reranked, dense_scored, {"gold": 0.60, "other": 0.45})
-        assert out[0].id == "gold"
-
-    def test_no_restore_when_margin_small(self):
-        top = make_item("gold")
-        top.relevance = 5.0
-        other = make_item("other")
-        other.relevance = 8.0
-        reranked = [other, top]
-        dense_scored = [(top, 0.50)]
-        out = protect_top_dense_hit(reranked, dense_scored, {"gold": 0.50, "other": 0.49})
-        # 差值小于保护余量 → 不动
-        assert out[0].id == "other"
-
-    def test_no_restore_when_not_confirmed(self):
-        top = make_item("gold")
-        top.relevance = 0.0
-        other = make_item("other")
-        other.relevance = 8.0
-        reranked = [other, top]
-        dense_scored = [(top, 0.70)]
-        out = protect_top_dense_hit(reranked, dense_scored, {"gold": 0.70, "other": 0.40})
-        assert out[0].id == "other"

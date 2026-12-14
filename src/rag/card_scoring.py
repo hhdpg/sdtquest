@@ -26,7 +26,7 @@ from __future__ import annotations
 import math
 import re
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
 
@@ -59,6 +59,12 @@ class RetrievalConfig:
     exclusive_domains: frozenset[str] = frozenset()
     # 属于专属域的卡片模块名（按卡片的 module 字段精确匹配）
     exclusive_modules: frozenset[str] = frozenset()
+    # BM25 稀疏检索参数
+    bm25_k1: float = 1.5
+    bm25_b: float = 0.75
+    bm25_field_weights: dict[str, float] = field(default_factory=dict)
+    # 统一排序参数（见 src/rag/ranking.py）；为空时用 ranking 内置默认值
+    ranking: dict = field(default_factory=dict)
 
 
 def load_config(path: str | Path | None = None) -> RetrievalConfig:
@@ -85,8 +91,11 @@ def load_config(path: str | Path | None = None) -> RetrievalConfig:
     if not isinstance(raw, dict):
         raise ValueError(f"配置文件格式错误（顶层应为映射）: {cfg_path}")
 
+    assert_supported_version(raw, str(cfg_path))
+
     tok = raw.get("tokenizer") or {}
     thresholds = raw.get("thresholds") or {}
+    bm25 = raw.get("bm25") or {}
 
     intents: dict[str, tuple[frozenset[str], frozenset[str]]] = {}
     for name, spec in (raw.get("intents") or {}).items():
@@ -123,6 +132,10 @@ def load_config(path: str | Path | None = None) -> RetrievalConfig:
         small_corpus_size=int(thresholds.get("small_corpus_size", 50)),
         exclusive_domains=frozenset(raw.get("exclusive_domains") or []),
         exclusive_modules=frozenset(raw.get("exclusive_modules") or []),
+        bm25_k1=float(bm25.get("k1", 1.5)),
+        bm25_b=float(bm25.get("b", 0.75)),
+        bm25_field_weights=dict(bm25.get("field_weights") or {}),
+        ranking=dict(raw.get("ranking") or {}),
     )
 
 
@@ -135,6 +148,53 @@ def _cached_config(path_str: str) -> RetrievalConfig:
 def get_config(path: str | Path | None = None) -> RetrievalConfig:
     """获取（带缓存的）检索配置"""
     return _cached_config(str(path or DEFAULT_CONFIG_PATH))
+
+
+# 当前代码支持的配置版本。规则解释器随版本演进（如新增规则 10 专属域），
+# 旧版配置文件缺键时会静默退化（专属域整条规则失效），所以启动时显式校验。
+# v1：九条规则 + 规则10；v2：新增 bm25 / ranking 段（未配置时回退默认值）。
+SUPPORTED_CONFIG_VERSIONS = frozenset({1, 2})
+
+
+def config_version(raw: dict) -> int:
+    """
+    读取配置版本号；缺失或非法返回 0。
+
+    Args:
+        raw: YAML 顶层映射
+
+    Returns:
+        版本号；无 version 键时返回 0（视为需提示的旧配置）
+    """
+    try:
+        return int(raw.get("version") or 0)
+    except (TypeError, ValueError):
+        return 0
+
+
+def assert_supported_version(raw: dict, source: str = "") -> int:
+    """
+    校验配置版本受支持，否则抛错（启动期快速失败）。
+
+    Args:
+        raw: YAML 顶层映射
+        source: 来源描述（用于报错信息）
+
+    Returns:
+        版本号
+
+    Raises:
+        ValueError: 版本缺失、非法或高于代码支持的版本
+    """
+    ver = config_version(raw)
+    if ver not in SUPPORTED_CONFIG_VERSIONS:
+        where = f"（{source}）" if source else ""
+        raise ValueError(
+            f"检索配置版本不受支持{where}：version={ver or '缺失'}，"
+            f"当前代码支持 {sorted(SUPPORTED_CONFIG_VERSIONS)}。"
+            f"请核对 config/retrieval.yaml 是否与代码版本匹配。"
+        )
+    return ver
 
 
 # 老 KnowledgeType → 七类卡型的映射。

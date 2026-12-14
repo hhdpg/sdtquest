@@ -135,6 +135,35 @@ def fold_contained(keywords: list[str]) -> list[str]:
     return kept
 
 
+def tokenize(text: str) -> list[str]:
+    """
+    把文本切成检索 token（查询与文档共用，避免口径漂移）。
+
+    规则与 Sparse 通道完全一致：英文/数字连续串整体保留；中文片段
+    长度 ≤4 时整段作为一个 token，再叠加 4/3/2 字滑动窗口（长词更具体）。
+    **不去重、不截断**：BM25 需要真实词频（tf），由调用方按需去重。
+
+    Args:
+        text: 任意文本
+
+    Returns:
+        token 列表（可能重复；按出现顺序，latin 在前）
+    """
+    tokens: list[str] = list(_LATIN_RE.findall(text or ""))
+    for segment in _CHINESE_RE.findall(text or ""):
+        seg_len = len(segment)
+        if seg_len <= 4:
+            tokens.append(segment)
+        for size in (4, 3, 2):
+            # 短片段已整段进入；窗口长度不短于片段时只会重复整段，
+            # 重复会虚增 tf 与文档长度（BM25 失真），必须跳过。
+            if seg_len <= size:
+                continue
+            for start in range(seg_len - size + 1):
+                tokens.append(segment[start:start + size])
+    return tokens
+
+
 def extract_keywords(query: str, max_keywords: int | None = None) -> list[str]:
     """
     从查询中提取用于字面匹配的关键词。
@@ -147,8 +176,6 @@ def extract_keywords(query: str, max_keywords: int | None = None) -> list[str]:
         去重后的关键词列表（按区分度降序）
     """
     limit = max_keywords if max_keywords is not None else settings.RAG_SPARSE_MAX_KEYWORDS
-    latin_tokens = _LATIN_RE.findall(query)
-    chinese_segments = _CHINESE_RE.findall(query)
 
     keywords: list[str] = []
     seen: set[str] = set()
@@ -160,20 +187,8 @@ def extract_keywords(query: str, max_keywords: int | None = None) -> list[str]:
             seen.add(token)
             keywords.append(token)
 
-    for token in latin_tokens:
+    for token in tokenize(query):
         _add(token)
-
-    for segment in chinese_segments:
-        seg_len = len(segment)
-        # 片段本身较短时优先作为整体关键词
-        if seg_len <= 4:
-            _add(segment)
-        # 4~2 字滑动窗口（长词更具体，优先保留）
-        for size in (4, 3, 2):
-            if seg_len < size:
-                continue
-            for start in range(seg_len - size + 1):
-                _add(segment[start:start + size])
 
     # 按区分度重排后再截断，保证业务术语不被前缀噪声挤掉
     keywords.sort(key=keyword_priority)

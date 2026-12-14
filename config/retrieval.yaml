@@ -11,7 +11,49 @@
 #   · intents 的 markers 是「用户提问时会用的词」，card_types 是「应该优先命中的卡型」
 #   · generic_tokens 是跨业务通用的无区分度词，全局共享
 
-version: 1
+version: 2
+
+# ── BM25 稀疏检索（v2 新增）─────────────────────────────
+# Sparse 通道不再走 Chroma 全库 $contains 扫描，改为进程内 BM25 倒排
+# （src/rag/bm25.py）。以「卡」为文档，字段权重用词频放大表达；
+# k1 控制 tf 饱和、b 控制长度归一。卡量变化后如排序漂移可微调 b。
+bm25:
+  k1: 1.5
+  b: 0.75
+  field_weights:
+    title: 3.0
+    one_liner: 3.0
+    anchors: 2.0
+    question_patterns: 2.0
+    error_signatures: 2.0
+    body: 1.0
+    detail: 1.0
+
+# ── 统一排序（v2 新增）─────────────────────────────────
+# 把规则分 / dense 分 / 精排分 / RRF 分归一成 0..1 后加权求总分，
+# 取代「规则重排 → 向量首位提回 → 精排 → 确认卡保底」四段手写分支。
+# mode: unified（默认，统一打分）/ legacy（应急回退：只按规则分排）。
+#
+# 权重标定（2026-12-14，local + RERANKER_MODE=on，19 条真实可答 + 178 条构造）：
+#   在「真实 Top-1 17/19、Recall@5 18/19、不可答误确认 0/5、构造 176/178」
+#   不劣于旧链的前提下取整。CE 是主导信号（旧 on 链路本就按 CE 排序），
+#   规则/dense 提供字面与语义的保守补正；RRF 只作弱先验（旧链的「名次」
+#   只是排序副产物，权重给大会让「谁更早进池」反过来主导）。
+ranking:
+  mode: unified
+  weights:
+    rule: 0.10
+    dense: 0.05
+    ce: 0.60
+    rrf: 0.02
+  # 规则分饱和常数：rule_norm = rule_raw / (rule_raw + k)。
+  # k=10 时 keyword_score(5)≈0.33、强命中(50)≈0.83，阈值语义稳定。
+  rule_saturation_k: 10.0
+  # dense 归一：dense_norm = min(1, dense / (scale · 确认阈值))，阈值处≈1/scale。
+  dense_scale: 2.0
+  # 近分决胜档宽：总分差值小于此值时按 CE 分、再按规则分决胜。
+  # CE 直接看「问题-正文」，是最强判别信号（旧 on 链路本就按 CE 排序）。
+  ce_tiebreak_epsilon: 0.02
 
 # ── 阈值 ──────────────────────────────────────────────
 # 卡片数量变化后必须重新标定：分数随卡片总数上浮

@@ -10,17 +10,15 @@
 
 from src.rag.context import ContextAssembler
 from src.rag.embedding import EmbeddingService
-from src.rag.pipeline import RAGPipeline, RAGPipelineBuilder, RAGResult
-from src.rag.retriever import HybridRetriever, SimpleRetriever
+from src.rag.pipeline import RAGPipeline, RAGResult
+from src.rag.retriever import HybridRetriever
 from src.rag.vectorstore import ChromaVectorStore
 
 __all__ = [
     "EmbeddingService",
     "ChromaVectorStore",
     "HybridRetriever",
-    "SimpleRetriever",
     "ContextAssembler",
     "RAGPipeline",
-    "RAGPipelineBuilder",
     "RAGResult",
 ]

@@ -156,24 +156,21 @@ async def test_rule_accepts_knowledge_item_via_card_to_dict():
 
 
 @PA
-async def test_rule_matches_live_rerank_on_same_pool(monkeypatch):
-    """同一候选池上，RuleReranker 与检索器 _rerank_with_rules 逐位一致。
+async def test_rule_matches_live_ranking_rule_feature(monkeypatch):
+    """统一排序的规则特征分与 RuleReranker 同源（同一份 CardScorer）。
 
-    这是阶段 0 的核心约束：契约化不得改变线上排序。用真实检索器的
-    重排函数（mock 掉向量库与语料）与 RuleReranker 对比。
+    #11 后检索器不再有独立的 `_rerank_with_rules`：规则分作为特征进入
+    统一排序。这里验证「检索器算的规则分」与「RuleReranker 算的规则分」
+    完全一致，保证脚本/离线评测与线上口径不漂移。
     """
     from unittest.mock import MagicMock
 
     from src.rag.retriever import HybridRetriever
 
     cards = _cards()
-    # 全库原始卡片优先打分：给每张卡补全 one_liner 等字段
-    retriever = HybridRetriever(
-        vectorstore=MagicMock(), embedding=MagicMock(),
-    )
+    retriever = HybridRetriever(vectorstore=MagicMock(), embedding=MagicMock())
     retriever._load_corpus = lambda: cards  # type: ignore[assignment]
 
-    # 构造候选 KnowledgeItem（顺序 = RRF 候选池顺序）
     items = []
     sims = {}
     for i, c in enumerate(cards):
@@ -187,11 +184,7 @@ async def test_rule_matches_live_rerank_on_same_pool(monkeypatch):
         items.append(it)
 
     query = "怎么下单"
-    live = retriever._rerank_with_rules(
-        query, list(items), [(it, it.dense_similarity) for it in items],
-        top_k=len(items), dense_sim_by_id=sims,
-    )
-    live_ids = [x.id for x in live]
+    live_scores = retriever._rule_scores(query, cards)
 
     cands = [
         RerankCandidate(card_id=c["card_id"], card=c, dense_similarity=sims[c["card_id"]])
@@ -200,4 +193,6 @@ async def test_rule_matches_live_rerank_on_same_pool(monkeypatch):
     rr = await RuleReranker(corpus_provider=lambda: cards).rerank(
         query, cands, top_n=len(cards)
     )
-    assert [cid for cid, _ in rr.ranked] == live_ids
+    rr_scores = dict(rr.ranked)
+    for cid, score in rr_scores.items():
+        assert live_scores[cid] == pytest.approx(score)

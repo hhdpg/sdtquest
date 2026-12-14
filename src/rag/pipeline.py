@@ -11,7 +11,7 @@ from loguru import logger
 from src.domain.enums import QuestionCategory
 from src.domain.models import KnowledgeItem, Message, Question
 from src.rag.context import ContextAssembler
-from src.rag.retriever import HybridRetriever, SimpleRetriever
+from src.rag.retriever import HybridRetriever
 from src.rag.trace import RetrievalTrace
 
 
@@ -55,25 +55,17 @@ class RAGPipeline:
 
     def __init__(
         self,
-        retriever: HybridRetriever | SimpleRetriever | None = None,
+        retriever: HybridRetriever | None = None,
         context_assembler: ContextAssembler | None = None,
-        use_hybrid: bool = True,
     ):
         """
         初始化 RAG 管道
 
         Args:
-            retriever: 检索器实例
+            retriever: 检索器实例，缺省使用 HybridRetriever
             context_assembler: 上下文组装器实例
-            use_hybrid: 是否使用混合检索（否则使用简单检索）
         """
-        if retriever:
-            self.retriever = retriever
-        elif use_hybrid:
-            self.retriever = HybridRetriever()
-        else:
-            self.retriever = SimpleRetriever()
-
+        self.retriever = retriever or HybridRetriever()
         self.context_assembler = context_assembler or ContextAssembler()
         logger.info(
             "RAGPipeline 初始化 | retriever_type={}",
@@ -185,41 +177,4 @@ class RAGPipeline:
         return await self.retriever.retrieve(
             query=question_text,
             top_k=top_k,
-        )
-
-
-class RAGPipelineBuilder:
-    """
-    RAG 管道构建器
-
-    提供流畅的 API 来构建 RAG 管道。
-    """
-
-    def __init__(self):
-        """初始化构建器"""
-        self._retriever = None
-        self._context_assembler = None
-        self._use_hybrid = True
-
-    def with_retriever(self, retriever) -> "RAGPipelineBuilder":
-        """设置检索器"""
-        self._retriever = retriever
-        return self
-
-    def with_context_assembler(self, assembler: ContextAssembler) -> "RAGPipelineBuilder":
-        """设置上下文组装器"""
-        self._context_assembler = assembler
-        return self
-
-    def use_hybrid_retrieval(self, use: bool = True) -> "RAGPipelineBuilder":
-        """设置是否使用混合检索"""
-        self._use_hybrid = use
-        return self
-
-    def build(self) -> RAGPipeline:
-        """构建 RAG 管道"""
-        return RAGPipeline(
-            retriever=self._retriever,
-            context_assembler=self._context_assembler,
-            use_hybrid=self._use_hybrid,
         )

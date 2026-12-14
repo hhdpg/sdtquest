@@ -14,39 +14,6 @@ from src.config import settings
 from src.domain.exceptions import VectorStoreError
 from src.domain.models import KnowledgeItem
 
-# 稀疏检索的放大系数与下限：Chroma 的 get 无相关度排序，
-# 需要多取一些再本地按关键词覆盖数重排，否则精确命中会被字典序截断。
-_SPARSE_FETCH_FACTOR = 20
-_SPARSE_FETCH_MIN = 200
-
-
-def _count_keyword_hits(keywords: list[str], item: KnowledgeItem) -> float:
-    """
-    统计卡片命中了多少个检索关键词，并按字段加权。
-
-    Chroma 只保证「至少命中一个」，返回顺序与相关度无关；
-    命中词越多、命中的字段越靠前（标题 > 锚点 > 正文），说明卡越贴合问题。
-
-    Args:
-        keywords: 检索关键词
-        item: 命中的知识条目
-
-    Returns:
-        加权命中分（标题 3 / 锚点 2 / 正文 1）
-    """
-    title = item.title
-    anchors = ",".join(item.tags)
-    content = item.content
-    score = 0.0
-    for kw in keywords:
-        if kw in title:
-            score += 3.0
-        elif kw in anchors:
-            score += 2.0
-        elif kw in content:
-            score += 1.0
-    return score
-
 
 class ChromaVectorStore:
     """
@@ -280,97 +247,6 @@ class ChromaVectorStore:
         except Exception as e:
             logger.error("向量检索失败 | error={}", str(e))
             raise VectorStoreError(f"向量检索失败: {e}") from e
-
-    async def search_by_keywords(
-        self,
-        keywords: list[str],
-        top_k: int = 5,
-        filters: dict[str, Any] | None = None,
-    ) -> list[KnowledgeItem]:
-        """
-        按关键词做字面量检索（稀疏检索）。
-
-        使用 ChromaDB 的 where_document $contains 在文档正文中匹配关键词，
-        不依赖 embedding，因此不会与 bge-m3 的向量维度产生冲突。
-
-        注意排序：`collection.get` 不支持相关度排序，结果按内部存储顺序
-        （实测为 card_id 字典序）返回。若直接把 top_k 交给 get，长问题里
-        排在后面的精确命中会被截掉（如搜「体积」时 sdt-* 卡片全部丢失）。
-        因此这里先放大召回，再按「命中的关键词个数」重排后截断。
-
-        Args:
-            keywords: 关键词列表，多个关键词以 OR 关系匹配
-            top_k: 返回结果数量
-            filters: 元数据过滤条件
-
-        Returns:
-            命中的知识条目列表，按关键词覆盖数降序
-        """
-        clean_keywords = [k.strip() for k in keywords if k and k.strip()]
-        if not clean_keywords:
-            return []
-
-        try:
-            document_filter: dict[str, Any]
-            if len(clean_keywords) == 1:
-                document_filter = {"$contains": clean_keywords[0]}
-            else:
-                document_filter = {
-                    "$or": [{"$contains": k} for k in clean_keywords]
-                }
-
-            where_meta = self._build_where_filter(filters) if filters else None
-
-            # 放大召回再自行排序。Chroma 的 get 没有相关度排序，截断发生在
-            # 排序之前——若 limit 太小，命中「下单」这类泛词的前 N 条向量
-            # 会把真正相关的卡挤在外面（2026-12-07 实测：limit=50 只覆盖到
-            # 24 张卡，目标卡在 24 张之外；limit=200 才覆盖 88 张、能命中）。
-            # 多视角索引下每卡 3+ 个视图，一张相关卡可能贡献多个命中向量，
-            # 因此按视图数放大：top_k * 视图数(约6) * 余量。
-            fetch_limit = max(top_k * _SPARSE_FETCH_FACTOR, _SPARSE_FETCH_MIN)
-
-            # 注意: 文档内字面匹配属于 where_document，元数据过滤属于 where，
-            # 二者是并列参数，不能混在同一个 where 条件里。
-            results = self.collection.get(
-                where=where_meta,
-                where_document=document_filter,
-                limit=fetch_limit,
-                include=["documents", "metadatas"],
-            )
-
-            items: list[KnowledgeItem] = []
-            if results and results["ids"]:
-                for i, doc_id in enumerate(results["ids"]):
-                    metadata = results["metadatas"][i] if results["metadatas"] else {}
-                    document = results["documents"][i] if results["documents"] else ""
-                    items.append(self._metadata_to_item(doc_id, metadata, document))
-
-            hit_count = {
-                it.id: _count_keyword_hits(clean_keywords, it) for it in items
-            }
-            items.sort(key=lambda it: hit_count[it.id], reverse=True)
-
-            # 多视角索引下同一张卡有多个视图块，字面命中会重复出现。
-            # 按 card_id 去重（保留命中分最高的那条），否则 top_k 会被
-            # 一张长卡的多个块占满，其它卡进不来。
-            deduped: list[KnowledgeItem] = []
-            seen_cards: set[str] = set()
-            for it in items:
-                if it.id in seen_cards:
-                    continue
-                seen_cards.add(it.id)
-                deduped.append(it)
-            items = deduped[:top_k]
-
-            logger.debug(
-                "关键词检索完成 | keywords={} | fetched={} | cards={} | returned={}",
-                clean_keywords, len(hit_count), len(seen_cards), len(items),
-            )
-            return items
-
-        except Exception as e:
-            logger.error("关键词检索失败 | error={}", str(e))
-            raise VectorStoreError(f"关键词检索失败: {e}") from e
 
     async def delete_by_card(self, card_id: str) -> int:
         """

@@ -1,7 +1,8 @@
 """检索融合与排序的纯函数。
 
-从 `HybridRetriever` 抽出的无状态算法：RRF 融合、多视角按卡聚合、
-向量首位保护。不含向量库/配置以外的依赖，可单独测试与离线评估。
+从 `HybridRetriever` 抽出的无状态算法：RRF 融合、多视角按卡聚合。
+（原「向量首位保护」已并入统一排序 `src/rag/ranking.py`。）
+不含向量库以外的依赖，可单独测试与离线评估。
 
 这些函数是检索排序链路的核心，抽出来是为了：
 
@@ -14,9 +15,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 
-from loguru import logger
 
-from src.config import settings
 from src.domain.models import KnowledgeItem
 
 
@@ -108,62 +107,3 @@ def aggregate_dense_by_card(
         ranked.append((item, sim))
 
     return ranked
-
-
-def protect_top_dense_hit(
-    reranked: list[KnowledgeItem],
-    dense_scored: list[tuple[KnowledgeItem, float]],
-    dense_sim_by_id: dict[str, float],
-) -> list[KnowledgeItem]:
-    """
-    规则重排若把「向量首位」压得太靠后，把它提回第 1。
-
-    触发条件（同时满足才提）：
-    - 向量首位仍在重排结果里（没被挤出候选池）
-    - 它被规则排到第 2 名之后
-    - **它自身已通过规则确认（relevance > 0）**
-    - 它的 Dense 相似度明显高于当前首卡（差值 ≥ 保护阈值），
-      说明语义上它是更可靠的答案，规则压低属于字面偏好误伤
-
-    第 3 条是 2026-12-08 补的：此前只比 dense 差值，会把「规则分 0、仅靠
-    0.03 的 dense 微弱优势」的泛词相似卡硬提第 1，反而压掉规则已确认的
-    正确卡（实测「新建运单需要配置些什么」「顺店通 这个标签怎么用」两题
-    因此丢分）。保护只应在「两种信号都认为相关、只是排序有分歧」时生效。
-
-    不触发时原样返回，不干扰规则判断。
-
-    Args:
-        reranked: 规则重排后的候选
-        dense_scored: 带 Dense 分数的原始排序
-        dense_sim_by_id: card_id → Dense 相似度
-
-    Returns:
-        可能调整过首位的候选列表
-    """
-    if len(reranked) < 2 or not dense_scored:
-        return reranked
-
-    top_dense_id = dense_scored[0][0].id
-    top_dense_sim = float(dense_sim_by_id.get(top_dense_id, 0.0))
-    if top_dense_sim <= 0:
-        return reranked
-
-    pos = next(
-        (i for i, it in enumerate(reranked) if it.id == top_dense_id), None
-    )
-    if pos is None or pos == 0:
-        return reranked
-
-    if reranked[pos].relevance <= 0:
-        return reranked
-
-    current_top_sim = float(dense_sim_by_id.get(reranked[0].id, 0.0))
-    margin = settings.RAG_DENSE_PROTECT_MARGIN
-    if top_dense_sim - current_top_sim < margin:
-        return reranked
-    protected = [reranked[pos]] + [it for it in reranked if it.id != top_dense_id]
-    logger.info(
-        "重排压制保护：向量首位提回第 1 | card={} | dense@{:.3f} vs 首卡 {:.3f} | 原位置={}",
-        top_dense_id, top_dense_sim, current_top_sim, pos + 1,
-    )
-    return protected

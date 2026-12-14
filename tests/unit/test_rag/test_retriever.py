@@ -8,7 +8,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 from src.domain.enums import KnowledgeType, QuestionCategory
 from src.domain.models import KnowledgeItem
-from src.rag.retriever import HybridRetriever, SimpleRetriever
+from src.rag.retriever import HybridRetriever
 
 
 def make_item(id: str, title: str = "test", content: str = "content") -> KnowledgeItem:
@@ -184,20 +184,23 @@ class TestHybridRetrieverRetrieve:
 
     @pytest.mark.asyncio
     async def test_retrieve_calls_dense_and_sparse(self):
-        """测试检索同时调用 Dense(带分数) 和 Sparse(关键词)"""
+        """测试检索同时调用 Dense(带分数) 和 Sparse(BM25)"""
         mock_vs = MagicMock()
         mock_vs.search_scored = AsyncMock(return_value=[(make_item("dense_1"), 0.62)])
-        mock_vs.search_by_keywords = AsyncMock(return_value=[make_item("sparse_1")])
 
         mock_emb = MagicMock()
         mock_emb.embed_query = AsyncMock(return_value=[0.1, 0.2])
 
         retriever = HybridRetriever(vectorstore=mock_vs, embedding=mock_emb)
+        # Sparse 走内存 BM25：给它一份含命中词的语料
+        retriever._load_corpus = lambda: [
+            {"card_id": "sparse_1", "title": "测试查询", "one_liner": "", "body": "",
+             "anchors": [], "module": "", "type": "task"},
+        ]
         result = await retriever.retrieve("测试查询")
 
-        # 应该调用 dense 和 sparse 两条路径
+        # 应该调用 dense 路径
         mock_vs.search_scored.assert_called_once()
-        mock_vs.search_by_keywords.assert_called_once()
         assert len(result) > 0
 
     @pytest.mark.asyncio
@@ -210,13 +213,16 @@ class TestHybridRetrieverRetrieve:
         mock_vs = MagicMock()
         # Dense 在阈值过滤后为空
         mock_vs.search_scored = AsyncMock(return_value=[])
-        # Sparse 却命中了（关键词偶然匹配）
-        mock_vs.search_by_keywords = AsyncMock(return_value=[make_item("noise")])
 
         mock_emb = MagicMock()
         mock_emb.embed_query = AsyncMock(return_value=[0.1, 0.2])
 
         retriever = HybridRetriever(vectorstore=mock_vs, embedding=mock_emb)
+        # Sparse 能命中噪声卡，但纯泛词不计精确命中
+        retriever._load_corpus = lambda: [
+            {"card_id": "noise", "title": "完全不相关的问题", "one_liner": "", "body": "",
+             "anchors": [], "module": "", "type": "task"},
+        ]
         result = await retriever.retrieve("完全不相关的问题")
 
         assert result == []
@@ -228,12 +234,12 @@ class TestHybridRetrieverRetrieve:
 
         mock_vs = MagicMock()
         mock_vs.search_scored = AsyncMock(side_effect=RuntimeError("chroma down"))
-        mock_vs.search_by_keywords = AsyncMock(return_value=[])
 
         mock_emb = MagicMock()
         mock_emb.embed_query = AsyncMock(return_value=[0.1, 0.2])
 
         retriever = HybridRetriever(vectorstore=mock_vs, embedding=mock_emb)
+        retriever._load_corpus = lambda: []
         with pytest.raises(RetrievalStageError) as ei:
             await retriever.retrieve("任意问题")
         assert ei.value.stage == "dense"
@@ -245,16 +251,17 @@ class TestHybridRetrieverRetrieve:
 
         mock_vs = MagicMock()
         mock_vs.search_scored = AsyncMock(side_effect=RuntimeError("chroma down"))
-        # 卡正文含高区分度关键词「BatchExecutorException」，Sparse 才能精确命中
-        mock_vs.search_by_keywords = AsyncMock(return_value=[
-            make_item("t1", title="批量下单异常",
-                      content="ibatis BatchExecutorException 批量操作失败"),
-        ])
 
         mock_emb = MagicMock()
         mock_emb.embed_query = AsyncMock(return_value=[0.1, 0.2])
 
         retriever = HybridRetriever(vectorstore=mock_vs, embedding=mock_emb)
+        # 卡正文含高区分度关键词「BatchExecutorException」，BM25 才能精确命中
+        retriever._load_corpus = lambda: [
+            {"card_id": "t1", "title": "批量下单异常",
+             "one_liner": "", "body": "ibatis BatchExecutorException 批量操作失败",
+             "anchors": [], "module": "", "type": "task"},
+        ]
         trace = RetrievalTrace()
         result = await retriever.retrieve(
             "ibatis BatchExecutorException 报错", top_k=5, trace=trace
@@ -323,42 +330,6 @@ class TestKeywordExtraction:
              "接口请求参数格式业务数据怎么传")
         keywords = retriever._extract_keywords(q)
         assert "密钥认证" in keywords or "增值服务" in keywords
-
-
-class TestSimpleRetriever:
-    """简单检索器测试"""
-
-    @pytest.mark.asyncio
-    async def test_simple_retrieve(self):
-        """测试简单检索（仅 Dense）"""
-        with patch("src.rag.retriever.ChromaVectorStore") as mock_vs_cls, \
-             patch("src.rag.retriever.EmbeddingService") as mock_emb_cls:
-            mock_vs = MagicMock()
-            mock_vs.search = AsyncMock(return_value=[make_item("item1")])
-            mock_vs_cls.return_value = mock_vs
-
-            mock_emb = MagicMock()
-            mock_emb.embed_query = AsyncMock(return_value=[0.1, 0.2])
-            mock_emb_cls.return_value = mock_emb
-
-            retriever = SimpleRetriever(vectorstore=mock_vs, embedding=mock_emb)
-            result = await retriever.retrieve("查询")
-
-            assert len(result) == 1
-            mock_emb.embed_query.assert_called_once()
-
-    @pytest.mark.asyncio
-    async def test_simple_retrieve_error_returns_empty(self):
-        """测试检索异常返回空列表"""
-        with patch("src.rag.retriever.EmbeddingService") as mock_emb_cls:
-            mock_emb = MagicMock()
-            mock_emb.embed_query = AsyncMock(side_effect=Exception("失败"))
-            mock_emb_cls.return_value = mock_emb
-
-            retriever = SimpleRetriever()
-            result = await retriever.retrieve("查询")
-
-            assert result == []
 
 
 class TestHybridRetrieverWithRealStore:
@@ -493,20 +464,16 @@ class TestDenseSimilarityCarried:
         # Dense 返回这张卡，相似度 0.61
         mock_vs = MagicMock()
         mock_vs.search_scored = AsyncMock(return_value=[(hit, 0.61)])
-        mock_vs.search_by_keywords = AsyncMock(return_value=[])
         mock_emb = MagicMock()
         mock_emb.embed_query = AsyncMock(return_value=[0.1, 0.2])
 
         with patch("src.rag.retriever.ChromaVectorStore"), \
              patch("src.rag.retriever.EmbeddingService"):
             retriever = HybridRetriever(vectorstore=mock_vs, embedding=mock_emb)
-        # 规则重排一律给 0 分，模拟字面不重合
-        retriever._rerank_with_rules = MagicMock(
-            side_effect=lambda q, items, ds, k, dense_sim_by_id=None: (
-                retriever._fill_dense_similarity(items, dense_sim_by_id or {}),
-                items[:k],
-            )[1]
-        )
+        retriever._load_corpus = lambda: []
+        # 规则分一律 0（模拟字面不重合）：统一排序下 dense 仍应把卡带回
+        retriever._rule_scores = MagicMock(return_value={})
+        retriever._ce_scores = AsyncMock(return_value=None)
 
         result = await retriever.retrieve("货到了没签字咋证明")
 
@@ -577,52 +544,67 @@ class TestExpandRelated:
         assert r.expand_related([head], limit=2) == [head]
 
 
-class TestProtectTopDenseHit:
-    """规则把向量首位压得太靠后时提回第 1"""
+class TestCorpusSignatureCache:
+    """#6 回归：全库签名带 TTL，一次检索内的多次取全库不重复扫盘。"""
 
     def _retriever(self):
-        from unittest.mock import patch
         with patch("src.rag.retriever.ChromaVectorStore"), \
              patch("src.rag.retriever.EmbeddingService"):
             return HybridRetriever()
 
-    def test_restores_dense_top_when_demoted(self):
+    def test_signature_scan_skipped_within_ttl(self):
+        """TTL 内再次调用 _load_corpus 不应重扫目录。"""
         r = self._retriever()
-        a = make_item("a")
-        b = make_item("b")
-        gold = make_item("gold")
-        # 规则把 gold 压到第 3，但它自身已过规则阈值且 Dense 0.60 明显高于首卡 a 的 0.45
-        gold.relevance = 8.0
-        reranked = [a, b, gold]
-        dense_scored = [(gold, 0.60), (a, 0.45)]
-        sims = {"gold": 0.60, "a": 0.45, "b": 0.40}
+        with patch.object(
+            r, "_corpus_signature", return_value=(1, 1.0)
+        ) as sig:
+            r._load_corpus()
+            first = sig.call_count
+            r._load_corpus()
+            r._load_corpus()
+            # 首次可能扫一次；后两次必须吃缓存
+            assert sig.call_count == first
+            assert first >= 1
 
-        out = r._protect_top_dense_hit(reranked, dense_scored, sims)
+    def test_signature_rescanned_after_ttl(self):
+        """TTL 过期后应重新计算签名（以便感知改卡）。"""
+        from src.config import settings
 
-        assert out[0].id == "gold"
-
-    def test_no_restore_when_margin_small(self):
         r = self._retriever()
-        a = make_item("a")
-        gold = make_item("gold")
-        out = r._protect_top_dense_hit(
-            [a, gold], [(gold, 0.46), (a, 0.45)], {"gold": 0.46, "a": 0.45}
-        )
-        assert out[0].id == "a"  # 差异不足阈值，不推翻规则
+        with patch.object(
+            r, "_corpus_signature", return_value=(1, 1.0)
+        ) as sig:
+            r._load_corpus()
+            first = sig.call_count
+            # 把上次签名时间往前推，模拟超过 TTL
+            r._corpus_sig_at -= settings.RAG_CORPUS_SIG_TTL + 1
+            r._load_corpus()
+            assert sig.call_count == first + 1
 
-    def test_no_restore_when_dense_top_unconfirmed_by_rule(self):
-        """向量首位规则分为 0 时不得提回，哪怕 dense 领先很多。
-
-        泛词相似（接口/参数/格式）常让不相关卡拿到最高 dense，规则却判 0；
-        为它推翻规则已确认的首卡会造成误伤（实测 2026-12-08 两题丢分）。
-        """
+    def test_signature_change_reloads_after_ttl(self):
+        """TTL 过期且签名变化时，语料应被重新加载。"""
         r = self._retriever()
-        confirmed = make_item("confirmed")
-        confirmed.relevance = 25.8
-        noise = make_item("noise")
-        noise.relevance = 0.0
-        out = r._protect_top_dense_hit(
-            [confirmed, noise], [(noise, 0.60), (confirmed, 0.0)],
-            {"noise": 0.60, "confirmed": 0.0},
-        )
-        assert out[0].id == "confirmed"
+        r._corpus = [{"card_id": "old", "title": "旧", "one_liner": "", "body": "",
+                      "anchors": [], "module": "", "type": "task"}]
+        r._corpus_sig = (1, 1.0)
+        r._corpus_sig_at = 0.0  # 必然过期
+
+        with patch.object(r, "_corpus_signature", return_value=(2, 2.0)), \
+             patch("pathlib.Path.is_dir", return_value=False):
+            # 目录不存在 → 加载为空，证明没有走「复用旧语料」分支
+            out = r._load_corpus()
+        assert out == []
+        assert r._corpus_sig == (2, 2.0)
+
+    def test_signature_counts_nested_yaml(self, tmp_path):
+        """签名扫描应递归统计子目录下的 yaml，且忽略非 yaml。"""
+        from pathlib import Path
+
+        (tmp_path / "订单").mkdir()
+        (tmp_path / "订单" / "a.yaml").write_text("card_id: a", encoding="utf-8")
+        (tmp_path / "b.yaml").write_text("card_id: b", encoding="utf-8")
+        (tmp_path / "c.md").write_text("ignore", encoding="utf-8")
+
+        r = self._retriever()
+        count, _mtime = r._corpus_signature(Path(tmp_path))
+        assert count == 2

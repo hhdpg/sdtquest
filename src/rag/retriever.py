@@ -4,6 +4,8 @@
 """
 
 import asyncio
+import os
+import stat
 import time
 from typing import Any
 
@@ -56,6 +58,10 @@ class HybridRetriever:
         # 其磁盘集合文件不受影响，可回滚）。
         self._active_store: ChromaVectorStore | None = None
         self._active_store_name: str = ""
+        # 全库语料签名缓存：一次检索会多次取全库，签名扫描只在 TTL 到期时做。
+        self._corpus: list[dict] | None = None
+        self._corpus_sig: tuple | None = None
+        self._corpus_sig_at: float = 0.0
         self.rrf_k = rrf_k
         logger.info(
             "HybridRetriever 初始化 | rrf_k={} | provider_manager={}",
@@ -300,29 +306,20 @@ class HybridRetriever:
             # 取 top_k*3（向上取整且至少 10 条）作为重排输入。
             pool_size = max(top_k * 3, 10)
             candidates = [item for item, _ in merged[:pool_size]]
+            rrf_by_id = {item.id: float(score) for item, score in merged}
 
-            # ── 关键词规则重排（九条防误召回规则）──
-            # RRF 只看相对排名，无法处理"泛化词误命中""跨域串味"等问题。
-            # 这里用 card_scoring 对候选池重新打分，再截断到 top_k。
-            items = self._rerank_with_rules(
-                query, candidates, dense_scored, top_k, dense_sim_by_id=dense_sim_by_id
+            # ── 统一排序 ──
+            # 规则分 / dense 分 / 精排分 / RRF 分归一成特征后加权求和，取代
+            # 原「规则重排 → 向量首位提回 → 精排 → 确认卡保底」四段手写分支。
+            items = await self._rank_candidates(
+                query, candidates, dense_sim_by_id, rrf_by_id, top_k
             )
-
-            # ── 精排 shadow/on（可插拔 reranker）──
-            # off（默认）：什么都不做，下面这段直接返回，行为与本模块引入前一致。
-            # shadow：规则排序照常生效，reranker 只算分写入 trace 供对比，不改变结果。
-            # on：reranker 结果替换规则排序（后续灰度阶段启用）。
-            mode = (settings.RERANKER_MODE or "off").strip().lower()
-            if mode in ("shadow", "on"):
-                items = await self._apply_reranker(
-                    query, items, candidates, dense_sim_by_id, top_k, mode, trace
-                )
 
             # 规则只看 title/one_liner/anchors 的字面重合，口语换说法时会
             # 判 0，但语义召回（Dense 相似度）可能已经确认相关。这里把
             # 「语义已确认、规则未确认」的卡标记为 dense 来源，避免上层
             # 把召回正确的卡误判成「没资料」。
-            # 精排 on 时，精排分达到确认阈值也视为相关（cross-encoder 直接看
+            # 精排分达到确认阈值也视为相关（cross-encoder 直接看
             # 「问题-正文」对，是比字面/向量更强的判别信号）。
             confirm_threshold = self._dense_confirm_threshold()
             rerank_threshold = settings.RAG_RERANK_CONFIRM_THRESHOLD
@@ -366,277 +363,6 @@ class HybridRetriever:
         except Exception as e:
             logger.error("混合检索失败 | error={}", str(e))
             return []
-
-    async def _apply_reranker(
-        self,
-        query: str,
-        items: list[KnowledgeItem],
-        candidates: list[KnowledgeItem],
-        dense_sim_by_id: dict[str, float],
-        top_k: int,
-        mode: str,
-        trace: "RetrievalTrace | None",
-    ) -> list[KnowledgeItem]:
-        """
-        对规则重排结果叠加可插拔 reranker（shadow / on）。
-
-        shadow：只计算、只记录，**返回原 items**，绝不改变排序。
-        on：用 reranker 顺序替换规则顺序（relevance_source/dense_similarity 保留）。
-        任何异常都回退到原 items，保证问答主链路不因精排失败而中断。
-
-        Args:
-            query: 检索词
-            items: 规则重排后的候选（将作为基准）
-            candidates: 融合后的候选池（reranker 输入，顺序无关）
-            dense_sim_by_id: card_id → Dense 相似度
-            top_k: 返回条数
-            mode: shadow / on
-            trace: 分阶段记录（可写 shadow 结果）
-
-        Returns:
-            生效的候选（shadow 下恒等于入参 items）
-        """
-        from src.rag.rerank import RerankCandidate
-
-        try:
-            # 精排器按后端名缓存：ONNX 模型 561MB，若每次请求都新建实例，
-            # 每次都要重新加载会话，实测 p50 从 0.8s 涨到 1.7s（且逼近超时）。
-            reranker = self._get_reranker()
-            # shadow 只用于对比，复用规则输入即可；on 要真正改排序，
-            # 必须把**完整候选池**交给精排——否则规则截断掉的卡精排看不见，
-            # 等于让精排只能在规则认可的集合里调整（失去交叉编码器的意义）。
-            source_pool = candidates if mode == "on" else items
-            pool = source_pool[: max(settings.RERANKER_TOP_N, 1)]
-            rerank_cands = [
-                RerankCandidate(
-                    card_id=it.id,
-                    card={"title": it.title, "body": it.content, "one_liner": it.one_liner},
-                    dense_similarity=dense_sim_by_id.get(it.id, 0.0),
-                )
-                for it in pool
-            ]
-            t0 = time.perf_counter()
-            result = await asyncio.wait_for(
-                reranker.rerank(query, rerank_cands, top_n=top_k),
-                timeout=settings.RERANKER_TIMEOUT_MS / 1000,
-            )
-            elapsed = time.perf_counter() - t0
-            observe("sdt_rerank_seconds", elapsed, {"mode": mode})
-            inc("sdt_rerank_total", {"outcome": "fallback" if result.fallback else "ok"})
-
-            if trace is not None:
-                # shadow 结果单独记录，不覆盖规则 rerank 字段
-                trace.rerank_shadow = [(cid, round(score, 4)) for cid, score in result.ranked]
-                trace.rerank_shadow_backend = f"{result.backend}:{mode}"
-
-            if mode == "shadow":
-                return items
-
-            # on：用完整候选池的 card_id → item 索引，让精排能把规则丢掉、
-            # 但语义/精排认为相关的卡提回来（这是「精排替代规则」的核心价值）。
-            by_id = {it.id: it for it in candidates}
-            rerank_score_by_id = dict(result.ranked)
-            ordered = [by_id[cid] for cid, _ in result.ranked if cid in by_id]
-            seen = {it.id for it in ordered}
-            ordered.extend(it for it in candidates if it.id not in seen)
-            # 回写精排分与召回相似度：下游相关性确认/置信度要用。
-            # dense 只在 map 里有值时才覆盖，避免把 sparse-only 卡的现有分清零。
-            for it in ordered:
-                it.rerank_score = float(rerank_score_by_id.get(it.id, 0.0))
-                if it.id in dense_sim_by_id:
-                    it.dense_similarity = float(dense_sim_by_id[it.id])
-            # ── 规则确认卡保底 ──
-            # cross-encoder 只看 title+body，卡片标题若不含用户的口语说法
-            # （如「新建运单需要配置些什么」对 order-task-create），CE 会低估、
-            # 被泛词噪声卡挤出 top_k——而规则靠 anchors 恰恰确认了它是对的。
-            # 精排可以调整顺序，但不应把规则已确认的卡整个挤出候选窗口。
-            # 做法：规则确认卡（relevance>0）不在前 top_k 时，替换掉窗口内
-            # 分数最低、且未被规则确认的卡，保住覆盖面（Recall）。
-            ordered = self._keep_confirmed_in_window(
-                ordered, top_k, rerank_score_by_id,
-            )
-            return ordered[:top_k]
-
-        except Exception as e:
-            # 超时/模型缺失/后端异常：shadow 无所谓，on 也必须回退规则。
-            inc("sdt_rerank_total", {"outcome": "error"})
-            # 永久性失败（模型缺失/损坏）只告警一次，避免每请求刷屏；
-            # 瞬时失败（超时/推理异常）每次都记，便于发现偶发退化。
-            from src.rag.rerank.base import RerankerUnavailable
-
-            if isinstance(e, RerankerUnavailable):
-                if not getattr(self, "_rerank_unavailable_warned", False):
-                    self._rerank_unavailable_warned = True
-                    logger.warning(
-                        "精排不可用（永久性），后续请求静默回退规则 | mode={} | error={} | "
-                        "修复模型或设 RERANKER_MODE=off 后重启",
-                        mode, str(e) or e.__class__.__name__,
-                    )
-                else:
-                    logger.debug("精排不可用，回退规则 | error={}", str(e))
-            else:
-                logger.warning(
-                    "精排未生效，保留规则排序 | mode={} | error={} | detail={}",
-                    mode, str(e) or e.__class__.__name__, repr(e),
-                )
-            return items
-
-    @staticmethod
-    def _keep_confirmed_in_window(
-        ordered: list[KnowledgeItem],
-        top_k: int,
-        rerank_score_by_id: dict[str, float],
-    ) -> list[KnowledgeItem]:
-        """
-        精排后保证「规则确认卡」不被挤出前 top_k。
-
-        cross-encoder 只看 title+body，卡片标题不含用户口语说法时会被低估；
-        而规则通过 anchors 确认过它相关。精排可以调整顺序，但不该把规则
-        已确认的卡整个挤出候选窗口。这里把窗口外、分数最低、且未被规则
-        确认的卡让位给确认卡（全部确认卡已在窗口内时原样返回）。
-
-        Args:
-            ordered: 精排后的完整候选（升序为 CE 分）
-            top_k: 返回窗口大小
-            rerank_score_by_id: card_id → 精排分（用于挑最低分的让位卡）
-
-        Returns:
-            调整后的候选（前 top_k 保证包含所有规则确认卡，若数量不超过 top_k）
-        """
-        if top_k <= 0 or not ordered:
-            return ordered
-
-        def _score(it: KnowledgeItem) -> float:
-            return rerank_score_by_id.get(it.id, it.rerank_score)
-
-        window = ordered[:top_k]
-        tail = list(ordered[top_k:])
-        # 窗口外、被规则确认的卡，按精排分从高到低拉回
-        outside_confirmed = sorted(
-            (it for it in tail if it.relevance > 0), key=_score, reverse=True,
-        )
-        if not outside_confirmed:
-            return ordered
-
-        for cand in outside_confirmed:
-            # 让位：窗口内未被规则确认、精排分最低者
-            victims = [it for it in window if it.relevance <= 0]
-            if not victims:
-                break
-            victim = min(victims, key=_score)
-            window.remove(victim)
-            window.append(cand)
-
-        # 窗口按精排分重排；尾部保持原相对顺序
-        window.sort(key=_score, reverse=True)
-        in_window = {it.id for it in window}
-        tail = [it for it in tail if it.id not in in_window]
-        return window + tail
-
-    def _rerank_with_rules(
-        self,
-        query: str,
-        items: list[KnowledgeItem],
-        dense_scored: list[tuple[KnowledgeItem, float]],
-        top_k: int,
-        dense_sim_by_id: dict[str, float] | None = None,
-    ) -> list[KnowledgeItem]:
-        """
-        用九条关键词规则对候选集重排。
-
-        只重排已有候选，不改变候选集；若规则打分全部低于阈值，
-        回退到原向量排序，避免规则配置缺失时把结果清空。
-
-        Args:
-            query: 查询文本
-            items: 向量/关键词召回后的候选
-            dense_scored: 带相似度分数的候选（用于回退）
-            top_k: 返回条数
-            dense_sim_by_id: card_id → Dense 相似度（回填到候选上）
-
-        Returns:
-            重排后的知识条目
-        """
-        try:
-            from src.rag.card_scoring import card_to_dict
-
-            scorer = self._get_scorer()
-            corpus = self._load_corpus()
-
-            # 重排优先用全库原始卡片：向量库往返会丢失 one_liner 等字段，
-            # 导致分数失真。按 card_id 从全库取原始 dict。
-            if corpus:
-                by_cid = {c["card_id"]: c for c in corpus}
-                card_dicts = []
-                item_by_cid = {}
-                for it in items:
-                    cid = it.id
-                    item_by_cid[cid] = it
-                    card_dicts.append(by_cid.get(cid) or card_to_dict(it))
-            else:
-                card_dicts = [card_to_dict(it) for it in items]
-                item_by_cid = {card_to_dict(it)["card_id"]: it for it in items}
-
-            scorer.fit(corpus if corpus else card_dicts)
-
-            ranked = scorer.rank(query, card_dicts, top_k=len(card_dicts))
-            if not ranked:
-                # 规则分全部低于阈值：可能是配置缺失或新业务未接入，
-                # 此时信任向量召回，不做干预。但由于不是规则确认的相关卡，
-                # 首卡相关性标记为 0，交给上层据此判定是否算成功。
-                logger.warning(
-                    "规则重排无命中，回退向量排序 | candidates={}",
-                    len(items),
-                )
-                fallback = items[:top_k]
-                self._mark_relevance(fallback, 0.0)
-                self._fill_dense_similarity(fallback, dense_sim_by_id or {})
-                return fallback
-
-            # 按重排后的 card_id 顺序还原 KnowledgeItem
-            reranked = [item_by_cid[d["card_id"]] for _, d in ranked
-                        if d["card_id"] in item_by_cid]
-
-            # 重排结果之后，补齐规则未覆盖的候选（保持原有相对顺序）
-            seen = {it.id for it in reranked}
-            for it in items:
-                if it.id not in seen:
-                    reranked.append(it)
-
-            # 写入相关性：规则已按分降序且过了阈值，首卡取实际规则分，
-            # 其余候选分递减标记（不参与成功判定，仅首卡有意义）。
-            score_by_cid = {d["card_id"]: s for s, d in ranked}
-            for it in reranked:
-                it.relevance = float(score_by_cid.get(it.id, 0.0))
-
-            # 回填 Dense 相似度：重排换了顺序、也可能把 Sparse 进来的
-            # 候选顶上来，相关性判定必须按卡自己的语义分判断。
-            self._fill_dense_similarity(reranked, dense_sim_by_id or {})
-
-            # ── 重排压制保护 ──
-            # 规则只看字面重合，当它把「向量第 1」压到很靠后、而向量第 1
-            # 语义上明显更相关时，属于规则误伤（实测：「顺店通 这个标签怎么用」
-            # 向量第 1 的正确卡被规则压到第 4）。此时把向量首位提回第 1，
-            # 其余保持规则序，既不推翻规则的整体判断，也不丢最可靠的语义信号。
-            reranked = self._protect_top_dense_hit(
-                reranked, dense_scored, dense_sim_by_id or {}
-            )
-
-            logger.debug(
-                "规则重排完成 | before={} | after={} | top_score={:.2f}",
-                items[0].title[:20] if items else "",
-                reranked[0].title[:20] if reranked else "",
-                reranked[0].relevance if reranked else 0.0,
-            )
-            return reranked[:top_k]
-
-        except Exception as e:
-            # 重排是增强能力，失败不应影响主检索链路
-            logger.warning("规则重排失败，回退向量排序 | error={}", str(e))
-            fallback = items[:top_k]
-            self._mark_relevance(fallback, 0.0)
-            self._fill_dense_similarity(fallback, dense_sim_by_id or {})
-            return fallback
 
     @staticmethod
     def _aggregate_dense_by_card(
@@ -810,22 +536,227 @@ class HybridRetriever:
             )
         return items + added
 
-    @staticmethod
-    def _protect_top_dense_hit(
-        reranked: list[KnowledgeItem],
-        dense_scored: list[tuple[KnowledgeItem, float]],
-        dense_sim_by_id: dict[str, float],
-    ) -> list[KnowledgeItem]:
-        """向量首位保护（实现见 src.rag.fusion.protect_top_dense_hit）。"""
-        from src.rag.fusion import protect_top_dense_hit
-
-        return protect_top_dense_hit(reranked, dense_scored, dense_sim_by_id)
-
-    @staticmethod
-    def _mark_relevance(items: list[KnowledgeItem], value: float) -> None:
+    def _mark_relevance(self, items: list[KnowledgeItem], value: float) -> None:
         """把一批候选的相关性统一置为指定值（无规则确认时用 0）。"""
         for it in items:
             it.relevance = value
+
+    async def _rank_candidates(
+        self,
+        query: str,
+        candidates: list[KnowledgeItem],
+        dense_sim_by_id: dict[str, float],
+        rrf_by_id: dict[str, float],
+        top_k: int,
+    ) -> list[KnowledgeItem]:
+        """
+        统一排序：把规则分 / dense 分 / 精排分 / RRF 分归一后加权求和。
+
+        取代原「规则重排 → 向量首位提回 → ONNX 精排 → 规则确认卡保底」
+        四段手写分支（问题清单 #11）：四个信号作为特征进入同一个打分函数，
+        「规则压掉高 dense 卡」「CE 挤掉规则确认卡」不再靠特例修补，而是由
+        权重自然表达。
+
+        写入候选的字段保持与旧链路一致，供上层复用：
+        - `relevance` 仍是**原始规则分**（`relevance_source`/置信度按它判定）
+        - `dense_similarity` 回填 Dense 相似度
+        - `rerank_score` 写精排分（无精排时为 0）
+
+        Args:
+            query: 检索词
+            candidates: RRF 融合后的候选池
+            dense_sim_by_id: card_id → Dense 相似度
+            rrf_by_id: card_id → RRF 分
+            top_k: 返回条数
+
+        Returns:
+            按统一总分降序的候选（异常时回退 RRF 顺序，保证主链路不断）
+        """
+        from src.rag.ranking import RankFeatures, fuse_scores, load_ranking_config
+
+        try:
+            config = load_ranking_config(self._retrieval_config().ranking)
+
+            card_dicts = self._scoring_dicts(candidates)
+            rule_by_id = self._rule_scores(query, card_dicts)
+
+            if config.mode == "legacy":
+                # 应急回退：按规则分排序（无规则命中则保持 RRF 顺序）。
+                # 先判 mode 再算 CE——否则回退路径仍会加载 ONNX 多耗 1s，
+                # 而 legacy 根本不用 CE 分。
+                return self._legacy_rank(
+                    candidates, rule_by_id, dense_sim_by_id, top_k
+                )
+
+            ce_by_id = await self._ce_scores(query, candidates, dense_sim_by_id)
+
+            confirm_threshold = self._dense_confirm_threshold()
+            scored: list[tuple[float, KnowledgeItem]] = []
+            for it in candidates:
+                # 精排只覆盖前 RERANKER_TOP_N 条候选。池外候选不应拿 ce=None
+                # （那会被当成「无 CE 可用」而重归一分母，反而占便宜），
+                # 应记为 0 分参与同一量纲比较。
+                ce = None if ce_by_id is None else float(ce_by_id.get(it.id, 0.0))
+                features = RankFeatures(
+                    rule_raw=rule_by_id.get(it.id, 0.0),
+                    dense=dense_sim_by_id.get(it.id, 0.0),
+                    ce=ce,
+                    rrf=rrf_by_id.get(it.id, 0.0),
+                )
+                total = fuse_scores(features, config, confirm_threshold, self.rrf_k)
+                it.relevance = float(features.rule_raw)
+                it.dense_similarity = float(features.dense)
+                it.rerank_score = float(features.ce) if features.ce is not None else 0.0
+                scored.append((total, it))
+
+            # 近分决胜：总分落进同一档（宽度 ce_tiebreak_epsilon）时按 CE 分、
+            # 再按规则分排序。cross-encoder 直接看「问题-正文」对，是最强判别
+            # 信号；旧 on 链路本质就是 CE 排序，近平局按 CE 决胜可避免「规则
+            # 分略高但 CE 更优的卡被压下去」的回归。用 floor 分档：差值小于
+            # 一档宽必然同档（round 会在中点两侧误分）。未开精排时该键恒为 0。
+            order = {it.id: i for i, it in enumerate(candidates)}
+            eps = max(config.ce_tiebreak_epsilon, 1e-9)
+            scored.sort(
+                key=lambda x: (
+                    -int(x[0] / eps),
+                    -(x[1].rerank_score if ce_by_id is not None else 0.0),
+                    -x[1].relevance,
+                    order[x[1].id],
+                )
+            )
+            return [it for _, it in scored[:top_k]]
+
+        except Exception as e:
+            # 排序是增强能力，失败不应中断检索：回退 RRF 顺序
+            logger.warning("统一排序失败，回退 RRF 顺序 | error={}", str(e))
+            fallback = candidates[:top_k]
+            self._fill_dense_similarity(fallback, dense_sim_by_id)
+            return fallback
+
+    def _retrieval_config(self):
+        """当前检索配置快照（带缓存，供排序参数读取）。"""
+        from src.rag.card_scoring import get_config
+
+        return get_config()
+
+    def _scoring_dicts(self, candidates: list[KnowledgeItem]) -> list[dict]:
+        """
+        候选 → 打分用卡片 dict（优先全库原始卡，兜底候选适配）。
+
+        向量库往返会丢 one_liner 等字段，直接拿适配 dict 打分会让规则分失真。
+        """
+        from src.rag.card_scoring import card_to_dict
+
+        corpus = self._load_corpus()
+        by_cid = {c["card_id"]: c for c in corpus} if corpus else {}
+        return [by_cid.get(it.id) or card_to_dict(it) for it in candidates]
+
+    def _rule_scores(self, query: str, card_dicts: list[dict]) -> dict[str, float]:
+        """用全库 IDF 计算每张候选的规则分（未过阈值也保留原始分）。"""
+        scorer = self._get_scorer()
+        corpus = self._load_corpus()
+        scorer.fit(corpus if corpus else card_dicts)
+        return {d["card_id"]: float(scorer.score(query, d)) for d in card_dicts}
+
+    async def _ce_scores(
+        self,
+        query: str,
+        candidates: list[KnowledgeItem],
+        dense_sim_by_id: dict[str, float],
+    ) -> dict[str, float] | None:
+        """
+        取 cross-encoder 精排分（RERANKER_MODE=off 或后端为 rule 时返回 None）。
+
+        shadow 已并入：配置值保留兼容，但统一排序下「精排分总是参与打分」，
+        不再有「只算分不生效」的对比态。
+
+        Returns:
+            card_id → CE 分；无精排时为 None（该特征缺席，不拉低总分）
+        """
+        from src.rag.rerank import RerankCandidate
+
+        mode = (settings.RERANKER_MODE or "off").strip().lower()
+        backend = (settings.RERANKER_BACKEND or "rule").strip().lower()
+        if mode == "shadow" and not getattr(self, "_shadow_warned", False):
+            # 统一排序没有「只算分不生效」的对比态；旧配置值 once 提示后按 on 处理。
+            self._shadow_warned = True
+            logger.info(
+                "RERANKER_MODE=shadow 已并入统一排序（精排分始终参与打分）；"
+                "如需对比请改用 scripts/ab_rerank.py"
+            )
+        if mode == "off" or backend == "rule":
+            return None
+
+        try:
+            # 精排器按后端名缓存：ONNX 模型 561MB，若每次请求都新建实例，
+            # 每次都要重新加载会话，实测 p50 从 0.8s 涨到 1.7s（且逼近超时）。
+            reranker = self._get_reranker()
+            # 精排必须看到**完整候选池**：否则被 RRF 截断的卡 CE 看不见，
+            # 等于让精排只能在少数卡里调整（失去交叉编码器的意义）。
+            # 同时宽池也是旧 on 链路的口径，避免「同卡因 pool 不同而换分」。
+            pool = candidates[: max(settings.RERANKER_TOP_N, 1)]
+            rerank_cands = [
+                RerankCandidate(
+                    card_id=it.id,
+                    card={"title": it.title, "body": it.content, "one_liner": it.one_liner},
+                    dense_similarity=dense_sim_by_id.get(it.id, 0.0),
+                )
+                for it in pool
+            ]
+            t0 = time.perf_counter()
+            result = await asyncio.wait_for(
+                reranker.rerank(query, rerank_cands, top_n=len(pool)),
+                timeout=settings.RERANKER_TIMEOUT_MS / 1000,
+            )
+            observe("sdt_rerank_seconds", time.perf_counter() - t0, {"mode": mode})
+            inc("sdt_rerank_total", {"outcome": "fallback" if result.fallback else "ok"})
+            if result.fallback:
+                return None
+            return dict(result.ranked)
+        except Exception as e:
+            inc("sdt_rerank_total", {"outcome": "error"})
+            self._warn_rerank_failure(e, mode)
+            return None
+
+    def _warn_rerank_failure(self, e: Exception, mode: str) -> None:
+        """永久性失败（模型缺失/损坏）只告警一次，瞬时失败每次都记。"""
+        from src.rag.rerank.base import RerankerUnavailable
+
+        if isinstance(e, RerankerUnavailable):
+            if not getattr(self, "_rerank_unavailable_warned", False):
+                self._rerank_unavailable_warned = True
+                logger.warning(
+                    "精排不可用（永久性），统一排序将不用 CE 特征 | mode={} | error={} | "
+                    "修复模型或设 RERANKER_MODE=off 后重启",
+                    mode, str(e) or e.__class__.__name__,
+                )
+            else:
+                logger.debug("精排不可用，跳过 CE 特征 | error={}", str(e))
+        else:
+            logger.warning(
+                "精排未生效，跳过 CE 特征 | mode={} | error={} | detail={}",
+                mode, str(e) or e.__class__.__name__, repr(e),
+            )
+
+    def _legacy_rank(
+        self,
+        candidates: list[KnowledgeItem],
+        rule_by_id: dict[str, float],
+        dense_sim_by_id: dict[str, float],
+        top_k: int,
+    ) -> list[KnowledgeItem]:
+        """
+        应急回退（ranking.mode=legacy）：按原始规则分排序。
+
+        无规则命中时保持 RRF 顺序；与旧 `_rerank_with_rules` 的口径一致，
+        用于统一排序出问题时一键回退（非 shadow 对比态）。
+        """
+        ordered = list(candidates)
+        ordered.sort(key=lambda it: rule_by_id.get(it.id, 0.0), reverse=True)
+        for it in ordered:
+            it.relevance = float(rule_by_id.get(it.id, 0.0))
+        self._fill_dense_similarity(ordered, dense_sim_by_id)
+        return ordered[:top_k]
 
     def _get_scorer(self):
         """惰性初始化打分器（配置缺失时抛错会被上层捕获）"""
@@ -843,6 +774,9 @@ class HybridRetriever:
         （仅增删文件才变），会导致改卡后缓存不刷新。这里取所有 yaml
         文件 mtime 的最大值 + 文件数作为签名——改内容、增删文件都能感知。
 
+        用 os.scandir 递归而非 Path.rglob：DirEntry 的 stat 走同一趟目录
+        遍历的数据，省掉 rglob 为每个文件再做一次 stat 的系统调用。
+
         Args:
             cards_dir: 卡片根目录
 
@@ -853,17 +787,25 @@ class HybridRetriever:
             return (0, 0.0)
         count = 0
         max_mtime = 0.0
-        try:
-            for p in cards_dir.rglob("*.yaml"):
-                try:
-                    st = p.stat()
-                except OSError:
-                    continue
-                count += 1
-                if st.st_mtime > max_mtime:
-                    max_mtime = st.st_mtime
-        except OSError:
-            pass
+        stack = [str(cards_dir)]
+        while stack:
+            current = stack.pop()
+            try:
+                with os.scandir(current) as entries:
+                    for ent in entries:
+                        try:
+                            # 一次 stat 同时判目录与取 mtime，避免重复系统调用
+                            st = ent.stat(follow_symlinks=False)
+                        except OSError:
+                            continue
+                        if stat.S_ISDIR(st.st_mode):
+                            stack.append(ent.path)
+                        elif ent.name.endswith(".yaml"):
+                            count += 1
+                            if st.st_mtime > max_mtime:
+                                max_mtime = st.st_mtime
+            except OSError:
+                continue
         return (count, max_mtime)
 
     def _load_corpus(self) -> list[dict]:
@@ -874,18 +816,24 @@ class HybridRetriever:
         结果缓存在实例上避免每轮重读；以「yaml 文件数 + 最大 mtime」为签名，
         改卡内容或增删文件后自动重新加载，无需重启进程。
 
+        一次检索会经由规则打分/正文回填/过期过滤/关联扩展/精排多次调用本
+        方法，每次 rglob+stat 全库属于纯浪费。因此签名本身也带 TTL：距上次
+        签名计算不足 RAG_CORPUS_SIG_TTL 秒时直接复用缓存语料，不扫盘。
+
         Returns:
             全库卡片 dict 列表；加载失败时返回空列表
         """
         from pathlib import Path
 
+        ttl = settings.RAG_CORPUS_SIG_TTL
+        if self._corpus is not None and (time.monotonic() - self._corpus_sig_at) < ttl:
+            return self._corpus
+
         cards_dir = Path("data/cards")
         signature = self._corpus_signature(cards_dir)
+        self._corpus_sig_at = time.monotonic()
 
-        if (
-            getattr(self, "_corpus", None) is not None
-            and getattr(self, "_corpus_sig", None) == signature
-        ):
+        if self._corpus is not None and self._corpus_sig == signature:
             return self._corpus
 
         import yaml
@@ -957,10 +905,11 @@ class HybridRetriever:
         filters: dict[str, Any] | None,
     ) -> list[KnowledgeItem]:
         """
-        执行 Sparse（关键词）检索
+        执行 Sparse（关键词）检索。
 
-        从查询中提取中文 n-gram 关键词，通过 ChromaDB 的文档内字面匹配召回。
-        该路径不依赖 embedding，与 Dense 检索形成互补。
+        走进程内 BM25 倒排（src/rag/bm25.py），不再对 Chroma 做全库
+        `$contains` 扫描：卡量增长时只在命中 token 的 posting 上打分，
+        不随总卡数线性放大读放大。该路径不依赖 embedding，与 Dense 互补。
 
         Args:
             query: 查询文本
@@ -968,19 +917,19 @@ class HybridRetriever:
             filters: 过滤条件
 
         Returns:
-            知识条目列表
+            知识条目列表（按 BM25 分降序）
         """
         try:
-            keywords = self._extract_keywords(query)
-            if not keywords:
+            index = self._get_bm25_index()
+            if index is None or index.n_docs == 0:
                 return []
-
-            results = await self.vectorstore.search_by_keywords(
-                keywords=keywords,
-                top_k=top_k,
-                filters=filters,
+            # 查询侧用 extract_keywords（去重、折叠包含碎片、≤8 个高区分度词），
+            # 与旧 $contains 通道「少数精确词 OR」的口径一致；直接把 tokenize
+            # 全量 n-gram 交给 BM25 会让长问句展开出几十个弱 token、稀释排序。
+            hits = index.search(
+                self._extract_keywords(query), top_k=top_k, filters=filters
             )
-            return results
+            return [self._bm25_item(card) for _, card in hits]
         except RetrievalStageError:
             raise
         except Exception as e:
@@ -990,6 +939,47 @@ class HybridRetriever:
             logger.error("Sparse 检索失败 | error={}", str(e))
             inc("sdt_retrieval_stage_errors_total", {"stage": "sparse"})
             return []
+
+    def _get_bm25_index(self):
+        """
+        取（或重建）当前全库的 BM25 索引。
+
+        索引与全库语料同生命周期：语料由 `_load_corpus` 按「文件数 + 最大
+        mtime」签名缓存，签名变化时 `_load_corpus` 会重载，这里据语料
+        对象身份判断是否重建索引（246 卡构建 <10ms）。
+        """
+        from src.rag.bm25 import DEFAULT_B, DEFAULT_FIELD_WEIGHTS, BM25Index
+        from src.rag.card_scoring import get_config
+
+        corpus = self._load_corpus() or []
+        cached_src = getattr(self, "_bm25_src", None)
+        if cached_src is corpus and getattr(self, "_bm25_index", None) is not None:
+            return self._bm25_index
+
+        cfg = get_config()
+        weights = cfg.bm25_field_weights or DEFAULT_FIELD_WEIGHTS
+        self._bm25_index = BM25Index(
+            corpus,
+            tokenize=self._tokenize,
+            k1=cfg.bm25_k1 or 1.5,
+            b=cfg.bm25_b if cfg.bm25_b is not None else DEFAULT_B,
+            field_weights=weights,
+        )
+        self._bm25_src = corpus
+        return self._bm25_index
+
+    def _bm25_item(self, card: dict) -> KnowledgeItem:
+        """BM25 返回的卡片 dict → KnowledgeItem（补齐 exact-hit 逻辑所需字段）。"""
+        from src.rag.card_loader import to_knowledge_item
+
+        return to_knowledge_item(card)
+
+    @staticmethod
+    def _tokenize(text: str) -> list[str]:
+        """检索分词（实现见 src.rag.keywords.tokenize），查询与文档共用。"""
+        from src.rag.keywords import tokenize
+
+        return tokenize(text)
 
     @staticmethod
     def _extract_keywords(query: str) -> list[str]:
@@ -1098,61 +1088,3 @@ class HybridRetriever:
             当前 provider 下用于「语义确认」的余弦相似度阈值
         """
         return dense_confirm_threshold(self.provider_manager)
-
-
-class SimpleRetriever:
-    """
-    简单检索器
-
-    仅使用 Dense 检索，适用于快速原型开发。
-    """
-
-    def __init__(
-        self,
-        vectorstore: ChromaVectorStore | None = None,
-        embedding: EmbeddingService | None = None,
-    ):
-        """
-        初始化简单检索器
-
-        Args:
-            vectorstore: 向量存储实例
-            embedding: Embedding 服务实例
-        """
-        self.vectorstore = vectorstore or ChromaVectorStore()
-        self.embedding = embedding or EmbeddingService()
-
-    async def retrieve(
-        self,
-        query: str,
-        top_k: int = 5,
-        threshold: float | None = None,
-        filters: dict[str, Any] | None = None,
-    ) -> list[KnowledgeItem]:
-        """
-        执行检索
-
-        Args:
-            query: 查询文本
-            top_k: 返回数量
-            threshold: 余弦相似度阈值，默认使用配置的通用阈值
-            filters: 过滤条件
-
-        Returns:
-            知识条目列表
-        """
-        if threshold is None:
-            threshold = settings.RAG_THRESHOLD_GENERAL
-
-        try:
-            query_embedding = await self.embedding.embed_query(query)
-            results = await self.vectorstore.search(
-                query=query_embedding,
-                top_k=top_k,
-                threshold=threshold,
-                filters=filters,
-            )
-            return results
-        except Exception as e:
-            logger.error("检索失败 | error={}", str(e))
-            return []

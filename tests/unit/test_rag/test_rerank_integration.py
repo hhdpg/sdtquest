@@ -1,20 +1,19 @@
-"""精排接入主链路（shadow / on）测试。
+"""统一排序接入主链路测试（#11）。
 
-核心保证：
-    · off（默认）下 retrieve 行为与接入前逐位一致，不构造 reranker、不加载模型
-    · shadow 下排序完全不变，只在 trace 写入 rerank_shadow
-    · on 下按 reranker 顺序替换，但保留每张卡的 relevance/dense_similarity
-    · reranker 失败/超时时回退规则，问答不断
+替代原 shadow/on 精排接入测试：
+    · off / 后端 rule：不用 CE 特征，排序仍可用（rule+dense+rrf）
+    · 精排可用：CE 分作为特征参与总分
+    · 精排失败/缺失：CE 特征缺席，不拉低总分、不丢卡
+    · legacy 模式：回退按规则分排序
 """
 
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
+from src.domain.models import KnowledgeItem
 from src.rag.rerank.base import RerankResult
 from src.rag.retriever import HybridRetriever
-from src.rag.trace import RetrievalTrace
-from src.domain.models import KnowledgeItem
 
 PA = pytest.mark.asyncio
 
@@ -30,187 +29,118 @@ def _items() -> list[KnowledgeItem]:
 @pytest.fixture
 def retriever(monkeypatch):
     r = HybridRetriever(vectorstore=MagicMock(), embedding=MagicMock())
-    # 规则重排：固定返回 a→b→c
-    monkeypatch.setattr(
-        r, "_rerank_with_rules",
-        lambda q, items, ds, k, dense_sim_by_id=None: items[:k],
-    )
     monkeypatch.setattr(r, "_load_corpus", lambda: [])
+    monkeypatch.setattr(
+        r, "_scoring_dicts",
+        lambda cands: [{"card_id": it.id, "title": it.title} for it in cands],
+    )
+    # 默认规则分 a>b>c
+    monkeypatch.setattr(r, "_rule_scores", lambda q, cards: {"a": 8.0, "b": 4.0, "c": 1.0})
     return r
 
 
+def _rrf() -> dict[str, float]:
+    return {"a": 0.03, "b": 0.02, "c": 0.01}
+
+
 @PA
-async def test_off_mode_never_builds_reranker(retriever, monkeypatch):
-    """off 下 retrieve 不进入精排分支，因此不会构造 reranker。"""
+async def test_ce_absent_uses_rule_and_dense(retriever, monkeypatch):
+    """精排关闭时 CE 特征缺席，排序由规则+dense+rrf 决定。"""
     from src.config import settings
 
     monkeypatch.setattr(settings, "RERANKER_MODE", "off")
-    called = {"create": 0}
-
-    import src.rag.rerank as rr
-
-    orig = rr.create_reranker
-
-    def spy(*a, **k):
-        called["create"] += 1
-        return orig(*a, **k)
-
-    monkeypatch.setattr(rr, "create_reranker", spy)
-
-    # 直接跑真实 retrieve 的精排判定分支等价物：off 时不调用 _apply_reranker
-    mode = (settings.RERANKER_MODE or "off").strip().lower()
-    items = _items()
-    trace = RetrievalTrace(query="q")
-    if mode in ("shadow", "on"):
-        items = await retriever._apply_reranker("q", items, items, {}, 3, mode, trace)
-
-    assert called["create"] == 0
-    assert trace.rerank_shadow == []
+    dense = {"a": 0.70, "b": 0.30, "c": 0.10}
+    out = await retriever._rank_candidates("q", _items(), dense, _rrf(), 3)
+    assert [it.id for it in out] == ["a", "b", "c"]
+    # relevance 保留原始规则分
+    assert out[0].relevance == 8.0
+    assert out[0].rerank_score == 0.0
 
 
 @PA
-async def test_shadow_keeps_order_and_records_trace(retriever, monkeypatch):
+async def test_ce_feature_lifts_semantic_card(retriever, monkeypatch):
+    """规则分低的卡若 CE 分高，可在总分上反超（不再靠手写保底分支）。"""
     from src.config import settings
 
-    monkeypatch.setattr(settings, "RERANKER_MODE", "shadow")
-
+    monkeypatch.setattr(settings, "RERANKER_MODE", "on")
+    monkeypatch.setattr(settings, "RERANKER_BACKEND", "onnx")
     fake = MagicMock()
     fake.rerank = AsyncMock(return_value=RerankResult(
-        ranked=[("c", 0.9), ("a", 0.8), ("b", 0.7)], backend="onnx", mode="shadow",
+        ranked=[("c", 0.95), ("a", 0.10), ("b", 0.05)], backend="onnx", mode="on",
     ))
-    monkeypatch.setattr("src.rag.rerank.create_reranker", lambda **kw: fake)
+    monkeypatch.setattr(retriever, "_get_reranker", lambda: fake)
 
-    items = _items()  # 规则顺序 a,b,c
-    trace = RetrievalTrace(query="q")
-    out = await retriever._apply_reranker("q", items, items, {}, 3, "shadow", trace)
-
-    # shadow：排序不变
-    assert [it.id for it in out] == ["a", "b", "c"]
-    # 但 reranker 结果写入了 trace
-    assert [cid for cid, _ in trace.rerank_shadow] == ["c", "a", "b"]
-    assert trace.rerank_shadow_backend == "onnx:shadow"
+    dense = {"a": 0.50, "b": 0.50, "c": 0.50}
+    out = await retriever._rank_candidates("q", _items(), dense, _rrf(), 3)
+    # c 规则分最低，但 CE 高 → 总分最高
+    assert out[0].id == "c"
+    assert out[0].rerank_score == pytest.approx(0.95)
 
 
 @PA
-async def test_on_applies_reranker_order_but_keeps_scores(retriever, monkeypatch):
-    items = _items()
-    items[0].relevance, items[0].dense_similarity = 5.0, 0.61
-    fake = MagicMock()
-    fake.rerank = AsyncMock(return_value=RerankResult(
-        ranked=[("c", 0.9), ("a", 0.8), ("b", 0.7)], backend="onnx", mode="on",
-    ))
-    monkeypatch.setattr("src.rag.rerank.create_reranker", lambda **kw: fake)
+async def test_rerank_failure_falls_back_without_ce(retriever, monkeypatch):
+    """精排异常：CE 特征缺席，剩余的规则+dense 仍给出排序，不丢卡。"""
+    from src.config import settings
 
-    trace = RetrievalTrace(query="q")
-    out = await retriever._apply_reranker("q", items, items, {}, 3, "on", trace)
-
-    assert [it.id for it in out] == ["c", "a", "b"]
-    # 保留原卡的分数，不被覆盖
-    a = next(it for it in out if it.id == "a")
-    assert a.relevance == 5.0 and a.dense_similarity == 0.61
-
-
-@PA
-async def test_on_failure_falls_back_to_rule_order(retriever, monkeypatch):
+    monkeypatch.setattr(settings, "RERANKER_MODE", "on")
+    monkeypatch.setattr(settings, "RERANKER_BACKEND", "onnx")
     fake = MagicMock()
     fake.rerank = AsyncMock(side_effect=RuntimeError("model down"))
-    monkeypatch.setattr("src.rag.rerank.create_reranker", lambda **kw: fake)
+    monkeypatch.setattr(retriever, "_get_reranker", lambda: fake)
 
-    items = _items()
-    out = await retriever._apply_reranker("q", items, items, {}, 3, "on", None)
-    assert [it.id for it in out] == ["a", "b", "c"]
+    dense = {"a": 0.6, "b": 0.5, "c": 0.4}
+    out = await retriever._rank_candidates("q", _items(), dense, _rrf(), 3)
+    assert len(out) == 3
+    assert all(it.rerank_score == 0.0 for it in out)
 
 
 @PA
-async def test_shadow_model_missing_does_not_break(retriever, monkeypatch):
-    """模型缺失（RerankerUnavailable）时 shadow 静默跳过，问答不受影响。"""
+async def test_reranker_unavailable_warns_once(retriever, monkeypatch):
+    from loguru import logger
+
     from src.rag.rerank.base import RerankerUnavailable
 
+    from src.config import settings
+
+    monkeypatch.setattr(settings, "RERANKER_MODE", "on")
+    monkeypatch.setattr(settings, "RERANKER_BACKEND", "onnx")
     fake = MagicMock()
     fake.rerank = AsyncMock(side_effect=RerankerUnavailable("no model"))
-    monkeypatch.setattr("src.rag.rerank.create_reranker", lambda **kw: fake)
+    monkeypatch.setattr(retriever, "_get_reranker", lambda: fake)
 
-    items = _items()
-    trace = RetrievalTrace(query="q")
-    out = await retriever._apply_reranker("q", items, items, {}, 3, "shadow", trace)
+    calls: list[str] = []
+    sink_id = logger.add(lambda m: calls.append(m.record["message"]), level="WARNING")
+    try:
+        for _ in range(5):
+            await retriever._rank_candidates("q", _items(), {}, _rrf(), 3)
+    finally:
+        logger.remove(sink_id)
+    warnings = [m for m in calls if "精排不可用" in m]
+    assert len(warnings) == 1
+
+
+@PA
+async def test_missing_ce_does_not_lower_score(retriever):
+    """缺 CE 时按可用特征重新归一：a 的总分不应因「没有精排」被压低到 0。"""
+    out = await retriever._rank_candidates("q", _items(), {"a": 0.6}, _rrf(), 1)
+    assert out and out[0].id == "a"
+
+
+@PA
+async def test_legacy_mode_sorts_by_rule_without_ce(retriever, monkeypatch):
+    """ranking.mode=legacy 时按原始规则分排序，且不计算 CE（省掉精排开销）。"""
+    called = {"ce": 0}
+
+    async def boom(*a, **k):
+        called["ce"] += 1
+        return {}
+
+    monkeypatch.setattr(
+        retriever, "_retrieval_config",
+        lambda: MagicMock(ranking={"mode": "legacy"}),
+    )
+    monkeypatch.setattr(retriever, "_ce_scores", boom)
+
+    out = await retriever._rank_candidates("q", _items(), {"c": 0.9}, _rrf(), 3)
     assert [it.id for it in out] == ["a", "b", "c"]
-    assert trace.rerank_shadow == []
-
-
-class TestKeepConfirmedInWindow:
-    """精排不得把规则确认卡挤出候选窗口"""
-    def _mk(self, cid, relevance, ce):
-        it = KnowledgeItem(id=cid, type="manual", title=cid, content=cid)
-        it.relevance = relevance
-        it.rerank_score = ce
-        return it
-
-    def test_confirmed_outside_window_pulled_in(self):
-        """gold 被精排低分挤到窗口外，但规则确认过 → 拉回窗口。"""
-        gold = self._mk("gold", relevance=8.0, ce=0.36)   # 规则确认，CE 低
-        n1 = self._mk("n1", relevance=0.0, ce=0.60)
-        n2 = self._mk("n2", relevance=0.0, ce=0.30)
-        n3 = self._mk("n3", relevance=0.0, ce=0.20)
-        ordered = [n1, n2, n3, gold]
-        out = HybridRetriever._keep_confirmed_in_window(
-            ordered, top_k=3, rerank_score_by_id={it.id: it.rerank_score for it in ordered},
-        )
-        window_ids = [it.id for it in out[:3]]
-        assert "gold" in window_ids
-        # 让位的是窗口内精排分最低的未确认卡 n3
-        assert "n3" not in window_ids
-
-    def test_all_confirmed_in_window_untouched(self):
-        a = self._mk("a", relevance=5.0, ce=0.9)
-        b = self._mk("b", relevance=1.0, ce=0.8)
-        ordered = [a, b]
-        out = HybridRetriever._keep_confirmed_in_window(
-            ordered, top_k=3, rerank_score_by_id={"a": 0.9, "b": 0.8},
-        )
-        assert [it.id for it in out] == ["a", "b"]
-
-    def test_no_confirmed_outside_untouched(self):
-        a = self._mk("a", relevance=0.0, ce=0.9)
-        b = self._mk("b", relevance=0.0, ce=0.8)
-        ordered = [a, b]
-        out = HybridRetriever._keep_confirmed_in_window(
-            ordered, top_k=1, rerank_score_by_id={"a": 0.9, "b": 0.8},
-        )
-        assert [it.id for it in out] == ["a", "b"]
-
-
-class TestPermanentRerankFailure:
-    """模型缺失/损坏属永久失败：回退规则只告警一次，不每请求刷屏"""
-
-    def _retriever(self, monkeypatch):
-        from src.rag.rerank.base import RerankerUnavailable
-
-        r = HybridRetriever(vectorstore=MagicMock(), embedding=MagicMock())
-        fake = MagicMock()
-        fake.rerank = AsyncMock(side_effect=RerankerUnavailable("no model"))
-        monkeypatch.setattr(r, "_get_reranker", lambda: fake)
-        return r
-
-    @PA
-    async def test_on_mode_falls_back_to_rule(self, monkeypatch):
-        r = self._retriever(monkeypatch)
-        items = _items()
-        out = await r._apply_reranker("q", items, items, {}, 3, "on", RetrievalTrace(query="q"))
-        # on 下精排不可用 → 完整回退规则顺序，不能丢卡
-        assert [it.id for it in out] == ["a", "b", "c"]
-
-    @PA
-    async def test_warns_only_once(self, monkeypatch):
-        from loguru import logger
-
-        r = self._retriever(monkeypatch)
-        items = _items()
-        calls: list[str] = []
-        sink_id = logger.add(lambda m: calls.append(m.record["message"]), level="WARNING")
-        try:
-            for _ in range(5):
-                await r._apply_reranker("q", items, items, {}, 3, "on", None)
-        finally:
-            logger.remove(sink_id)
-        warnings = [m for m in calls if "精排不可用" in m]
-        assert len(warnings) == 1
+    assert called["ce"] == 0, "legacy 回退不应调用精排"
