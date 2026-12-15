@@ -605,6 +605,9 @@ class BotHandler:
             sender_id[:10], feedback, record_id,
         )
 
+        # 评测样本回流（#27）：文本反馈同样落成回归样本
+        self.capture_feedback_case(record_id, feedback)
+
         # 负面文字反馈（没解决/答非所问等）→ 自动进审核队列
         if negative:
             self.enqueue_review_draft(record_id, reason=text[:40])
@@ -614,6 +617,51 @@ class BotHandler:
             else "已标记为「已解决」，谢谢反馈！"
         )
         await self._reply_plain(conversation_id, session_webhook, reply)
+
+    def capture_feedback_case(
+        self, record_id: str, feedback: str, reason: str = "",
+    ) -> None:
+        """
+        把一次反馈落成评测样本（问题清单 #27 的闭环入口）。
+
+        回库取问题/回答/进 Prompt 的卡，再写评测样本库：
+            · 已解决 + trace 有首卡 → 直接 labeled（正样本，零人工成本）；
+            · 没用 → needs_gold，等对应草稿通过时由审核动作回填 gold。
+
+        异常只记日志：反馈记录不应因为评测库故障而失败。
+
+        Args:
+            record_id: 问答记录 ID
+            feedback: resolved / useless
+            reason: 用户选择的没解决原因
+        """
+        repo = getattr(self.qa_service, "question_repo", None)
+        if repo is None or not record_id:
+            return
+        try:
+            from src.services.eval_cases import get_eval_store
+
+            found = repo.find_by_id(record_id)
+            if not found:
+                return
+            question, answer = found
+            trace = getattr(answer, "retrieval_trace", None) or {}
+            prompt_cards = trace.get("prompt_cards") if isinstance(trace, dict) else None
+            store = get_eval_store()
+            row = store.capture(
+                record_id=record_id,
+                question=getattr(question, "text", "") or "",
+                answer=getattr(answer, "text", "") or "",
+                feedback=feedback,
+                reason=reason,
+                prompt_cards=list(prompt_cards or []),
+            )
+            logger.info(
+                "评测样本已回流 | record={} | feedback={} | status={}",
+                record_id[:8], feedback, (row or {}).get("status", "-"),
+            )
+        except Exception as e:
+            logger.warning("评测样本回流失败（不影响反馈记录） | error={}", str(e))
 
     def enqueue_review_draft(self, record_id: str, reason: str = "") -> None:
         """
@@ -647,7 +695,7 @@ class BotHandler:
 
         # DraftService.generate 是 async，这里在后台任务里跑，不阻塞回复
         item = {"question": text, "count": 1, "no_match_reason": "low_relevance",
-                "feedback_reason": reason}
+                "feedback_reason": reason, "origin": "feedback", "record_id": record_id}
         try:
             asyncio.get_running_loop()
         except RuntimeError:

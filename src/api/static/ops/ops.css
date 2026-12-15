@@ -384,6 +384,21 @@ pre.code {
 /* 通用说明文字：原先只有 .field .help / .card-head .hint 有样式，
    其他位置用这两个类会退回默认字号与亮色，导致同一页面文字层级不一致 */
 .help { font-size: 11.5px; color: var(--text-mute); }
+
+/* 文档导入（#24）：文件选择 + 模块/负责人一行，下面是解析出的节清单 */
+.import-grid { display: grid; grid-template-columns: 1.4fr 1fr 1fr; gap: 14px; margin-bottom: 12px; }
+.import-actions { display: flex; align-items: center; gap: 12px; margin: 6px 0 4px; }
+.import-secs { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+.import-sec {
+  display: grid; grid-template-columns: auto 1fr auto auto; gap: 10px; align-items: center;
+  padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius);
+  background: var(--bg-soft); cursor: pointer;
+}
+.import-sec input[type="checkbox"] { margin: 0; }
+.import-sec-title { font-size: 13px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.import-sec-prev { grid-column: 2 / -1; font-size: 11.5px; line-height: 1.55; color: var(--text-mute); }
+/* 反馈评测样本的统计行只有 3 项，紧凑一点 */
+.stat-row.compact { grid-template-columns: repeat(3, minmax(100px, 160px)); margin: 4px 0 12px; }
 .help.warn { color: var(--warn); }
 .hint { font-size: 11.5px; color: var(--text-mute); }
 /* 区块标题下的一段说明：贴近标题、与下方内容留白 */
@@ -436,6 +451,7 @@ pre.code {
   .shell { grid-template-columns: 1fr; }
   .sidebar { display: none; }
   .kpi-row, .stat-row { grid-template-columns: 1fr; }
+  .import-grid { grid-template-columns: 1fr; }
   .review-form-grid { grid-template-columns: 1fr; }
 }
 

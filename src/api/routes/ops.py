@@ -125,6 +125,144 @@ async def ops_question_detail(record_id: str) -> dict[str, Any]:
     return detail
 
 
+# ── 知识运营：文档导入（#24）─────────────────────────
+class ImportParseRequest(BaseModel):
+    """文档解析请求（JSON + base64，避免引入 multipart 依赖）。"""
+
+    filename: str = Field(..., max_length=200, description="原文件名（决定格式）")
+    content_b64: str = Field(..., description="文件字节的 base64 编码")
+
+
+class ImportDraftRequest(BaseModel):
+    """按选中的节生成待审草稿。"""
+
+    upload_id: str = Field(..., min_length=8, max_length=64, description="解析会话 ID")
+    indices: list[int] = Field(default_factory=list, description="要生成的节序号（空=全部）")
+    module: str = Field(default="", max_length=40, description="业务模块（可空→_drafts）")
+    owner: str = Field(default="", max_length=40, description="负责人（可空）")
+
+
+def _doc_ingest():
+    """延迟导入，避免 API 启动期加载 pypdf/pandoc 相关逻辑。"""
+    from src.services import doc_ingest
+
+    return doc_ingest
+
+
+@router.post("/ops/import/parse", summary="解析上传文档为分节预览")
+def ops_import_parse(req: ImportParseRequest, request: Request) -> dict[str, Any]:
+    """
+    解析 upload 文档并返回分节预览（不写 data/cards、不生成草稿）。
+
+    大文件用 JSON+base64 传输：当前依赖集没有 python-multipart，
+    引入 multipart 会让 CI 的 `uv sync --frozen` 与部署镜像多一层风险。
+    """
+    _require_write(request)
+    import base64
+    import binascii
+
+    di = _doc_ingest()
+    try:
+        data = base64.b64decode(req.content_b64, validate=True)
+    except (binascii.Error, ValueError) as e:
+        raise HTTPException(status_code=400, detail=f"文件内容不是合法 base64：{e}") from e
+    try:
+        parsed = di.parse_document(
+            req.filename, data, max_mb=settings.DOC_INGEST_MAX_MB,
+            keep_dir=settings.DOC_INGEST_DIR,
+        )
+    except di.DocIngestError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    # 顺带清理过期会话（7 天），避免上传目录无限膨胀
+    try:
+        di.purge_old(settings.DOC_INGEST_DIR)
+    except Exception as e:
+        logger.debug("上传目录清理跳过 | error={}", str(e))
+
+    payload = parsed.to_dict()
+    for s in payload["sections"]:
+        # 预览在服务端算一次，前端不必存全文
+        s["preview"] = di.Section(**s).preview()
+    return {
+        "ok": True,
+        "upload_id": parsed.upload_id,
+        "filename": parsed.filename,
+        "char_count": parsed.char_count,
+        "sections": payload["sections"],
+        "warnings": parsed.warnings,
+    }
+
+
+@router.post("/ops/import/drafts", summary="把选中的节生成待审草稿")
+def ops_import_drafts(req: ImportDraftRequest, request: Request) -> dict[str, Any]:
+    """
+    将解析会话里选中的节转成骨架草稿，写入审核队列（origin=import）。
+
+    草稿的 one_liner/body 仍是占位符 + 文档原文，业务结论由人工在审核页补全；
+    这是全项目「模型不许编业务事实」边界的延续。
+    """
+    _require_write(request)
+    di = _doc_ingest()
+    from src.infrastructure.review_queue import ReviewQueue
+
+    parsed = di.load_parsed(req.upload_id, keep_dir=settings.DOC_INGEST_DIR)
+    if parsed is None:
+        raise HTTPException(status_code=404, detail="解析会话不存在或已过期，请重新上传")
+
+    wanted = set(req.indices or [])
+    sections = [s for s in parsed.sections if not wanted or s.index in wanted]
+    if not sections:
+        raise HTTPException(status_code=400, detail="没有可生成的节（检查 indices）")
+
+    queue = ReviewQueue(settings.REVIEW_QUEUE_DB_PATH)
+    from src.services.card_form import dump_card_yaml, guess_card_id
+    from src.infrastructure.review_queue import fingerprint
+
+    # 先算出全部 card_id，让同一手册的各节互相关联：
+    # 孤立卡会被 validate_cards 判失败，且检索时无法串联上下文。
+    card_ids = []
+    for s in sections:
+        title = di.section_leaf_title(s)[:40]
+        card_ids.append(guess_card_id(
+            title, module=req.module, card_type=s.suggested_type,
+        ))
+
+    created, skipped = 0, 0
+    for s, cid in zip(sections, card_ids):
+        card = di.build_draft(
+            s, filename=parsed.filename, module=req.module, owner=req.owner,
+            related=card_ids,
+        )
+        # 指纹用「文件#节路径」：不同手册同名章节（如「注意事项」）不应互相去重
+        seed = f"{parsed.filename}#{s.title}"
+        draft_id = f"draft-{fingerprint(seed)}"
+        ok = queue.add(
+            draft_id=draft_id,
+            # question 用叶标题而非「文件 > 路径」：审核页会用 question 生成
+            # anchors，路径会被误当成问法，也会让草稿列表难读。
+            question=di.section_leaf_title(s),
+            yaml_content=dump_card_yaml(card),
+            mode="new",
+            origin="import",
+            fp_seed=seed,
+        )
+        if ok:
+            created += 1
+        else:
+            skipped += 1
+    logger.info(
+        "文档导入生成草稿 | file={} | created={} | skipped={}",
+        parsed.filename, created, skipped,
+    )
+    return {
+        "ok": True,
+        "created": created,
+        "skipped": skipped,
+        "message": f"已生成 {created} 条待审草稿"
+                   + (f"，{skipped} 条已存在跳过" if skipped else ""),
+    }
+
+
 # ── 知识运营：补卡审核 ───────────────────────────────
 class DraftAction(BaseModel):
     """补卡草稿的保存/通过/拒绝请求。"""
@@ -458,3 +596,49 @@ async def ops_metrics() -> dict[str, Any]:
     from src.services import ops_data
 
     return ops_data.fetch_metrics_snapshot()
+
+
+# ── 知识运营：字段健康（#25）────────────────────────
+@router.get("/ops/kb/health", summary="知识字段填充率与生效状态")
+async def ops_kb_health() -> dict[str, Any]:
+    """逐字段填写率，并标明是否真正接入检索/Prompt（区分未生效与低填充）。"""
+    from src.services import ops_data
+
+    return ops_data.fetch_field_health()
+
+
+# ── 知识运营：反馈评测样本（#27）────────────────────
+@router.get("/ops/eval-cases", summary="反馈回流评测样本")
+async def ops_eval_cases(limit: int = Query(default=50, ge=1, le=200)) -> dict[str, Any]:
+    """样本统计 + 最近列表（needs_gold / labeled / excluded）。"""
+    from src.services import ops_data
+
+    return ops_data.fetch_eval_cases(limit=limit)
+
+
+class EvalCaseExcludeRequest(BaseModel):
+    """把一条样本排除出评测集。"""
+
+    reason: str = Field(default="", max_length=200, description="排除原因")
+
+
+@router.post("/ops/eval-cases/{case_id}/exclude", summary="排除一条评测样本")
+async def ops_eval_case_exclude(
+    case_id: str, req: EvalCaseExcludeRequest, request: Request,
+) -> dict[str, Any]:
+    """
+    按 case_id 把样本排除出评测集（如人工判定问题不该有答案）。
+
+    样本以 record_id 为主键关联，前端拿到的是 case_id，这里先查出来再改写。
+    """
+    _require_write(request)
+    from src.services.eval_cases import FeedbackEvalStore
+
+    store = FeedbackEvalStore(settings.REVIEW_QUEUE_DB_PATH)
+    row = next((c for c in store.list_cases(limit=1000) if c["case_id"] == case_id), None)
+    if row is None:
+        raise HTTPException(status_code=404, detail="样本不存在")
+    ok = store.exclude(
+        row["record_id"], reason=req.reason or "人工排除", reviewer=_operator(request),
+    )
+    return {"ok": ok, "message": "已排除" if ok else "排除失败"}

@@ -321,6 +321,8 @@ weights:
   one_liner: 3.0
   title: 2.5
   anchors: 2.0
+  # question_patterns 是用户真实原话，与 anchors 同档（#25：此前规则层完全不读）
+  question_patterns: 2.0
   body: 0.3
   # 规则5：标题命中额外加权（按覆盖率，最高 +60%）
   title_coverage_boost: 0.6

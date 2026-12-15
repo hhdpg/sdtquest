@@ -747,6 +747,28 @@ class SQLiteQuestionRepository:
                 created_at=datetime.fromisoformat(row["created_at"]),
             )
 
+            # retrieval_trace / no_match_reason：与 MySQL 仓储同口径解析。
+            # 不解析会让「评测样本回填 gold（取 trace.prompt_cards）」在
+            # SQLite 部署下永远拿不到卡——反馈回流形同虚设。
+            trace: dict = {}
+            try:
+                raw_trace = row["retrieval_trace"]
+            except (IndexError, KeyError):
+                raw_trace = None
+            if raw_trace:
+                try:
+                    parsed = json.loads(raw_trace)
+                    trace = parsed if isinstance(parsed, dict) else {}
+                except (json.JSONDecodeError, TypeError):
+                    trace = {}
+
+            def _opt(col: str) -> str:
+                """旧库可能没有该列（row 是 Row 对象，取不到时返回空）。"""
+                try:
+                    return row[col] or ""
+                except (IndexError, KeyError):
+                    return ""
+
             a = Answer(
                 id=row["id"],
                 question_id=row["id"],
@@ -756,6 +778,9 @@ class SQLiteQuestionRepository:
                 category=category,
                 status=status,
                 created_at=datetime.fromisoformat(row["created_at"]),
+                no_match_reason=_opt("no_match_reason"),
+                retrieval_trace=trace,
+                prompt_text=_opt("prompt_text"),
             )
 
             return q, a

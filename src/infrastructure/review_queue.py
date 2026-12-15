@@ -43,11 +43,22 @@ CREATE TABLE IF NOT EXISTS card_drafts (
     reviewed_at   TEXT DEFAULT '',
     reject_reason TEXT DEFAULT '',
     fingerprint   TEXT NOT NULL,
-    created_at    TEXT NOT NULL
+    created_at    TEXT NOT NULL,
+    origin        TEXT DEFAULT 'gap',
+    record_id     TEXT DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS idx_drafts_status ON card_drafts(status);
 CREATE INDEX IF NOT EXISTS idx_drafts_fp ON card_drafts(fingerprint);
 """
+
+# 后加的列：建表时已有就跳过（SQLite 不支持 ADD COLUMN IF NOT EXISTS）。
+# origin：草稿来源 gap（未命中夜跑）/ feedback（用户点没用）/ import（文档导入）；
+# record_id：触发它的问答记录 ID，草稿通过时据此回填评测样本的 gold 卡。
+_EXTRA_COLUMNS = (
+    ("origin", "TEXT DEFAULT 'gap'"),
+    ("record_id", "TEXT DEFAULT ''"),
+)
+
 
 
 def fingerprint(question: str) -> str:
@@ -88,13 +99,24 @@ class ReviewQueue:
         """开一个短连接（每次操作即开即关，避免长事务占锁）。"""
         conn = sqlite3.connect(str(self.db_path), timeout=5.0)
         conn.row_factory = sqlite3.Row
+        # 面板（API 线程）与夜跑/反馈回调会同时写，WAL 下读写互不阻塞。
+        conn.execute("PRAGMA journal_mode=WAL")
+        conn.execute("PRAGMA busy_timeout=5000")
         return conn
 
     def _ensure_schema(self) -> None:
-        """建表（幂等）。"""
+        """建表 + 幂等补列（幂等）。"""
         try:
             with self._conn() as conn:
                 conn.executescript(_SCHEMA)
+                cols = {r[1] for r in conn.execute("PRAGMA table_info(card_drafts)")}
+                for name, ddl in _EXTRA_COLUMNS:
+                    if name not in cols:
+                        conn.execute(f"ALTER TABLE card_drafts ADD COLUMN {name} {ddl}")
+                        logger.info("审核队列表已补列 | column={}", name)
+                conn.execute(
+                    "CREATE INDEX IF NOT EXISTS idx_drafts_origin ON card_drafts(origin)"
+                )
         except sqlite3.Error as e:
             logger.error("审核队列表初始化失败 | path={} | error={}", self.db_path, e)
             raise
@@ -108,6 +130,9 @@ class ReviewQueue:
         count: int = 1,
         mode: str = "new",
         similar_card: str = "",
+        origin: str = "gap",
+        record_id: str = "",
+        fp_seed: str = "",
     ) -> bool:
         """
         新增一条待审草稿。
@@ -121,11 +146,14 @@ class ReviewQueue:
             count: 该问题近期被问次数
             mode: new（补新卡）/ amend（改老卡）
             similar_card: 相似卡 card_id（可为空）
+            origin: 来源 gap / feedback / import
+            record_id: 触发它的问答记录 ID（草稿通过时回填评测 gold）
+            fp_seed: 指纹种子（导入用「文件+节路径」，避免不同手册同名章节撞车）
 
         Returns:
             True 表示已插入；False 表示指纹重复已跳过
         """
-        fp = fingerprint(question)
+        fp = fingerprint(fp_seed or question)
         now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         try:
             with self._conn() as conn:
@@ -137,11 +165,11 @@ class ReviewQueue:
                 conn.execute(
                     "INSERT INTO card_drafts "
                     "(draft_id, question, count, mode, similar_card, yaml_content, "
-                    " status, fingerprint, created_at) "
-                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    " status, fingerprint, created_at, origin, record_id) "
+                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                     (
                         draft_id, question, count, mode, similar_card,
-                        yaml_content, STATUS_PENDING, fp, now,
+                        yaml_content, STATUS_PENDING, fp, now, origin, record_id,
                     ),
                 )
             return True

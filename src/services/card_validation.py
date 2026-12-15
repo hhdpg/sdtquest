@@ -47,6 +47,11 @@ MAX_QUESTION_PATTERN_CHARS = 40
 # 预留字段：卡片 schema 里有、填写率也不低，但检索与 Prompt 组装都不读。
 RESERVED_FIELDS = ("roles", "permissions")
 
+# 草稿未填占位符可能落在这些文本字段里（人员/时间/来源最容易漏）
+_PLACEHOLDER_SCAN_FIELDS = (
+    "one_liner", "body", "detail", "owner", "expires_at", "source_ref", "module",
+)
+
 
 def validate_card(card: dict, path: Path | None = None) -> list[str]:
     """
@@ -311,10 +316,10 @@ def check_reserved_fields(cards: list[tuple[Path, dict]]) -> list[str]:
     """
     检查预留字段是否被误当成生效字段使用。
 
-    当前唯一能自动判定的风险：卡片的 permissions 里写了检索过滤
-    （如 module=xxx），但检索层根本不读该字段，会造成「以为做了权限隔离」。
+    当前唯一能自动判定的风险：卡片的 roles/permissions 写了，但检索层根本不读，
+    会造成「以为做了权限隔离」——实际上所有群、所有角色都能命中全部知识。
 
-    这里只做提示，不阻断：字段本身合法，问题在使用者预期。
+    这里只做提示，不阻断；措辞明确「不生效」，避免维护者继续为它投入填写成本。
 
     Args:
         cards: 卡片列表
@@ -330,11 +335,12 @@ def check_reserved_fields(cards: list[tuple[Path, dict]]) -> list[str]:
     if filled:
         notes.append(
             f"{filled}/{len(cards)} 张卡填写了预留字段 "
-            f"{'/'.join(RESERVED_FIELDS)}，当前检索层不读取，"
-            f"不会产生任何权限隔离效果"
+            f"{'/'.join(RESERVED_FIELDS)}。⚠️ 检索层不读取这两个字段，"
+            f"无任何权限隔离效果（权限感知检索见问题清单 #26，本轮未做）；"
+            f"无需为此继续补填"
         )
-    # question_patterns 已接入问法视图，但填写率长期偏低会让口语问法召回不足。
-    # 给出去重后的统计，提示优先补这一类字段（影响召回，不是权限）。
+    # question_patterns 已接入向量视图、BM25 与规则打分（#25），
+    # 填充率仍低会让口语问法在三条通道上都吃亏。
     missing_patterns = sum(
         1 for _, c in cards
         if not c.get("question_patterns")
@@ -346,6 +352,84 @@ def check_reserved_fields(cards: list[tuple[Path, dict]]) -> list[str]:
             f"口语化问法召回可能不足（可跑 scripts/backfill_question_patterns.py 预填后再人工审核）"
         )
     return notes
+
+
+# 字段 → (是否已接入检索/Prompt, 说明)
+_FIELD_USAGE: dict[str, tuple[bool, str]] = {
+    "question_patterns": (
+        True, "已进问法视图向量、BM25 字段权重、规则打分；填充率低会削弱口语召回",
+    ),
+    "detail": (
+        True, "已进详情块视图与 Prompt 回填；填充率低说明长流程知识仍堆在 body",
+    ),
+    "error_signatures": (
+        True, "已进问法视图与 BM25；排障类问题靠它字面命中报错原文",
+    ),
+    "preconditions": (True, "已进 Prompt（前置条件段）"),
+    "fields": (True, "已进 Prompt（字段说明段）"),
+    "scope": (True, "已进 Prompt（适用/不适用范围）"),
+    "roles": (False, "预留未生效：检索层不读取，无权限隔离效果（见清单 #26）"),
+    "permissions": (False, "预留未生效：检索层不读取，无权限隔离效果（见清单 #26）"),
+}
+
+
+def field_usage_report(cards: list[tuple[Path, dict]]) -> list[dict]:
+    """
+    逐字段统计填写率并标明是否真正生效（问题清单 #25）。
+
+    区分两类「空转」：
+        · 字段已接入但填充率低 → 应该补内容（影响召回/答案质量）；
+        · 字段根本没接入 → 填了也没用（应停止要求填写，或后续接上）。
+
+    Args:
+        cards: 卡片列表
+
+    Returns:
+        [{field, filled, total, rate, active, note}]，按填写率升序
+    """
+    total = len(cards)
+    out: list[dict] = []
+    for field_name, (active, note) in _FIELD_USAGE.items():
+        filled = sum(
+            1 for _, c in cards
+            if c.get(field_name) not in (None, "", [], {})
+        )
+        out.append({
+            "field": field_name,
+            "filled": filled,
+            "total": total,
+            "rate": round(filled / total, 3) if total else 0.0,
+            "active": active,
+            "note": note,
+        })
+    out.sort(key=lambda x: x["rate"])
+    return out
+
+
+def orphan_cards(cards: list[tuple[Path, dict]]) -> list[dict]:
+    """
+    列出「body 已接近上限却无 detail」的厚卡（长流程知识应下沉 detail）。
+
+    与 card_warnings 的逐卡提示互补：这里是汇总视图，供面板展示「还有多少
+    张卡该下沉」，不逐张刷屏。
+
+    Args:
+        cards: 卡片列表
+
+    Returns:
+        [{card_id, title, body_len}]，按 body 长度降序
+    """
+    rows: list[dict] = []
+    for _, c in cards:
+        body_len = len(str(c.get("body") or ""))
+        if body_len >= 550 and not str(c.get("detail") or "").strip():
+            rows.append({
+                "card_id": str(c.get("card_id") or ""),
+                "title": str(c.get("title") or ""),
+                "body_len": body_len,
+            })
+    rows.sort(key=lambda x: x["body_len"], reverse=True)
+    return rows
 
 
 def card_warnings(card: dict) -> list[str]:
@@ -384,7 +468,9 @@ def validate_draft(card: dict) -> list[str]:
       这类问题填不出来。
     - 完整业务卡：沿用 validate_card 的严格口径。
 
-    两类都拦截【待补】占位符残留，防止骨架直接入索引。
+    两类都拦截【待补】占位符残留，防止骨架直接入索引。占位符检查覆盖
+    全部文本字段（不止正文）：owner/expires_at 里的占位符会落成
+    「负责人=【待补】」「有效期无法解析」的脏卡，此前正是漏检点。
 
     Args:
         card: 草稿卡片 dict
@@ -394,10 +480,10 @@ def validate_draft(card: dict) -> list[str]:
     """
     errors = validate_card(card)
     blob = " ".join(
-        str(card.get(f) or "") for f in ("one_liner", "body", "detail")
+        str(card.get(f) or "") for f in _PLACEHOLDER_SCAN_FIELDS
     )
     if "【待补" in blob:
-        errors.append("正文仍含【待补】占位符，请补全业务事实后再提交")
+        errors.append("仍有【待补】占位符未填（正文/负责人/有效期等），请补全后再提交")
     return errors
 
 

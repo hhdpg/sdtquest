@@ -450,8 +450,10 @@ async function renderKnowledge() {
   const root = $("#view-knowledge");
   root.innerHTML = skeleton(3);
   try {
-    const [review, kb] = await Promise.all([
+    const [review, kb, fieldHealth, evalCases] = await Promise.all([
       api("/api/ops/review"), api("/api/ops/kb"),
+      api("/api/ops/kb/health").catch(() => null),
+      api("/api/ops/eval-cases?limit=20").catch(() => null),
     ]);
     state.review = review;
     $("#nav-pending").hidden = !(review.stats && review.stats.pending);
@@ -465,6 +467,15 @@ async function renderKnowledge() {
       </div>
 
       <div class="section-title">
+        <h2>文档导入</h2><div class="rule"></div>
+      </div>
+      <p class="hint section-hint">
+        上传 Word / PDF / Markdown / 文本，解析成章节后生成待审草稿。草稿只带原文与占位符，
+        业务结论仍需人工在下方「补卡待审」补全后通过。
+      </p>
+      <div class="card" id="import-card">${importHtml()}</div>
+
+      <div class="section-title">
         <h2>补卡待审</h2><div class="rule"></div>
         <button class="btn primary small" id="rebuild-btn">重建索引</button>
       </div>
@@ -473,10 +484,18 @@ async function renderKnowledge() {
       </p>
       <div class="review-list" id="review-list">${reviewHtml(review)}</div>
 
+      <div class="section-title"><h2>知识字段健康</h2><div class="rule"></div></div>
+      ${fieldHealthHtml(fieldHealth)}
+
+      <div class="section-title"><h2>反馈评测样本</h2><div class="rule"></div></div>
+      ${evalCasesHtml(evalCases)}
+
       <div class="section-title"><h2>集合版本与索引</h2><div class="rule"></div></div>
       ${kbHtml(kb)}
     `;
     bindKnowledge(root, review, kb);
+    bindImport(root);
+    bindEvalCases(root);
   } catch (e) {
     root.innerHTML = emptyState("加载失败：" + e.message, "!");
   }
@@ -487,6 +506,191 @@ function statCard(label, value, color) {
     <span class="stat-label">${label}</span>
     <span class="stat-value" style="color:${color}">${fmtNum(value)}</span>
   </div>`;
+}
+
+/* ── 文档导入（#24） ── */
+function importHtml() {
+  return `
+    <div class="import-grid">
+      <div class="field">
+        <label>选择文件（docx / pdf / md / txt，≤20MB）</label>
+        <input type="file" id="import-file" accept=".docx,.doc,.pdf,.md,.markdown,.txt" />
+      </div>
+      <div class="field"><label>业务模块（可空）</label>
+        <input id="import-module" placeholder="如 订单 / 顺店通" /></div>
+      <div class="field"><label>负责人（可空）</label>
+        <input id="import-owner" placeholder="工号或姓名" /></div>
+    </div>
+    <div class="import-actions">
+      <button class="btn small" id="import-parse-btn">解析预览</button>
+      <span class="hint" id="import-status"></span>
+    </div>
+    <div id="import-result"></div>`;
+}
+
+function importResultHtml(res) {
+  const rows = (res.sections || []).map(s => `
+    <label class="import-sec">
+      <input type="checkbox" checked data-sec="${s.index}" />
+      <span class="import-sec-title">${esc(s.title)}</span>
+      <span class="tag mute">${esc(s.suggested_type)}</span>
+      <span class="mono muted">${fmtNum(s.text.length)} 字</span>
+      <div class="import-sec-prev">${esc(s.preview || "")}</div>
+    </label>`).join("");
+  const warn = (res.warnings || []).length
+    ? `<p class="help warn">${res.warnings.map(esc).join("；")}</p>` : "";
+  return `<div class="card tight">
+    <div class="card-head"><h3>${esc(res.filename)}</h3>
+      <span class="hint">${res.sections.length} 节 · ${fmtNum(res.char_count)} 字</span></div>
+    ${warn}
+    <div class="import-secs">${rows}</div>
+    <div class="import-actions">
+      <button class="btn primary small" id="import-draft-btn"
+        data-upload="${esc(res.upload_id)}">生成待审草稿（选中节）</button>
+    </div>
+  </div>`;
+}
+
+function bindImport(root) {
+  const fileEl = $("#import-file", root);
+  const parseBtn = $("#import-parse-btn", root);
+  if (!parseBtn) return;
+  parseBtn.addEventListener("click", async () => {
+    const file = fileEl && fileEl.files && fileEl.files[0];
+    if (!file) { toast("请先选择文件", "warn"); return; }
+    parseBtn.disabled = true;
+    $("#import-status").textContent = "解析中…（大文档可能需要十几秒）";
+    try {
+      const b64 = await fileToBase64(file);
+      const res = await api("/api/ops/import/parse", {
+        method: "POST",
+        body: JSON.stringify({ filename: file.name, content_b64: b64 }),
+      });
+      $("#import-result").innerHTML = importResultHtml(res);
+      $("#import-status").textContent = "";
+      const btn = $("#import-draft-btn", root);
+      if (btn) btn.addEventListener("click", () => submitImport(btn.dataset.upload, root));
+    } catch (e) {
+      $("#import-status").textContent = "";
+      toast("解析失败：" + e.message, "bad");
+    } finally {
+      parseBtn.disabled = false;
+    }
+  });
+}
+
+async function submitImport(uploadId, root) {
+  const indices = $$("[data-sec]", root)
+    .filter(el => el.checked)
+    .map(el => Number(el.dataset.sec));
+  if (!indices.length) { toast("至少勾选一节", "warn"); return; }
+  const btn = $("#import-draft-btn", root);
+  btn.disabled = true; btn.textContent = "生成中…";
+  try {
+    const res = await api("/api/ops/import/drafts", {
+      method: "POST",
+      body: JSON.stringify({
+        upload_id: uploadId,
+        indices,
+        module: ($("#import-module", root).value || "").trim(),
+        owner: ($("#import-owner", root).value || "").trim(),
+      }),
+    });
+    toast(res.message || "已生成草稿", "ok");
+    renderKnowledge();
+  } catch (e) {
+    toast("生成失败：" + e.message, "bad");
+    btn.disabled = false; btn.textContent = "生成待审草稿（选中节）";
+  }
+}
+
+function fileToBase64(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const s = String(reader.result || "");
+      resolve(s.includes(",") ? s.slice(s.indexOf(",") + 1) : s);
+    };
+    reader.onerror = () => reject(new Error("读取文件失败"));
+    reader.readAsDataURL(file);
+  });
+}
+
+/* ── 知识字段健康（#25） ── */
+function fieldHealthHtml(health) {
+  if (!health || !health.available) return emptyState("字段健康不可用", "∅");
+  const rows = (health.fields || []).map(f => `
+    <tr>
+      <td class="mono">${esc(f.field)}</td>
+      <td class="mono num-right">${fmtNum(f.filled)}/${fmtNum(f.total)}</td>
+      <td class="mono num-right">${fmtPct(f.rate)}</td>
+      <td>${f.active ? '<span class="tag ok">已接入</span>' : '<span class="tag bad">未生效</span>'}</td>
+      <td class="help">${esc(f.note)}</td>
+    </tr>`).join("");
+  const orphan = health.orphans && health.orphans.length
+    ? `<p class="hint footnote">另有 ${health.orphans.length} 张厚卡 body≥550 且无 detail，
+        建议把流程细节下沉到 detail（最长：${esc(health.orphans[0].title)} ${fmtNum(health.orphans[0].body_len)} 字）</p>`
+    : "";
+  return `<div class="card">
+    <div class="card-head"><h3>字段填充率</h3>
+      <span class="hint">共 ${fmtNum(health.total)} 张卡</span></div>
+    <table class="table">
+      <thead><tr><th>字段</th><th>已填</th><th>比例</th><th>状态</th><th>说明</th></tr></thead>
+      <tbody>${rows}</tbody></table>
+    ${orphan}
+  </div>`;
+}
+
+/* ── 反馈评测样本（#27） ── */
+function evalCasesHtml(data) {
+  if (!data || !data.available) return emptyState("评测样本不可用", "∅");
+  const s = data.stats || {};
+  const statusLabel = {
+    needs_gold: '<span class="tag warn">待回填 gold</span>',
+    labeled: '<span class="tag ok">可评测</span>',
+    excluded: '<span class="tag mute">已排除</span>',
+  };
+  const rows = (data.cases || []).map(c => `
+    <tr>
+      <td class="q-text">${esc(c.question)}</td>
+      <td class="mono">${esc(c.gold_card || "—")}</td>
+      <td>${statusLabel[c.status] || esc(c.status)}</td>
+      <td class="muted">${esc(c.reason || "")}</td>
+      <td class="mono muted">${fmtTimeSafe(c.updated_at)}</td>
+      <td>${c.status !== "excluded" ? `<button class="btn small danger" data-exclude="${esc(c.case_id)}">排除</button>` : ""}</td>
+    </tr>`).join("");
+  return `<div class="card">
+    <div class="card-head"><h3>反馈回流样本</h3>
+      <span class="hint">用户点「已解决」自动标 gold；点「没解决」等草稿通过后回填</span></div>
+    <div class="stat-row compact">
+      ${statCard("可评测", s.labeled || 0, "var(--ok)")}
+      ${statCard("待回填", s.needs_gold || 0, "var(--accent)")}
+      ${statCard("已排除", s.excluded || 0, "var(--text-mute)")}
+    </div>
+    ${rows ? `<table class="table">
+      <thead><tr><th>问题</th><th>gold 卡</th><th>状态</th><th>原因</th><th>更新</th><th></th></tr></thead>
+      <tbody>${rows}</tbody></table>` : emptyState("暂无反馈样本（用户反馈后自动累积）", "∅")}
+    <p class="hint footnote">评测脚本 <span class="mono">eval_real.py</span> 会自动并入「可评测」样本并单列报告；
+      默认不改变发布门禁口径。</p>
+  </div>`;
+}
+
+function bindEvalCases(root) {
+  $$("[data-exclude]", root).forEach(btn => {
+    btn.addEventListener("click", async () => {
+      const reason = prompt("排除原因（该样本将不再进入评测集）：");
+      if (reason === null) return;
+      try {
+        await api(`/api/ops/eval-cases/${encodeURIComponent(btn.dataset.exclude)}/exclude`, {
+          method: "POST", body: JSON.stringify({ reason: reason.trim() }),
+        });
+        toast("已排除", "ok");
+        renderKnowledge();
+      } catch (e) {
+        toast("排除失败：" + e.message, "bad");
+      }
+    });
+  });
 }
 
 function reviewHtml(review) {

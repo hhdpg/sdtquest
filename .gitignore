@@ -56,6 +56,8 @@ data/models/
 data/cache/
 data/knowledge/
 data/logs/
+# 文档导入上传会话（含业务手册原文，可能带内部信息，7 天后自动清理）
+data/ingest/
 # 代码事实抽取产物：可随时用 make facts / make coverage 重生成
 data/code_facts/
 

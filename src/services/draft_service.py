@@ -156,6 +156,9 @@ class DraftService:
                 count=int(item.get("count") or 1),
                 mode=mode,
                 similar_card=similar.get("card_id", "") if similar else "",
+                # 反馈来源带 record_id：草稿通过时据此回填评测样本的 gold 卡。
+                origin=str(item.get("origin") or "gap"),
+                record_id=str(item.get("record_id") or ""),
             )
             if ok:
                 created += 1

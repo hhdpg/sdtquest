@@ -97,3 +97,39 @@ def test_enqueue_without_draft_service_noop() -> None:
     handler = _handler(qa, None)
     # 没有 draft_service 时不应报错
     handler.enqueue_review_draft("rec-1")
+
+
+def test_capture_feedback_case_writes_eval_sample(tmp_path, monkeypatch) -> None:
+    """用户反馈 → 评测样本（#27）：负反馈落 needs_gold，正反馈用 trace 首卡标 gold。"""
+    from types import SimpleNamespace
+
+    from src.config import settings
+    from src.services.eval_cases import FeedbackEvalStore
+
+    db = tmp_path / "rq.db"
+    monkeypatch.setattr(settings, "REVIEW_QUEUE_DB_PATH", str(db))
+
+    answer = SimpleNamespace(
+        text="进入订单页新建",
+        retrieval_trace={"prompt_cards": ["order-task-create"]},
+    )
+    qa = MagicMock()
+    qa.question_repo.find_by_id = MagicMock(
+        return_value=(SimpleNamespace(text="怎么下单"), answer)
+    )
+    handler = _handler(qa, MagicMock())
+
+    handler.capture_feedback_case("rec-1", "resolved")
+    handler.capture_feedback_case("rec-2", "useless", reason="内容不完整")
+
+    store = FeedbackEvalStore(db)
+    assert store.get_by_record("rec-1")["gold_card"] == "order-task-create"
+    assert store.get_by_record("rec-2")["status"] == "needs_gold"
+
+
+def test_capture_feedback_case_swallows_errors() -> None:
+    """评测库异常不得影响反馈主流程。"""
+    qa = MagicMock()
+    qa.question_repo.find_by_id = MagicMock(side_effect=RuntimeError("db down"))
+    handler = _handler(qa, MagicMock())
+    handler.capture_feedback_case("rec-1", "useless")  # 不应抛出

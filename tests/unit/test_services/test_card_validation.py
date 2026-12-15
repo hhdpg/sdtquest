@@ -123,3 +123,20 @@ class TestBodyLimitAndWarnings:
         from src.services.card_validation import card_warnings
 
         assert card_warnings(self._card(200)) == []
+
+
+def test_draft_blocks_placeholder_in_owner_and_expiry() -> None:
+    """占位符检查必须覆盖 owner/expires_at，不能只看正文。
+
+    真实事故：导入草稿把 expires_at 留成「【待补：到期日】」，
+    审核门禁只看 one_liner/body/detail → 带占位符的卡入索引，
+    validate_cards 的过期检查随之报错。
+    """
+    card = dict(_VALID)
+    card["expires_at"] = "【待补：到期日 YYYY-MM-DD】"
+    errs = validate_draft(card)
+    assert any("待补" in e for e in errs)
+
+    card2 = dict(_VALID)
+    card2["owner"] = "【待补：负责人】"
+    assert any("待补" in e for e in validate_draft(card2))

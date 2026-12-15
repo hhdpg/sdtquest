@@ -195,6 +195,12 @@ class Settings(BaseSettings):
     # 补卡草稿审核队列（独立库：与只读分析库隔离，避免抢写锁/污染指标）
     REVIEW_QUEUE_DB_PATH: str = "./data/review_queue.db"
 
+    # ── 文档导入（#24）──
+    # 上传会话目录：<dir>/<upload_id>/{source, sections.json}，7 天后清理。
+    # 手册可能含内部信息，该目录已进 .gitignore，不入库。
+    DOC_INGEST_DIR: str = "./data/ingest"
+    DOC_INGEST_MAX_MB: int = 20
+
     # ── 运营面板（内置 /ops 控制台）──
     # 面板随应用一起启动（GET /ops），运行指标直接读进程内指标注册表，
     # 不需要单独抓 /metrics，也不需要独立进程。

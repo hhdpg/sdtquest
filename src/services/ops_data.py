@@ -833,3 +833,58 @@ def sanitize_keyword(keyword: str | None) -> str | None:
         return None
     cleaned = re.sub(r"[\x00-\x1f]", "", keyword).strip()
     return cleaned[:MAX_KEYWORD_LEN] or None
+
+
+# ── 知识字段健康（#25）────────────────────────────
+def fetch_field_health(cards_dir: str | Path | None = None) -> dict[str, Any]:
+    """
+    字段填充率与生效状态（面板「知识运营」页展示，只读）。
+
+    Args:
+        cards_dir: 卡片目录（缺省 data/cards）
+
+    Returns:
+        {fields: [...], orphans: [...], total, available}
+    """
+    from src.rag.card_loader import load_cards
+    from src.services.card_validation import field_usage_report, orphan_cards
+
+    root = Path(cards_dir or _CARDS_DIR)
+    try:
+        cards = load_cards(root)
+    except Exception as e:
+        logger.warning("字段健康读取失败 | error={}", str(e))
+        return {"fields": [], "orphans": [], "total": 0, "available": False}
+    # field_usage_report 要 (path, card) 形态；这里没有文件路径，用占位
+    pairs = [(root / str(c.get("card_id", "")), c) for c in cards]
+    return {
+        "fields": field_usage_report(pairs),
+        "orphans": orphan_cards(pairs)[:20],
+        "total": len(cards),
+        "available": True,
+    }
+
+
+# ── 反馈评测样本（#27）────────────────────────────
+def fetch_eval_cases(limit: int = 50) -> dict[str, Any]:
+    """
+    反馈回流评测样本的统计与列表（只读）。
+
+    Args:
+        limit: 返回的最大样本条数
+
+    Returns:
+        {stats, cases, available}
+    """
+    from src.services.eval_cases import get_eval_store
+
+    try:
+        store = get_eval_store()
+        return {
+            "stats": store.stats(),
+            "cases": store.list_cases(limit=limit),
+            "available": True,
+        }
+    except Exception as e:
+        logger.warning("评测样本读取失败 | error={}", str(e))
+        return {"stats": {}, "cases": [], "available": False}

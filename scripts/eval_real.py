@@ -39,13 +39,64 @@ from scripts.real_cases import answerable_cases, partial_cases, unanswerable_cas
 RECALL_KS = (3, 5)
 
 
-async def run(provider: str, verbose: bool) -> dict:
+def load_feedback_cases(store_path: str | None = None) -> tuple[list[dict], list[str]]:
+    """
+    从反馈回流样本里取可评测的用例（问题清单 #27）。
+
+    只取 labeled（有 gold 卡）的样本；gold 指向的卡若已从 data/cards 删除，
+    该样本会被跳过并返回提示——不跳过会让 Top-1 永远算不中，门禁失真。
+
+    Args:
+        store_path: 样本库路径（缺省用 settings.REVIEW_QUEUE_DB_PATH）
+
+    Returns:
+        (可用样本 [{question, gold_card}], 跳过提示)
+    """
+    from src.services.eval_cases import get_eval_store
+
+    try:
+        rows = get_eval_store(store_path).load_labeled()
+    except Exception as e:
+        logger.warning("反馈样本读取失败，跳过 | error={}", str(e))
+        return [], []
+
+    # 从卡目录读真实存在的 card_id（评测集本身可能不是最新）
+    ids: set[str] = set()
+    cards_dir = Path("data/cards")
+    if cards_dir.is_dir():
+        for p in cards_dir.rglob("*.yaml"):
+            try:
+                for line in p.read_text(encoding="utf-8").splitlines():
+                    if line.startswith("card_id:"):
+                        ids.add(line.split(":", 1)[1].strip().strip('"').strip("'"))
+                        break
+            except OSError:
+                continue
+    usable: list[dict] = []
+    skipped: list[str] = []
+    seen = {c.question for c in answerable_cases()}
+    for r in rows:
+        q, gid = r["question"], r["gold_card"]
+        if gid not in ids:
+            skipped.append(f"{q[:24]} → gold {gid}（卡不存在）")
+            continue
+        if q in seen:
+            continue  # 人工集已有同一问题，不重复
+        seen.add(q)
+        usable.append({"question": q, "gold_card": gid})
+    return usable, skipped
+
+
+async def run(provider: str, verbose: bool, feedback_cases: bool = True) -> dict:
     """
     跑真实集检索并汇总指标。
 
+    分两段：手工真实集（28 条，唯一没有循环验证污染的样本）与反馈回流集
+    （#27，来自线上「已解决/没解决」反馈）。两段分别统计，互不稀释。
+
     Returns:
         {top1, total, recall:{k:hits}, mrr, wrong, bad_total, blocked,
-         latencies}
+         latencies, fb_top1, fb_total, fb_skipped, low_relevance}
     """
     from src.llm.factory import collection_for
     from src.rag.embedding import EmbeddingService
@@ -85,6 +136,32 @@ async def run(provider: str, verbose: bool) -> dict:
             suffix = "" if hit else f"  (gold {c.gold_card} @{rank_label})"
             print(f"  {mark} {c.question[:40]:<42} → {top1}{suffix}")
     print(f"  ── Top-1 命中 {ok}/{len(cases)}")
+
+    # ── 反馈回流集（#27）：单独统计，不并入上面手工集的分母 ──
+    fb_cases: list[dict] = []
+    fb_skipped: list[str] = []
+    fb_ok = 0
+    if feedback_cases:
+        fb_cases, fb_skipped = load_feedback_cases()
+        if fb_cases:
+            print(f"\n【反馈回流样本】（{len(fb_cases)} 条，来自线上用户反馈）")
+            for c in fb_cases:
+                results = await retriever.retrieve(c["question"], top_k=max(RECALL_KS))
+                ids = [r.id for r in results]
+                rank = ids.index(c["gold_card"]) + 1 if c["gold_card"] in ids else 0
+                hit = rank == 1
+                fb_ok += hit
+                mark = "✅" if hit else ("🟡" if rank else "❌")
+                if verbose or not hit:
+                    suffix = "" if hit else f"  (gold {c['gold_card']} @{rank or '未召回'})"
+                    print(f"  {mark} {c['question'][:40]:<42} → "
+                          f"{results[0].id if results else '无命中'}{suffix}")
+            print(f"  ── 反馈集 Top-1 {fb_ok}/{len(fb_cases)}")
+        else:
+            print("\n【反馈回流样本】暂无已标注样本（用户在群里点「已解决」后自动累积）")
+    if fb_skipped:
+        print(f"  跳过 {len(fb_skipped)} 条失效样本：{'；'.join(fb_skipped[:3])}"
+              + ("…" if len(fb_skipped) > 3 else ""))
 
     # 不可答样本：理想情况下应当判 low_relevance / 澄清。
     # 这里按线上真实链路判定：先过 QAService 的澄清拦截，
@@ -140,6 +217,9 @@ async def run(provider: str, verbose: bool) -> dict:
         "partial_wrong": partial_wrong,
         "partial_total": len(partial),
         "latencies": latencies,
+        "fb_top1": fb_ok,
+        "fb_total": len(fb_cases),
+        "fb_skipped": len(fb_skipped),
     }
 
 
@@ -164,12 +244,18 @@ def main() -> int:
                         help="可答样本 Top-1 命中率门禁（默认 0.6）")
     parser.add_argument("--max-false-confirm", type=float, default=0.2,
                         help="不可答样本误确认率上限（默认 0.2）")
+    parser.add_argument("--no-feedback-cases", action="store_true",
+                        help="不并入反馈回流样本（#27），只跑手工真实集")
+    parser.add_argument("--gate-feedback", action="store_true",
+                        help="反馈集也计入发布门禁（默认只报告，不改变退出码）")
     args = parser.parse_args()
 
     logger.remove()
     logger.add(sys.stderr, level="WARNING")
 
-    m = asyncio.run(run(args.provider, args.verbose))
+    m = asyncio.run(run(
+        args.provider, args.verbose, feedback_cases=not args.no_feedback_cases,
+    ))
 
     rate = m["top1"] / m["total"] if m["total"] else 0
     false_rate = m["wrong"] / m["bad_total"] if m["bad_total"] else 0
@@ -191,12 +277,18 @@ def main() -> int:
     print(f"不可答澄清拦截:      {m['blocked']}/{m['bad_total']}")
     print(f"部分相关误确认:      {m['partial_wrong']}/{m['partial_total']}"
           f"（{partial_rate:.0%}，仅观察；须由生成层说明不覆盖，不计入门禁）")
+    fb_rate = m["fb_top1"] / m["fb_total"] if m["fb_total"] else 0.0
+    print("反馈回流集 Top-1:    "
+          + (f"{fb_rate:.0%}（{m['fb_top1']}/{m['fb_total']}）" if m["fb_total"] else "n/a（暂无样本）")
+          + ("  [计入闸门]" if args.gate_feedback and m["fb_total"] else "  [仅观察，不计闸门]"))
 
     failed = []
     if rate < args.min_top1:
         failed.append(f"Top-1 {rate:.0%} < {args.min_top1:.0%}")
     if false_rate > args.max_false_confirm:
         failed.append(f"误确认 {false_rate:.0%} > {args.max_false_confirm:.0%}")
+    if args.gate_feedback and m["fb_total"] and fb_rate < args.min_top1:
+        failed.append(f"反馈集 Top-1 {fb_rate:.0%} < {args.min_top1:.0%}")
     if failed:
         print("❌ 门禁未通过: " + "；".join(failed))
         return 1

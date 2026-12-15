@@ -33,6 +33,8 @@ from src.services.card_validation import (  # noqa: E402
     check_expiry,
     check_relations,
     check_reserved_fields,
+    field_usage_report,
+    orphan_cards,
     validate_card,
 )
 
@@ -119,6 +121,19 @@ def main() -> int:
             print(f"   · {warn}")
     if body_warn:
         print(f"\n💡 共 {body_warn} 条内容治理告警（不影响校验结果）")
+
+    # 字段填充率报表（#25）：区分「已接入但填充率低」与「根本没接入」
+    usage = field_usage_report(all_cards)
+    if usage:
+        print("\nℹ️  字段填充率与生效状态（不计入校验结果）")
+        for row in usage:
+            state = "已接入" if row["active"] else "未接入"
+            print(f"   · {row['field']:<18} {row['filled']}/{row['total']}"
+                  f"（{row['rate']:.0%}）  {state}  {row['note']}")
+    orphans = orphan_cards(all_cards)
+    if orphans:
+        print(f"\n💡 {len(orphans)} 张厚卡 body≥550 且无 detail，建议把流程细节下沉到 detail"
+              f"（最长：{orphans[0]['title'][:20]} {orphans[0]['body_len']} 字）")
 
     print("\n" + "=" * 64)
     passed = len(files) - failed

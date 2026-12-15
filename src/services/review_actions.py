@@ -152,7 +152,53 @@ class ReviewActions:
         self.queue.set_status(draft_id, STATUS_APPROVED, reviewer=reviewer)
         logger.info("草稿已通过 | draft={} | mode={} | reviewer={}",
                     draft_id, draft["mode"], reviewer)
+        self._sync_eval_case(draft, data, approved=True, reviewer=reviewer)
         return True, msg + "（请到看板点「重建索引」使其生效）"
+
+    def _sync_eval_case(
+        self, draft: dict, data: dict, approved: bool, reviewer: str = "", reason: str = "",
+    ) -> None:
+        """
+        把审核结果回填到反馈评测样本（问题清单 #27 闭环）。
+
+        草稿（无论 new 还是 amend）通过时，落地卡即该问题的正确答案：
+        - new：用本次新建卡 card_id；
+        - amend：用并入的目标卡（merge_target / similar_card）。
+        被拒：问题判定为「不该有卡」，样本标记 excluded，避免以后被当缺知识误补。
+
+        异常只记日志：评测库故障不能阻断审核主流程。
+
+        Args:
+            draft: 草稿行（含 record_id / similar_card）
+            data: 草稿卡片 dict
+            approved: True=通过，False=拒绝
+            reviewer: 审核人
+            reason: 拒绝原因
+        """
+        record_id = str(draft.get("record_id") or "").strip()
+        if not record_id:
+            return
+        try:
+            from src.services.eval_cases import FeedbackEvalStore
+
+            # 用审核队列自己的库文件：评测样本与草稿同库，避免「队列在 A 库、
+            # 样本写去 settings 指向的 B 库」导致回填落空（测试/自定义路径常见）。
+            store = FeedbackEvalStore(self.queue.db_path)
+            if not approved:
+                store.exclude(record_id, reason=reason, reviewer=reviewer)
+                return
+            is_amend = draft.get("mode") == "amend"
+            card_id = (
+                str(draft.get("similar_card") or "")
+                if is_amend else str(data.get("card_id") or "")
+            )
+            if card_id:
+                store.assign_gold(
+                    record_id, card_id, reviewer=reviewer,
+                    note="草稿通过自动回填",
+                )
+        except Exception as e:
+            logger.warning("评测样本回填失败（不影响审核） | error={}", str(e))
 
     @staticmethod
     def _validate_merge_terms(data: dict) -> list[str]:
@@ -192,6 +238,10 @@ class ReviewActions:
         if ok:
             logger.info("草稿已拒绝 | draft={} | reviewer={} | reason={}",
                         draft_id, reviewer, reason[:40])
+            draft = self.queue.get(draft_id) or {}
+            self._sync_eval_case(
+                draft, {}, approved=False, reviewer=reviewer, reason=reason,
+            )
         return ok
 
     # ── 写盘 ────────────────────────────────────────────

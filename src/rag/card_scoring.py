@@ -342,10 +342,13 @@ class CardScorer:
 
         doc_freq: Counter[str] = Counter()
         for card in cards:
+            # IDF 必须覆盖全部参与打分的字段，否则只在 question_patterns 里
+            # 出现的词会拿不到正确区分度（落到默认 1.0，等于不降权）。
             text = " ".join([
                 str(card.get("title", "")),
                 str(card.get("one_liner", "")),
                 " ".join(str(a) for a in (card.get("anchors") or [])),
+                " ".join(str(p) for p in (card.get("question_patterns") or [])),
             ])
             for tok in self.tokenize(text):
                 doc_freq[tok] += 1
@@ -424,11 +427,19 @@ class CardScorer:
             discriminant = q_tokens
             degraded = True
 
-        # 规则4：跨字段去重，同一 token 只取最高权重
+        # 规则4：跨字段去重，同一 token 只取最高权重。
+        # question_patterns 是「用户真实会怎么问」的原话，区分度高，必须参与——
+        # 否则该字段只在向量/BM25 侧生效，规则通道（字面确认、反向动作、
+        # 关键词阈值）对它视而不见，会出现「问法视图召回了、规则判 0 分」
+        # 的分裂行为（见问题清单 #25）。
         field_texts = [
             (str(card.get("one_liner", "")), w.get("one_liner", 3.0)),
             (str(card.get("title", "")), w.get("title", 2.5)),
             (" ".join(str(a) for a in (card.get("anchors") or [])), w.get("anchors", 2.0)),
+            (
+                " ".join(str(p) for p in (card.get("question_patterns") or [])),
+                w.get("question_patterns", 2.0),
+            ),
         ]
         best_weight: dict[str, float] = {}
         for text, weight in field_texts:
@@ -588,12 +599,13 @@ class CardScorer:
     # ── 内部辅助 ──────────────────────────────────────
     @staticmethod
     def _card_text(card: dict) -> str:
-        """拼接卡片全部可检索文本"""
+        """拼接卡片全部可检索文本（规则9 反向动作判定用）"""
         return " ".join([
             str(card.get("title", "")),
             str(card.get("one_liner", "")),
             " ".join(str(a) for a in (card.get("anchors") or [])),
             str(card.get("body", "")),
+            " ".join(str(p) for p in (card.get("question_patterns") or [])),
         ])
 
     def _has_opposite_action(self, question: str, card_text: str) -> bool:

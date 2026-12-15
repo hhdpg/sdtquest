@@ -525,6 +525,9 @@ class BotRouter:
         except Exception as e:
             logger.error("卡片反馈落库失败 | record={} | error={}", record_id[:8], str(e))
 
+        # 评测样本回流（#27）：正样本直接取 trace 首卡作 gold，负样本进待补 gold。
+        self.handler.capture_feedback_case(record_id, feedback, reason)
+
         # 负面反馈（点「没解决」并选了原因）→ 自动进补卡审核队列。
         # 这是「答了但答得不好」最主要的发现渠道，必须回流到审核。
         if feedback == "useless":

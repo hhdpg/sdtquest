@@ -9,13 +9,10 @@ dependencies = [
     "fastapi>=0.110",
     "uvicorn>=0.27",
     "dingtalk-stream>=0.15",
-
     # RAG & 向量
     "chromadb>=0.5",
-
     # LLM
     "httpx>=0.27",             # 异步 HTTP 客户端
-
     # 工具
     "pydantic>=2.6",
     "pydantic-settings>=2.2",
@@ -27,6 +24,7 @@ dependencies = [
     "pymysql>=1.1",
     # 运行时状态外置（会话/去重/限流/截图缓存）
     "redis>=5.0",
+    "pypdf>=4.0",
 ]
 
 [project.optional-dependencies]
