@@ -19,18 +19,34 @@ body: |
   【注意】
   · 付费功能不是买了版本就自动可用，需单独开通。
   · 月结卡号数量、日单量是智能监控开通的必填项，提前准备。
-anchors: [付费功能开通, 功能开通, 智能监控开通, 同城急送开通, 合单开通, 财务对账开通, O2O电子面单开通, 开通付费功能]
+anchors:
+- 付费功能开通
+- 功能开通
+- 智能监控开通
+- 同城急送开通
+- 合单开通
+- 财务对账开通
+- O2O电子面单开通
+- 开通付费功能
+- 买了高级版用不了同城急送
+- 开通要填什么
+- 申请开通填哪些信息
 question_patterns:
-  - 智能监控怎么开通
-  - 付费功能怎么申请开通
-  - 买了版本为什么有的功能用不了
+- 智能监控怎么开通
+- 付费功能怎么申请开通
+- 买了版本为什么有的功能用不了
 module: 顺店通
-entry_path: ""
-roles: [售前, 实施人员, 客服]
+entry_path: ''
+roles:
+- 售前
+- 实施人员
+- 客服
 permissions: []
 source_ref:
-  - 顺店通-面客资料库/顺店通功能服务申请开通指引-260624.docx#三、顺店通付费功能开通流程
-owner: "01415465"
+- 顺店通-面客资料库/顺店通功能服务申请开通指引-260624.docx#三、顺店通付费功能开通流程
+owner: '01415465'
 verified_at: 2026-12-01
 expires_at: 2027-05-24
-related: [sdt-glossary-pricing-edition, sdt-flow-tc-service-setup]
+related:
+- sdt-glossary-pricing-edition
+- sdt-flow-tc-service-setup

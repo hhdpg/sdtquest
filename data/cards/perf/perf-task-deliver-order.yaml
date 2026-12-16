@@ -3,6 +3,8 @@ type: task
 title: 发货单怎么操作？转仓、组合、获取运单号分别是干什么的？
 one_liner: 履约中心 → 发货单列表，审核后获取运单号打印发货；可转仓改发货仓、组合合并发货单、标记无需物流。
 body: |
+  【用户常怎么问】「怎么转仓，把这张单子发另一个仓库」「运单号拉失败/获取运单号报错」「发货单怎么批量打印」——转仓、组合、取号都是本卡讲的发货单操作。
+
   【它是什么】
   订单审核后生成的**发货单**，是真正发货、出运单的环节。
   一个订单可以拆成多张发货单，也可以多张合成一张。
@@ -37,15 +39,29 @@ body: |
   【注意】
   · 发货单可删除，但已发出的不能删
   · 转仓会改变实际发货仓，涉及库存，改前确认目标仓有货
-anchors: [发货单, 转仓, 组合发货单, 获取运单号, 批量打印运单, 无需物流发货, 标记无需发货, 导入运单号, 取消审核]
+anchors:
+- 发货单
+- 转仓
+- 组合发货单
+- 获取运单号
+- 批量打印运单
+- 无需物流发货
+- 标记无需发货
+- 导入运单号
+- 取消审核
 module: 履约中心
 entry_path: 履约中心 → 发货单列表 / 发货单详情
-roles: [运营人员, 仓库人员]
+roles:
+- 运营人员
+- 仓库人员
 permissions: []
 source_ref:
-  - eps-store-core-fenew/src/pages/performance/deliverOrder/index.vue#L1 列表按钮
-  - eps-store-core-fenew/src/pages/performance/deliverOrder/detail.vue#L1 详情操作
-owner: "01415465"
+- eps-store-core-fenew/src/pages/performance/deliverOrder/index.vue#L1 列表按钮
+- eps-store-core-fenew/src/pages/performance/deliverOrder/detail.vue#L1 详情操作
+owner: '01415465'
 verified_at: 2026-11-27
 expires_at: 2027-05-27
-related: [perf-flow-order-fulfill, perf-task-split-config, sdt-task-waybill-merge]
+related:
+- perf-flow-order-fulfill
+- perf-task-split-config
+- sdt-task-waybill-merge

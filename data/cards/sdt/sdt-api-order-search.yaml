@@ -3,6 +3,8 @@ type: rule
 title: 下单结果查询报「取消订单失败」是怎么回事？
 one_liner: 是错误码复用的问题，实际是查询异常，不是你的单被取消了。
 body: |
+  【用户常怎么问】「下单结果查询接口怎么用」「订单号运单号都没传会报错吗」「查询接口报取消订单失败」——本卡讲查询接口的报错与用法。
+
   【这是一个会让人误判的错误提示】
 
   查询订单结果时如果出错，
@@ -46,16 +48,32 @@ body: |
   【一个计费口径提醒】
   文档上标着「付费接口」，但代码里**没有扣费逻辑**。
   接入前建议和商务确认实际计费方式，不要按文档推断。
-anchors: [下单结果查询, order search, 取消订单失败, 查询报取消失败, 订单不存在, 全渠道查询, 付费接口]
+anchors:
+- 下单结果查询
+- order search
+- 取消订单失败
+- 查询报取消失败
+- 订单不存在
+- 全渠道查询
+- 付费接口
+- 必填参数
+- 不传参数报错
+- 查询接口失败
+- 怎么查才不会失败
 module: 顺店通开放接口
-entry_path: ""
-roles: [客户技术对接人, 二线支持]
+entry_path: ''
+roles:
+- 客户技术对接人
+- 二线支持
 permissions: []
 source_ref:
-  - docs/openapi-business-logic.md#3.5 下单结果查询
-  - docs/openapi-business-logic.md#12 代码缺陷与风险清单
-  - eps-store-core-united-store-be/united-store-open-server/src/main/java/com/sf/united/store/openserver/service/impl/OrderSearchServiceImpl.java#L61
-owner: "01415465"
+- docs/openapi-business-logic.md#3.5 下单结果查询
+- docs/openapi-business-logic.md#12 代码缺陷与风险清单
+- eps-store-core-united-store-be/united-store-open-server/src/main/java/com/sf/united/store/openserver/service/impl/OrderSearchServiceImpl.java#L61
+owner: '01415465'
 verified_at: 2026-11-25
 expires_at: 2027-05-25
-related: [sdt-api-deliver-tm, sdt-api-freight-query, sdt-api-error-code-retryable]
+related:
+- sdt-api-deliver-tm
+- sdt-api-freight-query
+- sdt-api-error-code-retryable

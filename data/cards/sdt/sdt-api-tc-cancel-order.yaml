@@ -46,16 +46,31 @@ body: |
   取消放在业务侧的状态机里控制：
   一旦收到骑士接单的回调，就把取消按钮置灰，
   减少无效调用。
-anchors: [同城取消, tc cancelOrder, 取件后不可取消, 同城订单取消, 软删除, 未查询到订单, 骑士接单后取消]
+anchors:
+- 同城取消
+- tc cancelOrder
+- 取件后不可取消
+- 同城订单取消
+- 软删除
+- 未查询到订单
+- 骑士接单后取消
+- 同城单号查不到
+- 取消后状态没变
+- 用错单号
 module: 顺店通开放接口
-entry_path: ""
-roles: [客户技术对接人, 二线支持]
+entry_path: ''
+roles:
+- 客户技术对接人
+- 二线支持
 permissions: []
 source_ref:
-  - docs/openapi-business-logic.md#8.3 tc cancelOrder
-  - docs/notes/C-o2o-city-callback.md#32 其余同城接口
-  - eps-store-core-united-store-be/united-store-open-server/src/main/java/com/sf/united/store/openserver/service/impl/OpenicServiceImpl.java#L496
-owner: "01415465"
+- docs/openapi-business-logic.md#8.3 tc cancelOrder
+- docs/notes/C-o2o-city-callback.md#32 其余同城接口
+- eps-store-core-united-store-be/united-store-open-server/src/main/java/com/sf/united/store/openserver/service/impl/OpenicServiceImpl.java#L496
+owner: '01415465'
 verified_at: 2026-11-25
 expires_at: 2027-05-25
-related: [sdt-api-tc-create-order, sdt-api-tc-callback-status, sdt-api-cancel-state-machine]
+related:
+- sdt-api-tc-create-order
+- sdt-api-tc-callback-status
+- sdt-api-cancel-state-machine

@@ -25,13 +25,29 @@ body: |
   · 组织**只能禁用，不能删除**
   · 禁用后可以再启用，但**禁用期间该组织的账号密码无法登录**
   · 一级组织不支持开通同城急送，只有子组织支持
-anchors: [新增组织, 创建组织, 批量导入组织, 组织管理, 移动组织, 禁用组织, 删除组织, 组织批量导入]
+anchors:
+- 新增组织
+- 创建组织
+- 批量导入组织
+- 组织管理
+- 移动组织
+- 禁用组织
+- 删除组织
+- 组织批量导入
+- 组织禁用后还能登录吗
+- 恢复禁用组织
+- 禁用的组织恢复
 module: 顺店通
 entry_path: 基础设置 → 组织管理
-roles: [商户管理员, 一级组织管理员]
+roles:
+- 商户管理员
+- 一级组织管理员
 permissions: []
-source_ref: ["顺店通-面客资料库/顺店通操作手册-1202.docx#组织管理"]
-owner: "01415465"
+source_ref:
+- 顺店通-面客资料库/顺店通操作手册-1202.docx#组织管理
+owner: '01415465'
 verified_at: 2026-11-24
 expires_at: 2027-05-24
-related: [sdt-task-add-account, sdt-flow-tc-service-setup]
+related:
+- sdt-task-add-account
+- sdt-flow-tc-service-setup

@@ -28,15 +28,32 @@ body: |
   【自检方法】
   拿一篇工具的在线 MD5 算一遍，和代码结果比对。
   如果两边不一致，先检查排序和是否带了分隔符。
-anchors: [签名怎么算, sign计算, 签名算法, MD5签名, 签名不通过, 签名错误, 加签, SignUtil, 字典序排序]
+anchors:
+- 签名怎么算
+- sign计算
+- 签名算法
+- MD5签名
+- 签名不通过
+- 签名错误
+- 加签
+- SignUtil
+- 字典序排序
+- 拼接空格
+- 时间戳10位还是13位
+- 毫秒时间戳
+- 格式不对
 module: 顺店通开放接口
-entry_path: ""
-roles: [客户技术对接人]
+entry_path: ''
+roles:
+- 客户技术对接人
 permissions: []
 source_ref:
-  - docs/openapi-business-logic.md#1.2 签名与时间窗
-  - eps-store-core-united-store-be/united-store-common/src/main/java/com/sf/united/store/common/utils/SignUtil.java#L31
-owner: "01415465"
+- docs/openapi-business-logic.md#1.2 签名与时间窗
+- eps-store-core-united-store-be/united-store-common/src/main/java/com/sf/united/store/common/utils/SignUtil.java#L31
+owner: '01415465'
 verified_at: 2026-11-25
 expires_at: 2027-05-25
-related: [sdt-api-how-to-get-appid, sdt-api-timestamp-window, sdt-api-auth-error-diff]
+related:
+- sdt-api-how-to-get-appid
+- sdt-api-timestamp-window
+- sdt-api-auth-error-diff

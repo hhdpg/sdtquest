@@ -3,6 +3,8 @@ type: task
 title: 怎么下单？订单怎么创建？
 one_liner: 进「订单管理 → 新建订单」，选下单类型、填收寄件人和货物信息，最后点「下单」提交。
 body: |
+  【用户常怎么问】「怎么下单」「订单怎么创建」「小程序下单和电脑上一样吗」「提示取件时间太近」「提交后几天发货」——这些都是下单入口与下单后状态的问题，本卡讲下单入口，细分限制见相关卡。
+
   【入口】左侧菜单「订单管理」→「新建订单」
   也可在小程序下单，本文讲 PC 端。
 
@@ -24,15 +26,40 @@ body: |
   【下单后不是立即生效】
   如果命中了审批规则，订单会进入「待审批」，需要审批人通过后才会真正下到顺丰。
   见「订单审批流程」卡。
-anchors: [下单, 创建订单, 新建订单, 下订单, 录入订单, 订单创建, 标准下单, 调拨下单, 异地代发, /sdtOrder/addOrder]
+anchors:
+- 下单
+- 创建订单
+- 新建订单
+- 下订单
+- 录入订单
+- 订单创建
+- 标准下单
+- 调拨下单
+- 异地代发
+- /sdtOrder/addOrder
+- 小程序下单
+- 电脑下单
+- 取件时间太近
+- 几天发货
 module: 订单
 entry_path: 订单管理 → 新建订单
-roles: [订单操作员, 客服]
+roles:
+- 订单操作员
+- 客服
 permissions: []
 source_ref:
-  - knowledge/rules/business-rules.md#1.1
-  - eps-store-core-fenew/src/pages/sdtOrder/addOrder/addorder.vue
-owner: "01415465"
+- knowledge/rules/business-rules.md#1.1
+- eps-store-core-fenew/src/pages/sdtOrder/addOrder/addorder.vue
+owner: '01415465'
 verified_at: 2026-11-24
 expires_at: 2027-05-24
-related: [order-task-config-options, order-glossary-order-fields, order-task-query-waybill, sdt-task-scenario-code, order-trouble-no-permission, order-trouble-pick-time, sdt-trouble-no-phone, order-task-batch-import, order-glossary-order-types]
+related:
+- order-task-config-options
+- order-glossary-order-fields
+- order-task-query-waybill
+- sdt-task-scenario-code
+- order-trouble-no-permission
+- order-trouble-pick-time
+- sdt-trouble-no-phone
+- order-task-batch-import
+- order-glossary-order-types

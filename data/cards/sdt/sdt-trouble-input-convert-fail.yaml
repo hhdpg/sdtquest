@@ -19,17 +19,32 @@ body: |
 
   【提示】这属于数据格式问题，不是权限或配置问题，
   不用去动下单选项。
-anchors: [请求入参对象转换失败, 入参转换失败, 参数转换失败, 地址特殊字符, 下单报错, 地址有特殊字符]
+anchors:
+- 请求入参对象转换失败
+- 入参转换失败
+- 参数转换失败
+- 地址特殊字符
+- 下单报错
+- 地址有特殊字符
+- 地址乱码
+- 隐藏字符
+- 导入模板特殊字符
+- 转换失败乱码
 error_signatures:
-  - "请求入参对象转换失败"
+- 请求入参对象转换失败
 module: 顺店通
 entry_path: 订单管理 → 新建订单
-roles: [订单操作员, 客服]
+roles:
+- 订单操作员
+- 客服
 permissions: []
 source_ref:
-  - 顺店通-面客资料库/顺店通常见问题集-客服.docx#Q：下单报错请求入参对象转换失败
-  - eps-store-core-united-store-be/BspErrorCodeEnum.java#L37
-owner: "01415465"
+- 顺店通-面客资料库/顺店通常见问题集-客服.docx#Q：下单报错请求入参对象转换失败
+- eps-store-core-united-store-be/BspErrorCodeEnum.java#L37
+owner: '01415465'
 verified_at: 2026-11-24
 expires_at: 2027-05-24
-related: [sdt-trouble-system-exception, order-task-create, sdt-trouble-import-address]
+related:
+- sdt-trouble-system-exception
+- order-task-create
+- sdt-trouble-import-address

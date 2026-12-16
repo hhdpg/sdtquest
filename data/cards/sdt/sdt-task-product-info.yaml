@@ -3,6 +3,8 @@ type: task
 title: 商品信息维护是干什么的？商品档案在哪维护？
 one_liner: 业务配置 → 商品信息维护，按门店维护商品编码、名称、价格、长宽高、件数等档案，用 Excel 导入。
 body: |
+  【用户常怎么问】「商品档案在哪维护」「导入商品老是失败怎么办」「失败的数据要怎么修改重新传」「这个和商品中心有什么不一样」「怎么查某个门店的商品信息」——本卡讲商品信息维护页，导入有失败行就点「导出失败的数据」改完重传。
+
   【它解决什么问题】
   下单时要选商品，商品从哪来？就是在这个页面维护的**商品档案**。
   有了商品档案，扫码/选择商品时才能自动带出尺寸、件数、包装费等。
@@ -32,15 +34,33 @@ body: |
   【常见问题】
   · 下单选不到商品：先确认商品编码已导入到对应门店组织
   · 尺寸/件数不对：检查导入时长宽高和件数字段是否填对
-anchors: [商品信息维护, 商品档案, 商品导入, 商品编码, 商品尺寸, 件数, 个性包装费, 商品图片]
+anchors:
+- 商品信息维护
+- 商品档案
+- 商品导入
+- 商品编码
+- 商品尺寸
+- 件数
+- 个性包装费
+- 商品图片
+- 导入商品失败
+- 失败的数据
+- 商品中心区别
+- 怎么查门店商品
 module: 顺店通
 entry_path: 业务配置 → 商品信息维护
-roles: [一级组织管理员, 门店店长, 实施]
+roles:
+- 一级组织管理员
+- 门店店长
+- 实施
 permissions: []
 source_ref:
-  - eps-store-core-fenew/src/pages/service/productInfo/index.vue#L1 列表字段与导入
-  - eps-store-core-united-store-be/knowledge/business/product.md#L1 商品域说明
-owner: "01415465"
+- eps-store-core-fenew/src/pages/service/productInfo/index.vue#L1 列表字段与导入
+- eps-store-core-united-store-be/knowledge/business/product.md#L1 商品域说明
+owner: '01415465'
 verified_at: 2026-11-27
 expires_at: 2027-05-27
-related: [sdt-task-business-type-config, sdt-task-product-center, sdt-trouble-import-excel-error]
+related:
+- sdt-task-business-type-config
+- sdt-task-product-center
+- sdt-trouble-import-excel-error

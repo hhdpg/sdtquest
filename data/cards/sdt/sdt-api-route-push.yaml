@@ -40,16 +40,31 @@ body: |
   【加密推送】
   有一种推送方式会把报文内容用你方公钥加密，收到后要用私钥解密。
   配置是加密模式却按明文解析，会看到一堆乱码，别误判成接口坏了。
-anchors: [路由推送, 标准路由推送, 没收到路由推送, 状态码对照, 运单信息推送区别, 推送地址配置, 加密推送]
+anchors:
+- 路由推送
+- 标准路由推送
+- 没收到路由推送
+- 状态码对照
+- 运单信息推送区别
+- 推送地址配置
+- 加密推送
+- 推送乱码
+- 私钥解密
+- 一条都没收到
+- 接收乱码
 module: 顺店通开放接口
-entry_path: ""
-roles: [客户技术对接人, 二线支持]
+entry_path: ''
+roles:
+- 客户技术对接人
+- 二线支持
 permissions: []
 source_ref:
-  - docs/openapi-business-logic.md#4.3 标准路由推送
-  - docs/openapi-business-logic.md#11.10 推送没收到
-  - docs/notes/B-query-route-print.md#25 全渠道标准路由推送
-owner: "01415465"
+- docs/openapi-business-logic.md#4.3 标准路由推送
+- docs/openapi-business-logic.md#11.10 推送没收到
+- docs/notes/B-query-route-print.md#25 全渠道标准路由推送
+owner: '01415465'
 verified_at: 2026-11-25
 expires_at: 2027-05-25
-related: [sdt-api-route-query-v1-v2, sdt-api-push-retry-mechanism]
+related:
+- sdt-api-route-query-v1-v2
+- sdt-api-push-retry-mechanism

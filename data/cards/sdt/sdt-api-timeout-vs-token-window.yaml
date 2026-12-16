@@ -34,16 +34,32 @@ body: |
   推送类接口重试时，必须**重新生成 requestId、timestamp、sign 三个值**。
   沿用旧的时间戳和签名会直接失败。
   我们自己的推送重推就是这个做法。
-anchors: [时间戳超时, 15分钟, 180秒, 3分钟, 时间窗不一样, 时间错误, 重试时间戳, 时间戳缓存]
+anchors:
+- 时间戳超时
+- 15分钟
+- 180秒
+- 3分钟
+- 时间窗不一样
+- 时间错误
+- 重试时间戳
+- 时间戳缓存
+- 时间戳缓存报错
+- 重试要现算签名
+- requestId重新带
 module: 顺店通开放接口
-entry_path: ""
-roles: [客户技术对接人, 二线支持]
+entry_path: ''
+roles:
+- 客户技术对接人
+- 二线支持
 permissions: []
 source_ref:
-  - docs/openapi-business-logic.md#1.2 签名与时间窗
-  - docs/openapi-business-logic.md#6.5 getThirdToken
-  - eps-store-core-united-store-be/united-store-open-server/src/main/java/com/sf/united/store/openserver/util/CheckParamUtil.java#L69
-owner: "01415465"
+- docs/openapi-business-logic.md#1.2 签名与时间窗
+- docs/openapi-business-logic.md#6.5 getThirdToken
+- eps-store-core-united-store-be/united-store-open-server/src/main/java/com/sf/united/store/openserver/util/CheckParamUtil.java#L69
+owner: '01415465'
 verified_at: 2026-11-25
 expires_at: 2027-05-25
-related: [sdt-api-timestamp-window, sdt-api-third-token, sdt-api-push-retry-mechanism]
+related:
+- sdt-api-timestamp-window
+- sdt-api-third-token
+- sdt-api-push-retry-mechanism

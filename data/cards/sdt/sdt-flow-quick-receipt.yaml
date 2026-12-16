@@ -49,17 +49,45 @@ detail: |
     小哥扫码/录码完成月结号使用。详见「月结付款码」卡。
   - **门店调拨（要货）**：点【门店调拨】新增要货单，要货单下发形成发货单，
     在发货单列表跟踪运单号、路由。详见「要货单」相关卡。
-anchors: [快速收单, 收单码, 收单管理, 收单中心, 批量接单, 批量拒单, 填写运单号, 批量导入运单, 手工完结订单, 收单订单状态, 收单状态有哪些, 收件信息不完善, 私域下单, 扫码收单, 门店专属收单码, 快速收单入口]
+anchors:
+- 快速收单
+- 收单码
+- 收单管理
+- 收单中心
+- 批量接单
+- 批量拒单
+- 填写运单号
+- 批量导入运单
+- 手工完结订单
+- 收单订单状态
+- 收单状态有哪些
+- 收件信息不完善
+- 私域下单
+- 扫码收单
+- 门店专属收单码
+- 快速收单入口
+- 部门收单码
+- 换岗位重新弄码
+- 顾客扫码在哪看
+- 怎么知道哪个部门的码
 module: 顺店通-供应链
 entry_path: 收单中心 → 收单管理
-roles: [店长, 店员, 运营]
-permissions: [收单中心]
+roles:
+- 店长
+- 店员
+- 运营
+permissions:
+- 收单中心
 source_ref:
-  - eps-store-core-fenew/src/pages/receiptOrder/receiptOrderManage.vue#L118 导出与查询
-  - eps-store-core-fenew/src/pages/receiptOrder/receiptOrderManage.vue#L127 七个操作按钮
-  - eps-store-core-fenew/src/pages/receiptOrder/receiptOrderManage.vue#L694 批量接单限制
-  - eps-store-core-united-store-be/CustomerOrdersServiceImpl.java#L688
-owner: "01415465"
+- eps-store-core-fenew/src/pages/receiptOrder/receiptOrderManage.vue#L118 导出与查询
+- eps-store-core-fenew/src/pages/receiptOrder/receiptOrderManage.vue#L127 七个操作按钮
+- eps-store-core-fenew/src/pages/receiptOrder/receiptOrderManage.vue#L694 批量接单限制
+- eps-store-core-united-store-be/CustomerOrdersServiceImpl.java#L688
+owner: '01415465'
 verified_at: 2026-11-27
 expires_at: 2027-05-27
-related: [order-task-create, sdt-task-scenario-code, sdt-flow-requisition, sdt-task-receipt-goods]
+related:
+- order-task-create
+- sdt-task-scenario-code
+- sdt-flow-requisition
+- sdt-task-receipt-goods
