@@ -104,6 +104,35 @@ class VectorStoreProvider:
         self.client.delete_collection(collection)
         logger.info("集合已删除 | collection={}", collection)
 
+    def refresh(self) -> None:
+        """
+        丢弃当前 PersistentClient，下次访问时按磁盘重建。
+
+        为什么需要：新版集合通常由**另一个进程**（scripts/build_index.py）
+        写入磁盘，而 Chroma 的 System 会把集合的 segment/元数据缓存进内存。
+        本进程复用同一个 PersistentClient 时，查到一个「本进程从未打开过、
+        刚被别的进程建出来」的集合会报
+        ``Error creating hnsw segment reader: Nothing found on disk``——
+        内存视图里没有这个 segment，它就不去磁盘找。
+
+        切换集合（blue-green）前调用一次，让下一次 ``client``/``store`` 从
+        磁盘重新加载元数据，即可看到外部进程新建的集合。旧 System 若仍有
+        其它引用会被 Chroma 的 refcount/GC 处理；这里只负责让本 provider
+        不再指向它。
+        """
+        was_open = self._client is not None
+        self._client = None
+        if was_open:
+            # 清掉 Chroma 的全局 System 缓存：否则 PersistentClient 新建时
+            # 会按同一 identifier 命中旧 System，等于没重建。
+            try:
+                from chromadb.api.shared_system_client import SharedSystemClient
+
+                SharedSystemClient.clear_system_cache()
+            except Exception as e:  # 仅清理优化，失败不影响正确性
+                logger.debug("清理 Chroma System 缓存失败（忽略） | error={}", str(e))
+            logger.info("向量库客户端已丢弃，下次访问将从磁盘重建 | dir={}", self.persist_dir)
+
 
 _providers: dict[str, VectorStoreProvider] = {}
 

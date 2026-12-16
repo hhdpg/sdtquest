@@ -14,9 +14,10 @@
 
 from __future__ import annotations
 
+import asyncio
 import ipaddress
 import socket
-import subprocess
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -29,6 +30,48 @@ from src.config import settings
 router = APIRouter()
 
 _PROJECT_ROOT = Path(__file__).resolve().parents[3]
+
+# ── 重建索引进度（进程内状态，供后台任务与轮询接口共享） ──
+# 重建是分钟级操作：不能占着 HTTP 请求、更不能阻塞事件循环（机器人、/health、
+# /metrics 都在同一个循环上）。这里把「状态」与「执行」拆开——路由只启动任务
+# 并立即返回，前端轮询 /ops/kb/rebuild/status 看进度。
+_REBUILD: dict[str, Any] = {
+    "running": False,
+    "started_at": "",
+    "finished_at": "",
+    "ok": None,
+    "message": "未运行",
+    "built": [],
+    "failed": [],
+    "switched": [],
+    "skipped": [],
+}
+# 必须持有引用：asyncio 只弱引用任务，不保存会被 GC 回收导致中途取消。
+_rebuild_task: asyncio.Task | None = None
+
+
+def _configured_skip_providers() -> set[str]:
+    """
+    读取配置里「永久跳过重建」的 embedding provider（REBUILD_SKIP_PROVIDERS）。
+
+    与运行时跳过（429 后在 app.state 里记一次、重启即失）分开：
+    这里来自 .env，重启后仍生效，用于「某路 embedding 长期不可用」的场景。
+
+    Returns:
+        跳过的 provider 名集合（非法值忽略并告警）
+    """
+    raw = (settings.REBUILD_SKIP_PROVIDERS or "").strip()
+    if not raw:
+        return set()
+    allowed = {"local", "glm"}
+    chosen = {p.strip().lower() for p in raw.split(",") if p.strip()}
+    invalid = chosen - allowed
+    if invalid:
+        logger.warning(
+            "REBUILD_SKIP_PROVIDERS 含未知 provider，已忽略 | invalid={}",
+            ",".join(sorted(invalid)),
+        )
+    return chosen & allowed
 
 
 # ── 访问控制 ────────────────────────────────────────
@@ -506,87 +549,156 @@ def _drop_empty_versioned(provider: str) -> None:
         logger.warning("清理空集合跳过 | provider={} | error={}", provider, str(e))
 
 
-@router.post("/ops/kb/rebuild", summary="蓝绿重建索引")
+@router.post("/ops/kb/rebuild", summary="蓝绿重建索引（后台任务）")
 async def ops_kb_rebuild(request: Request) -> dict[str, Any]:
     """
-    重建索引：新版本集合 → 切指针 → 在线服务热切换。
+    启动后台重建索引并立即返回；前端轮询 /ops/kb/rebuild/status 看结果。
 
-    每个 embedding provider 单独构建：一个失败（如 GLM 限流）不影响另一个成功；
-    成功后立即重算索引一致性，面板/健康检查无需重启即可看到新状态。
+    为什么不在请求里同步执行：建库要几十秒到十几分钟，阻塞等待会占满
+    前端请求（易被网关超时）且此前用同步 subprocess 直接卡死事件循环，
+    连带机器人、/health、/metrics 一起停摆。改为 create_task + 异步子进程后
+    整个过程中事件循环保持空闲。
+
+    每个 embedding provider 单独构建：一个失败（如 GLM 限流）不影响另一个成功。
     """
+    global _rebuild_task
     _require_write(request)
-    from src.rag.kb_pointer import read_pointer
-
-    # 已知：当前实例不支持再建索引的 provider（如 GLM embedding 限流）。
-    # 用它收窄构建范围，避免一个 provider 失败就把成功的那次也判成失败。
-    skip = getattr(request.app.state, "ops_rebuild_skip_providers", set()) or set()
-    providers = [p for p in ("local", "glm") if p not in skip]
+    if _REBUILD["running"]:
+        raise HTTPException(status_code=409, detail="已有重建任务在运行，请等待完成")
+    # 跳过集 = 配置（重启后仍生效） ∪ 运行时（本进程内 429 自动记住）
+    configured_skip = _configured_skip_providers()
+    runtime_skip = getattr(request.app.state, "ops_rebuild_skip_providers", None) or set()
+    skipped = sorted(configured_skip | set(runtime_skip))
+    providers = [p for p in ("local", "glm") if p not in skipped]
     if not providers:
-        raise HTTPException(status_code=409, detail="没有可重建的 embedding provider")
+        hint = (
+            "所有 provider 都在 REBUILD_SKIP_PROVIDERS / 运行时跳过集中；"
+            "请检查 .env 的 REBUILD_SKIP_PROVIDERS"
+            if configured_skip else ""
+        )
+        raise HTTPException(
+            status_code=409,
+            detail=(f"没有可重建的 embedding provider（已跳过 {', '.join(skipped)}）"
+                    + (f"。{hint}" if hint else "")),
+        )
 
-    ok_colls: list[str] = []
-    failed: list[dict[str, str]] = []
-    for provider in providers:
-        try:
-            proc = subprocess.run(
-                ["uv", "run", "scripts/build_index.py", "--provider", provider],
-                cwd=str(_PROJECT_ROOT), capture_output=True, text=True, timeout=900,
+    # 先置位再调度任务：create_task 只是把协程排进队列，任务体要到下一次
+    # 事件循环调度才执行。若等任务体里再置 running，连点两次仍会起两个任务。
+    _REBUILD.update(
+        running=True,
+        started_at=datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+        finished_at="",
+        ok=None,
+        message="构建中",
+        built=[],
+        failed=[],
+        switched=[],
+        skipped=skipped,
+    )
+    # 传 app 而不是 request：响应返回后 request 生命周期结束，后台任务不能再碰它。
+    try:
+        _rebuild_task = asyncio.create_task(
+            _run_rebuild(request.app, providers), name="ops-kb-rebuild",
+        )
+    except RuntimeError as e:
+        # 极端情况（无运行中的事件循环）不要把状态卡在「构建中」
+        _REBUILD.update(running=False, ok=False, message=f"启动重建失败：{e}")
+        raise HTTPException(status_code=500, detail=f"启动重建失败：{e}") from e
+    return {"ok": True, "started": True, "providers": providers,
+            "skipped": skipped, "message": "重建已开始"}
+
+
+@router.get("/ops/kb/rebuild/status", summary="重建索引进度")
+async def ops_kb_rebuild_status() -> dict[str, Any]:
+    """返回后台重建任务的状态快照（前端 2 秒轮询一次）。"""
+    return dict(_REBUILD)
+
+
+async def _run_rebuild(app, providers: list[str]) -> None:
+    """
+    后台执行蓝绿重建（不阻塞事件循环）。
+
+    子进程用 create_subprocess_exec 异步等待；chroma 的同步清理放线程池。
+    任何异常都收敛到 _REBUILD，前端据 ok/message 提示，不会让任务静默消失。
+
+    Args:
+        app: FastAPI 应用（取 services/retriever 与回写 index_status）
+        providers: 要构建的 embedding provider 列表
+    """
+    # 状态（running/started_at/…) 已由路由在调度前置位，这里只接线引用。
+    built: list[str] = _REBUILD["built"]
+    failed: list[dict[str, str]] = _REBUILD["failed"]
+    switched: list[str] = _REBUILD["switched"]
+
+    try:
+        for provider in providers:
+            proc = await asyncio.create_subprocess_exec(
+                "uv", "run", "scripts/build_index.py", "--provider", provider,
+                cwd=str(_PROJECT_ROOT),
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.PIPE,
             )
-        except subprocess.TimeoutExpired:
-            failed.append({"provider": provider, "error": "超时（>15 分钟）"})
-            continue
-        except Exception as e:
-            failed.append({"provider": provider, "error": f"启动失败：{e}"})
-            continue
-        if proc.returncode != 0:
-            err = (proc.stderr or proc.stdout)[-600:]
-            failed.append({"provider": provider, "error": err.strip() or f"exit={proc.returncode}"})
-            logger.error("重建索引失败 | provider={} | stderr={}", provider, err)
-            _drop_empty_versioned(provider)
-        else:
-            ok_colls.append(provider)
-
-    if not ok_colls:
-        return {
-            "ok": False,
-            "message": "重建失败",
-            "failed": failed,
-            "detail": "；".join(f"{f['provider']}: {f['error'][:200]}" for f in failed),
-        }
-
-    # 构建脚本已切指针；把成功 provider 的集合热切换到在线服务（本进程即在线服务）
-    active = read_pointer()
-    retriever = None
-    services = getattr(request.app.state, "services", None)
-    if isinstance(services, dict):
-        retriever = services.get("retriever")
-    switched: list[str] = []
-    for coll in active.values():
-        if retriever is not None and hasattr(retriever, "switch_collection"):
             try:
-                retriever.switch_collection(coll)
-                switched.append(coll)
-            except Exception as e:
-                logger.warning("重建后热切换失败 | coll={} | error={}", coll, str(e))
+                out, err = await asyncio.wait_for(proc.communicate(), timeout=900)
+            except asyncio.TimeoutError:
+                proc.kill()
+                await proc.wait()
+                failed.append({"provider": provider, "error": "超时（>15 分钟）"})
+                continue
+            if proc.returncode != 0:
+                detail = (err or out or b"").decode("utf-8", "ignore")[-600:].strip()
+                failed.append({
+                    "provider": provider,
+                    "error": detail or f"exit={proc.returncode}",
+                })
+                logger.error("重建索引失败 | provider={} | stderr={}", provider, detail)
+                # chroma 删除是同步 I/O，放线程池避免卡事件循环
+                await asyncio.to_thread(_drop_empty_versioned, provider)
+            else:
+                built.append(provider)
 
-    # 重建后立即重算索引一致性并刷新 app.state，让 /health、面板不必重启就看得到新状态
-    await _refresh_index_status(request.app)
-    for f in failed:
-        if "429" in f["error"] or "限流" in f["error"]:
-            skip.add(f["provider"])
-    request.app.state.ops_rebuild_skip_providers = skip
+        if built:
+            # 构建脚本每次都会切指针；这里把（本进程参与的）集合热切换过去
+            from src.rag.kb_pointer import read_pointer
 
-    msg = "索引已重建并切换"
-    if failed:
-        msg += f"（{'、'.join(f['provider'] for f in failed)} 未建：{failed[0]['error'][:60]}）"
-    return {
-        "ok": True,
-        "message": msg,
-        "collections": list(active.values()),
-        "switched": switched,
-        "built": ok_colls,
-        "failed": failed,
-    }
+            services = getattr(app.state, "services", None)
+            retriever = services.get("retriever") if isinstance(services, dict) else None
+            for coll in read_pointer().values():
+                if retriever is not None and hasattr(retriever, "switch_collection"):
+                    try:
+                        retriever.switch_collection(coll)
+                        switched.append(coll)
+                    except Exception as e:
+                        logger.warning("重建后热切换失败 | coll={} | error={}", coll, e)
+            # 重算索引一致性并刷新 app.state，/health 与面板无需重启即看到新状态
+            await _refresh_index_status(app)
+            _REBUILD["ok"] = True
+            _REBUILD["message"] = "索引已重建并切换"
+        else:
+            _REBUILD["ok"] = False
+            _REBUILD["message"] = "重建失败"
+
+        # 429/限流 的 provider 记下来（仅限本进程），下次重建在本进程内跳过，
+        # 避免每次都白等一遍。进程重启后靠 .env 的 REBUILD_SKIP_PROVIDERS 兜底。
+        runtime_skip = getattr(app.state, "ops_rebuild_skip_providers", None) or set()
+        for f in failed:
+            if "429" in f["error"] or "限流" in f["error"]:
+                runtime_skip.add(f["provider"])
+                logger.warning(
+                    "provider 因限流/余额不足被本进程跳过重建 | provider={} | "
+                    "如需长期跳过请加入 .env 的 REBUILD_SKIP_PROVIDERS={}",
+                    f["provider"],
+                    ",".join(sorted(runtime_skip)),
+                )
+        app.state.ops_rebuild_skip_providers = runtime_skip
+    except Exception as e:
+        logger.exception("重建任务异常 | error={}", e)
+        _REBUILD["ok"] = False
+        _REBUILD["message"] = f"重建异常：{e}"
+    finally:
+        _REBUILD["running"] = False
+        _REBUILD["finished_at"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
 
 
 # ── 运行指标 ────────────────────────────────────────

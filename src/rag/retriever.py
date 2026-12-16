@@ -101,6 +101,18 @@ class HybridRetriever:
                     "检索集合切换 | {} -> {}（旧集合磁盘保留）",
                     self._active_store_name, coll,
                 )
+                # 指针被其它进程（build_index.py / 面板重建）改掉时会走到这里。
+                # 新集合由外部进程写入，本进程 Chroma 内存视图里没有它的
+                # segment，直接查会报「hnsw segment reader: Nothing found on
+                # disk」。因此真实切换前先丢弃客户端缓存，从磁盘重加载。
+                try:
+                    from src.rag.store_provider import get_store_provider
+
+                    get_store_provider().refresh()
+                except Exception as e:
+                    logger.warning(
+                        "自动切换集���前刷新向量库客户端失败（继续切换） | error={}", str(e),
+                    )
             from src.rag.store_provider import get_store_provider
 
             self._active_store = get_store_provider().store(coll)
@@ -126,6 +138,19 @@ class HybridRetriever:
         if self.provider_manager is None:
             raise RuntimeError("无 provider_manager，无法热切换集合")
         self.provider_manager.set_active_collection(collection, provider=provider)
+        # 目标集合通常是另一进程（build_index.py）刚建的，本进程的 Chroma
+        # System 内存视图里没有它的 segment，直接查会报
+        # 「Error creating hnsw segment reader: Nothing found on disk」。
+        # 先丢弃客户端缓存，下面取 vectorstore 时即从磁盘重新加载元数据。
+        try:
+            from src.rag.store_provider import get_store_provider
+
+            get_store_provider().refresh()
+        except Exception as e:
+            logger.warning("切换集合前刷新向量库客户端失败（继续切换） | error={}", str(e))
+        # 清掉已缓存的 store，强制下一行按新集合名重建
+        self._active_store = None
+        self._active_store_name = ""
         # 触发 lazy swap（同时完成旧 store 释放）
         _ = self.vectorstore
         logger.info("检索器已热切换到集合 | collection={}", collection)

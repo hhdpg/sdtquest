@@ -1060,6 +1060,39 @@ class TestCardReply:
         final_text = card.finish.await_args.args[1]
         assert "请 @我 回复" not in final_text
 
+    @pytest.mark.asyncio
+    async def test_duty_reminder_keeps_name_when_nick_collides(self):
+        """提问人与值班人重名时，值班提醒仍显示姓名而非工号
+
+        回归保护: 曾按姓名过滤「提问人」，重名时把值班人姓名一起删掉，
+        @ 前缀退回工号，群里显示成 "@01415458"。
+        """
+        card = self._card()
+        sender = self._sender()
+        duty = MagicMock()
+        duty.get_duty_for = MagicMock(
+            return_value={"staff_id": "01415458", "nick": "谢川东"}
+        )
+        handler = BotHandler(
+            qa_service=self._qa(), sender=sender,
+            session_manager=SessionManager(), rate_limit_seconds=0,
+            card_client=card, duty_service=duty,
+        )
+        msg = self._msg()
+        msg["sender_staff_id"] = "01415465"
+        msg["sender_nick"] = "谢川东"
+        qa = handler.qa_service
+        qa.ask = AsyncMock(return_value=Answer(
+            id="a1", question_id="q", text="没资料",
+            status=AnswerStatus.NO_MATCH, confidence=0.0,
+        ))
+
+        await handler.on_message(msg)
+
+        kwargs = sender.send_markdown.call_args.kwargs
+        assert kwargs["at_user_ids"] == ["01415458"]
+        assert kwargs["at_names"] == ["谢川东"]
+
     def test_format_card_content_quotes_question(self):
         """卡片正文：@提问人 + 问题引用 + 正文，无文本反馈指令"""
         handler = BotHandler(

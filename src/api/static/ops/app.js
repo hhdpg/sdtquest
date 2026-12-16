@@ -990,19 +990,55 @@ async function submitDraft(action, id, root) {
   }
 }
 
+/* 重建索引：后端已改为后台任务，这里先启动再轮询进度。
+ * 重建可能要几十秒到十几分钟，不能靠一个长请求等（网关会超时），
+ * 也不能让按钮一直「重建中…」却看不到进展。 */
 async function rebuildIndex() {
   const btn = $("#rebuild-btn");
   btn.disabled = true; btn.textContent = "重建中…";
   try {
-    const res = await api("/api/ops/kb/rebuild", { method: "POST" });
-    if (res.ok) {
-      toast(res.message, res.failed && res.failed.length ? "warn" : "ok");
-    } else {
-      toast("重建失败：" + (res.detail || "").slice(0, 200), "bad");
+    await api("/api/ops/kb/rebuild", { method: "POST" });
+  } catch (e) {
+    btn.disabled = false; btn.textContent = "重建索引";
+    toast("重建启动失败：" + e.message, "bad");
+    return;
+  }
+  // 轮询状态：running 变 False 即结束，最多轮询 40 分钟兜底防死循环
+  const deadline = Date.now() + 40 * 60 * 1000;
+  try {
+    for (;;) {
+      await new Promise(r => setTimeout(r, 2000));
+      let s = null;
+      try {
+        s = await api("/api/ops/kb/rebuild/status");
+      } catch (e) {
+        // 单次查询失败（如后端重启）不立即判定失败，继续轮询到兜底时间
+        if (Date.now() > deadline) throw e;
+        continue;
+      }
+      btn.textContent = s.running ? "重建中…" : "重建索引";
+      if (s.running) {
+        if (Date.now() > deadline) {
+          toast("重建任务耗时过长，请稍后在面板或日志确认结果", "warn");
+          break;
+        }
+        continue;
+      }
+      if (s.ok) {
+        const failPart = (s.failed && s.failed.length)
+          ? `（${s.failed.map(f => f.provider + " 未建").join("、")}）` : "";
+        const skipPart = (s.skipped && s.skipped.length)
+          ? `（已跳过 ${s.skipped.join("、")}）` : "";
+        toast((s.message || "索引已重建并切换") + failPart + skipPart,
+              (s.failed && s.failed.length) ? "warn" : "ok");
+      } else {
+        toast("重建失败：" + (s.message || "未知原因"), "bad");
+      }
+      break;
     }
     renderKnowledge();
   } catch (e) {
-    toast("重建失败：" + e.message, "bad");
+    toast("重建任务查询失败：" + e.message, "bad");
   } finally {
     btn.disabled = false; btn.textContent = "重建索引";
   }

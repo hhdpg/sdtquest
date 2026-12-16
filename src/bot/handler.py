@@ -343,13 +343,21 @@ class BotHandler:
                     question_text=question_text, sender_nick=sender_nick,
                     sender_staff_id=sender_staff_id,
                 )
-                # 卡片无法 @ 值班人，未命中且追加了值班人时补一条简短提醒
+                # 卡片无法 @ 值班人，未命中且追加了值班人时补一条简短提醒。
+                # 剔除提问人必须按 ID 配对：按姓名过滤会在提问人与值班人重名
+                # （如都叫「谢川东」）时把值班人的姓名一起删掉，@ 就退化成工号。
                 if sent and answer.status == AnswerStatus.NO_MATCH:
-                    extra_ids = [i for i in at_ids if i != (sender_staff_id or "")]
-                    if extra_ids:
-                        names = [n for n in at_names if n not in (sender_nick or "",)]
+                    extra = [
+                        (uid, at_names[i] if i < len(at_names) else "")
+                        for i, uid in enumerate(at_ids)
+                        if uid != (sender_staff_id or "")
+                    ]
+                    if extra:
                         await self._send_duty_reminder(
-                            conversation_id, session_webhook, extra_ids, names
+                            conversation_id,
+                            session_webhook,
+                            [uid for uid, _ in extra],
+                            [name for _, name in extra],
                         )
             if not sent:
                 await self._send_answer(
@@ -979,6 +987,9 @@ class BotHandler:
         """
         卡片无法 @ 人时，补一条简短文本提醒值班人接手。
 
+        文案只做交接通知，不复述「没找到答案」——卡片正文已经给了结论，
+        再说一遍会被读成「又答了一次」。
+
         Args:
             conversation_id: 会话 ID
             session_webhook: 回调 webhook
@@ -987,7 +998,7 @@ class BotHandler:
         """
         if not at_user_ids:
             return
-        text = "这条问题暂时没找到答案，请值班同事协助看一下。"
+        text = "上面这张卡片没命中知识库，麻烦接手看一下。"
         try:
             if session_webhook:
                 await self.sender.reply_markdown_via_webhook(

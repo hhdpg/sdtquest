@@ -86,6 +86,13 @@ class Settings(BaseSettings):
     # 不同 embedding 模型向量维度/语义空间不同，必须各用各的集合：
     # 本地 bge-m3 用 CHROMA_COLLECTION，GLM embedding-3 用以下集合。
     CHROMA_COLLECTION_GLM: str = "knowledge_base_glm"
+    # 面板「重建索引」时**永久跳过**的 embedding provider（逗号分隔）。
+    # 用途：某个 provider 的 embedding 不可用（如 GLM embedding-3 余额不足
+    # 返回 429），但另一路仍在正常服务时，避免每次重建都为它白等一遍。
+    # 与运行时自动跳过（429 在进程内记住）不同，本配置重启后仍生效——
+    # 直到该 provider 恢复可用，再从这里删掉。
+    # 留空 = 两路都建（默认，行为与旧版一致）。
+    REBUILD_SKIP_PROVIDERS: str = ""
     RAG_TOP_K: int = 5
     # ── 向量相似度阈值（余弦相似度，0-1）──
     # ⚠️ 本组与 config/retrieval.yaml 的 keyword_score 是**两套量纲**：

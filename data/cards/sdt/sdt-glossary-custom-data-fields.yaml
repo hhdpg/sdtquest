@@ -1,0 +1,109 @@
+card_id: sdt-glossary-custom-data-fields
+type: glossary
+title: 自定义区能传哪些字段？每个字段分别什么意思？
+one_liner: 共 16 个字段分三类：单据票联类（票号/订单号）、货物费用类（重量/费用/保价）、备注自定义类。
+body: |
+  【必须成对给出：字段名 key + 中文含义】
+  平台配置时要照 key 原样填，所以回答里**每个字段都要同时给出 key 和中文意思**，
+  不能只给中文名。（key 区分大小写，模板里绑定的变量名必须和它完全一致。）
+
+  【16 个字段，分三类】
+
+  **一、单据 / 票联类（6 个）**
+  · ticketNumber＝票序号（数字）
+  · expressBillRecord＝本票当前张序号（数字）
+  · expressBillSize＝本票总张数（数字）
+  · lotInfo＝票联信息，形如「1-1/3」
+  · orderNo＝订单号（顺店通单号，值自带「订单号：」标签）
+  · custOrderNo＝客户订单号（值自带标签）
+
+  **二、货物 / 费用类（7 个，全是文本、值自带标签）**
+  · orderCargos＝托寄物明细
+  · cargoWeight＝实际重量
+  · cargoTotalWeight＝计费重量
+  · totalFee＝费用合计
+  · declaredValue＝保价声明价值
+  · personalPackageCost＝个性化包装费
+  · addedService＝增值服务 / 代收货款
+
+  **三、备注 / 自定义字段类（3 个，文本、值自带标签）**
+  · remark＝订单备注
+  · remark1＝自定义字段 1（支持 #@# 分段）
+  · remark2＝自定义字段 2
+
+  【两个容易踩的点】
+  1. **只有票号那 3 个是数字**，其余 13 个都是文本，且大多**已自带中文标签**
+     （值本身写成「备注:维修」这种，模板里别再重复写标签）
+  2. 自定义字段 1/2 支持用 **#@#** 分段
+     （如「开店支持#@#自定义字段12」，用于模板里分区展示）
+
+  【在哪配】在 SCP 平台配置这些 key 与模板变量的对应：见平台入口
+anchors: [云打印模板字段, 自定义区字段, customData 字段, 自定义区能传什么, 票序号, 托寄物明细, 费用合计, 保价, 自定义字段, 字段含义]
+question_patterns:
+  - 云打印模板能放哪些字段
+  - 自定义区能传哪些内容
+  - 保价字段怎么传
+  - 自定义区字段名怎么写
+module: 顺店通开放接口
+entry_path: ""
+source_ref:
+  # 平台入口放第一条：回答末尾「参考资料」会确定性附上 SCP 平台链接，
+  # 用户拿到字段 key 后可直接去平台配对应关系。
+  - SCP平台-应用管理
+  - 顺丰云打印标准模板自定义区操作手册.docx#customData 字段总表
+owner: "01415465"
+verified_at: 2026-12-15
+expires_at: 2027-06-15
+related: [sdt-flow-custom-zone-setup, sdt-api-cloud-print]
+fields:
+  ticketNumber: 票序号（数字），例 1
+  expressBillRecord: 本票当前张序号（数字），例 1
+  expressBillSize: 本票总张数（数字），例 3
+  lotInfo: 票联信息，例 1-1/3
+  orderNo: 订单号（顺店通单号，含标签），例「订单号：xxx」
+  custOrderNo: 客户订单号（含标签）
+  orderCargos: 托寄物明细（含标签）
+  cargoWeight: 实际重量（含标签）
+  cargoTotalWeight: 计费重量（含标签）
+  totalFee: 费用合计（含标签）
+  declaredValue: 保价声明价值（含标签）
+  personalPackageCost: 个性化包装费（含标签）
+  addedService: 增值服务 / 代收货款（含标签）
+  remark: 订单备注（含标签）
+  remark1: 自定义字段 1（含字段名标签，支持 #@# 分段）
+  remark2: 自定义字段 2（含字段名标签）
+detail: |
+  ## customData 完整字段表（字段名区分大小写）
+
+  > key 须与模板设计器中绑定的变量字段名完全一致（区分大小写）。
+
+  ### 一、单据 / 票联类
+
+  | key | 类型 | 含义 | 示例值 |
+  |---|---|---|---|
+  | ticketNumber | 数字 | 票序号 | 1 |
+  | expressBillRecord | 数字 | 本票当前张序号 | 1 |
+  | expressBillSize | 数字 | 本票总张数 | 3 |
+  | lotInfo | 文本 | 票联信息 | "1-1/3" |
+  | orderNo | 文本 | 订单号（顺店通单号，含标签） | "订单号：2132392800691875840" |
+  | custOrderNo | 文本 | 客户订单号（含标签） | "客户订单号：2132392800691875840" |
+
+  ### 二、货物 / 费用类
+
+  | key | 类型 | 含义 | 示例值 |
+  |---|---|---|---|
+  | orderCargos | 文本 | 托寄物明细（含标签） | "托寄物：数量1,测试,1;" |
+  | cargoWeight | 文本 | 实际重量（含标签） | "实际重量:1" |
+  | cargoTotalWeight | 文本 | 计费重量（含标签） | "计费重量:" |
+  | totalFee | 文本 | 费用合计（含标签） | "费用合计:" |
+  | declaredValue | 文本 | 保价声明价值（含标签） | "保价:2000000元" |
+  | personalPackageCost | 文本 | 个性化包装费（含标签） | "个性包装费:" |
+  | addedService | 文本 | 增值服务 / 代收货款（含标签） | "代收货款:" |
+
+  ### 三、备注 / 自定义字段类
+
+  | key | 类型 | 含义 | 示例值 |
+  |---|---|---|---|
+  | remark | 文本 | 订单备注（含标签） | "备注:维修" |
+  | remark1 | 文本 | 自定义字段 1（含字段名标签） | "自定义字段1：开店支持#@#自定义字段12" |
+  | remark2 | 文本 | 自定义字段 2（含字段名标签） | "自定义字段2: " |

@@ -49,3 +49,7 @@ docs:
     url: https://sf-alidocs.dingtalk.com/i/nodes/1OQX0akWmxnyqOXDUNQZARaX8GlDd3mE
     aliases:
       - 06-测评中台-第三方测评操作指引
+  # 平台入口（非文档，是系统页面）：卡片 source_ref 写这个名字即可在回答末尾
+  # 附上可点击入口。用于「去哪个平台配制」类问题，避免依赖模型照抄 URL。
+  - name: SCP平台-应用管理
+    url: https://scp-platform.sf-express.com/#/innerSystem/application

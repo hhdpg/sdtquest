@@ -37,8 +37,13 @@ from loguru import logger
 # 支持的扩展名（.markdown 与 .md 等价）
 SUPPORTED_EXTS = {".docx", ".doc", ".pdf", ".md", ".markdown", ".txt"}
 
-# 单节最大字符数：body 上限 800，留出标题/前缀余量
-MAX_SECTION_CHARS = 700
+# 单节最大字符数。
+# 之前取 700，低于卡片实际的承载能力：body 摘要层 800 字 + detail 详情层
+# 8000 字（见 card_validation），现有卡最长已到 1514 字。700 会让一份结构
+# 清晰的手册（例如「操作步骤」1068 字）被硬拆成数片，表格还会被拦腰截断。
+# 取 2000：手册一个 H2 节通常就是这个量级，能整节落成一张卡；真超长的
+# 才按段落兜底切（且表格块不可分割，见 _split_by_paragraphs）。
+MAX_SECTION_CHARS = 2000
 # 过短的节（封面残留、单行标题）直接丢弃。
 # 取值偏小是刻意的：导入草稿要按标题分卡，合并不同主题（「新建订单」和
 # 「常见问题」）会丢标题、把不同知识揉进一张卡；宁可留给人工判断。
@@ -278,44 +283,135 @@ def is_droppable_section(title: str, content: str = "") -> bool:
 
 
 # ── 分节 ────────────────────────────────────────────
+def _is_table_line(line: str) -> bool:
+    """
+    判断一行是否为「表格行」。
+
+    pandoc 的 pipe_tables 被关掉了（转换命令用 markdown-pipe_tables 的对侧），
+    表格以缩进对齐的纯文本呈现：列用多空格分隔，首行是列名，第二行是
+    ``---- ----`` 分隔线。这里用「行首有 ≥2 个空格」或「整行是连字符分隔线」
+    识别，配合 _split_by_paragraphs 把整张表当作不可分割单元。
+
+    Args:
+        line: 文本行
+
+    Returns:
+        True 表示属于表格行
+    """
+    stripped = line.strip()
+    if not stripped:
+        return False
+    if re.match(r"^[-=](\s*[-=]){2,}$", stripped):
+        return True
+    return bool(re.match(r"^\s{2,}\S", line))
+
+
+def _table_blocks(paragraphs: list[str]) -> list[bool]:
+    """
+    标记每个段落是否属于表格块。
+
+    表格在 pandoc 输出里是「每行一个段落」——行与行之间有空行。若按普通
+    段落切分会把一张表拦腰截断（表头在一张卡、数据行在另一张卡，两张都
+    读不通）。这里把**相邻的表格段落**归为一个整体，切分时不可分割。
+
+    判定方式：连续出现「表格行段落」且中间只隔空行的段落，视为同一张表；
+    遇到第一行非表格则表格结束。
+
+    Args:
+        paragraphs: 按 \\n\\n 切出的段落列表
+
+    Returns:
+        与 paragraphs 等长的布尔列表，True 表示该段属于表格块
+    """
+    flags: list[bool] = []
+    for para in paragraphs:
+        first_line = para.split("\n", 1)[0]
+        flags.append(_is_table_line(first_line))
+    return flags
+
+
 def _split_by_paragraphs(content: str, max_chars: int, overlap_ratio: float = 0.1) -> list[str]:
-    """按段落边界把超长内容切块，保留少量重叠（避免语义断裂）。"""
+    """
+    按段落边界把超长内容切块。
+
+    规则：
+    - 连续的表格段落作为一个不可分割的整体，整块要么全部进当前块，要么
+      整体另起一块（绝不拦腰截断）；
+    - 普通段落按预算装箱；
+    - 单个段落自身超长时才按行硬切（表格行除外，表格单元格极短，正常不会
+      超长到这一步）；
+    - overlap_ratio 在现场默认 0：表格块重叠会把「数据行」重复进下一张卡，
+      反而更乱；普通段落的重叠也不利于「一张卡一个主题」，故默认关闭，
+      需要时显式传入。
+
+    Args:
+        content: 待切分文本
+        max_chars: 单块上限
+        overlap_ratio: 重叠比例（0 = 不重叠，推荐）
+
+    Returns:
+        切分后的文本块列表
+    """
     if len(content) <= max_chars:
         return [content]
 
     paragraphs = content.split("\n\n")
+    flags = _table_blocks(paragraphs)
+
+    # 把相邻的表格段落合并成一个整体单元，普通段落各自成单元
+    units: list[tuple[str, bool]] = []  # (文本, 是否表格块)
+    buf: list[str] = []
+    for para, is_tbl in zip(paragraphs, flags):
+        if is_tbl:
+            buf.append(para)
+            continue
+        if buf:
+            units.append(("\n\n".join(buf), True))
+            buf = []
+        units.append((para, False))
+    if buf:
+        units.append(("\n\n".join(buf), True))
+
     chunks: list[str] = []
     current = ""
 
-    for para in paragraphs:
-        if len(para) > max_chars:
-            if current:
-                chunks.append(current)
-                current = ""
-            buf = ""
-            for line in para.split("\n"):
-                if len(buf) + len(line) + 1 > max_chars and buf:
-                    chunks.append(buf)
-                    buf = line
+    def _flush() -> None:
+        nonlocal current
+        if current.strip():
+            chunks.append(current)
+        current = ""
+
+    for text, is_tbl in units:
+        # 单块本身超预算：表格块原样保留（宁可超长也不拦腰截断，超长由
+        # body/detail 分层承接）；普通超长段落逐行硬切，避免单块过大——
+        # 否则一张 5000 字的段落会整段塞进一张卡，失去分节的兜底意义。
+        if len(text) > max_chars:
+            _flush()
+            if is_tbl:
+                chunks.append(text)
+                continue
+            line_buf = ""
+            for line in text.split("\n"):
+                if len(line_buf) + len(line) + 1 > max_chars and line_buf:
+                    chunks.append(line_buf)
+                    line_buf = line
                 else:
-                    buf = f"{buf}\n{line}" if buf else line
-            if buf:
-                current = buf
+                    line_buf = f"{line_buf}\n{line}" if line_buf else line
+            if line_buf.strip():
+                chunks.append(line_buf)
             continue
 
-        if len(current) + len(para) + 2 > max_chars:
-            if current:
-                chunks.append(current)
-            overlap = ""
-            if chunks and overlap_ratio > 0:
+        if len(current) + len(text) + (2 if current else 0) > max_chars:
+            _flush()
+            if overlap_ratio > 0 and chunks:
                 tail_len = int(max_chars * overlap_ratio)
-                overlap = chunks[-1][-tail_len:] + "\n\n"
-            current = overlap + para
+                current = chunks[-1][-tail_len:] + "\n\n" + text
+            else:
+                current = text
         else:
-            current = f"{current}\n\n{para}" if current else para
+            current = f"{current}\n\n{text}" if current else text
 
-    if current.strip():
-        chunks.append(current)
+    _flush()
     return chunks
 
 
