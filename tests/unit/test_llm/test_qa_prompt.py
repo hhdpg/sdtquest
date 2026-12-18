@@ -76,3 +76,27 @@ class TestBuildQaPrompt:
         )
         assert "下单步骤" in prompt
         assert "怎么下单" in prompt
+
+
+class TestPromptFormatLeak:
+    """提示词里的格式小节标题不得被模型原样复述进答案（P1-1）。"""
+
+    def test_no_prompts_own_section_titles_that_model_can_copy(self):
+        text = QA_SYSTEM_PROMPT.render()
+        # 旧提示词用「1. **结论先行**」这种加粗编号小节名，模型会照搬成
+        # 答案标题（实测「自定义区字段怎么填」答案把「结论先行/分条给依据/
+        # 关键数字加粗」原样输出）。改为自然句表述后不得再出现。
+        for forbidden in ("结论先行", "分条给依据", "关键数字加粗"):
+            assert forbidden not in text
+
+    def test_keeps_same_topic_examples(self):
+        """安全边界第 8 条需保留同主题不同措辞的正例。"""
+        text = QA_SYSTEM_PROMPT.render()
+        assert "pdf" in text.lower()
+        assert "蓝牙打印机" in text
+        assert "必须回答" in text
+
+    def test_keeps_partial_coverage_rule(self):
+        text = QA_SYSTEM_PROMPT.render()
+        assert "未提到" in text
+        assert "拼凑" in text

@@ -52,6 +52,8 @@ class RetrievalTrace:
     relevance_source: str = ""
     status: str = ""
     no_match_reason: str = ""
+    # P2-1 文档 chunk 兜底命中：[[chunk_id, dense_sim], ...]（默认关，为空）
+    chunk_fallback: list[tuple[str, float]] = field(default_factory=list)
 
     def to_dict(self) -> dict:
         """转为可 JSON 序列化的 dict。"""
@@ -76,6 +78,9 @@ class RetrievalTrace:
             "relevance_source": self.relevance_source,
             "status": self.status,
             "no_match_reason": self.no_match_reason,
+            "chunk_fallback": [
+                [cid, round(sim, 4)] for cid, sim in self.chunk_fallback[:TOP_N]
+            ],
         }
 
     def rank_of(self, card_id: str) -> dict[str, int]:

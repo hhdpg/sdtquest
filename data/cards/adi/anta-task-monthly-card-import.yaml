@@ -1,0 +1,86 @@
+card_id: adi-task-monthly-card-import
+type: task
+title: 安踏月结配置表导入有哪些字段？模板怎么填？
+one_liner: 业务配置 → 安踏配置 → 导入，模板共 19 列；业务类型、发货/收货省份、运输方式、小包裹、加盟店、结算方式、月结卡号必填。
+body: |
+  【入口】业务配置 → 安踏配置
+  页面按钮：下载模板 / 导入 / 导出 / 批量删除
+
+  【导入前先知道】
+  · 只有安踏一级组织有权限导入/导出/下载
+  · 单次导入最多 **5 万条**
+  · 模板表头固定 19 列，按列名填，不要改表头
+
+  【哪些列必填】
+  · 业务类型、发货地省份、收货地省份、运输方式
+  · 是否小包裹、是否加盟店（默认 N）
+  · 结算方式、月结卡号
+  其余列按配置场景填写；始发仓、发货地城市、收货地城市可留空。
+
+  【几条校验规则（不满足会整行报错）】
+  · 新运输方式与运输产品：必须同时填写或同时为空
+  · 发货地与收货地粒度一致：省→省，或省市→省市，不能跨粒度
+  · 城市列不能填「省直辖县级行政区划」，要按真实城市名填
+  · 业务分发渠道须是有效渠道（BSP、快递鸟等）
+  · 同一组条件（业务类型+始发仓+省/市+运输方式+结算方式+品牌等）
+    已存在时会更新该行，不会重复新增
+
+  【和月结增值服务配置别混】
+  这里是「月结卡号怎么分派到订单」的规则表；
+  某张月结卡开哪些增值服务，在页面「月结增值服务配置」里配。
+detail: |
+  ## 导入模板 19 列字段表
+
+  | 序号 | 列名 | 是否必填 | 说明 |
+  |---|---|---|---|
+  | 1 | 序号 | 否 | 导入时忽略 |
+  | 2 | 业务类型 | 必填 | 订单业务类型，如门店-云仓、门店-门店、区域仓-门店 |
+  | 3 | 始发仓 | 否 | 始发仓中文名称，与订单报文始发仓精确匹配；空=不限始发仓 |
+  | 4 | 发货地省份 | 必填 | 订单发货地省份 |
+  | 5 | 发货地城市 | 否 | 与收货地城市粒度一致（省→省时留空） |
+  | 6 | 收货地省份 | 必填 | 订单收货地省份 |
+  | 7 | 收货地城市 | 否 | 与发货地城市粒度一致（省→省时留空） |
+  | 8 | 运输方式 | 必填 | 如航空快递、陆运快递、快运、整车、零担 |
+  | 9 | 新运输方式 | 否 | 快递/快运/零担/即时物流；与运输产品同填同空 |
+  | 10 | 运输产品 | 否 | 如经济快递/标准快递/特快速递；与新运输方式同填同空 |
+  | 11 | 是否小包裹 | 必填 | Y/N，默认 N |
+  | 12 | 是否加盟店 | 必填 | Y/N，默认 N |
+  | 13 | 结算方式 | 必填 | 如寄付、到付 |
+  | 14 | 月结卡号 | 必填 | 订单按此配置使用的月结卡号 |
+  | 15 | 品牌 | 否 | 品牌标识，默认空 |
+  | 16 | 抛比 | 否 | 轻抛比例 |
+  | 17 | 产品类型 | 否 | 需在数据字典中已配置的产品类型 |
+  | 18 | 业务分发渠道 | 否 | 有效渠道名称：BSP、快递鸟、快递鸟电子面单月结、三方直连月结、顺丰KC、顺丰OTHER、OTO下单、顺丰物流中台、云链 |
+  | 19 | 错误信息 | 否 | 导入结果回写用，不要手填 |
+
+  ## 导入后怎么验证
+  · 页面列表可按业务类型/始发仓/结算方式/品牌/月结卡号筛选查询
+  · 导入成功后点「导出」核对刚导入的行
+  · 重复行（全部值相同）会被跳过；值有变化则覆盖更新
+
+  ## 来源
+  - 前端页面 eps-store-core-fenew/src/pages/service/anta/antaConfig/index.vue
+  - 模板 public/static/export/安踏月结配置导入模板.xlsx
+  - 导入校验 AntaCardConfigListener / AntaCardConfigController#import
+anchors: [安踏月结配置表, 安踏配置导入, 月结配置导入模板, 安踏配置表字段, 月结卡号导入, 安踏配置怎么导入, 安踏配置导入字段, 月结配置表模板]
+question_patterns:
+  - 安踏月结配置表导入哪些字段
+  - 安踏月季配置表导入有哪些字段
+  - 安踏配置表导入模板有哪些列
+  - 安踏月结卡号配置怎么导入
+  - 安踏月结配置导入后是更新已有还是新增
+  - 安踏月结配置导入整行报错是什么规则
+module: 顺店通
+entry_path: 业务配置 → 安踏配置
+roles: [一级组织管理员, 安踏项目实施]
+permissions: []
+source_ref:
+  - eps-store-core-fenew/public/static/export/安踏月结配置导入模板.xlsx#模板表头 19 列
+  - eps-store-core-fenew/src/pages/service/anta/antaConfig/index.vue#L64 下载模板/导入按钮
+  - eps-store-core-united-store-be/united-store-resource/src/main/java/com/sf/united/store/resource/pojo/auto/AntaCardConfigDo.java#L23 字段定义
+  - eps-store-core-united-store-be/united-store-manager/src/main/java/com/sf/united/store/manager/listener/AntaCardConfigListener.java#L51 校验规则
+  - eps-store-core-united-store-be/united-store-manager/src/main/java/com/sf/united/store/manager/controller/AntaCardConfigController.java#L77 导入权限与5万上限
+owner: "01415465"
+verified_at: 2026-12-16
+expires_at: 2027-06-16
+related: [sdt-task-anta-monthly-added-service, adi-task-order-config, sdt-task-verify-monthly-account]

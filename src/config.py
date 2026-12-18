@@ -156,9 +156,27 @@ class Settings(BaseSettings):
     # 16→17/19，代价是 p50 约 +1.2s（CPU）。模型缺失时自动回退规则。
     RERANKER_BACKEND: str = "onnx"
     RERANKER_MODE: str = "on"
-    # 送 cross-encoder 的候选上限。on 模式取完整候选池（约 15 条），
-    # 放宽到能覆盖被规则压到后面的卡；再大不增益、只增延迟。
-    RERANKER_TOP_N: int = 15
+    # 送 cross-encoder 的候选上限（on 用完整候选池，池宽由 pool_size 控制）。
+    # 2026-12-16 P0-2 实测（max_length=192 / doc_max_chars=1000）：
+    #   15 → p50 2.00s MRR 0.879；18 → p50 2.36s MRR 0.882；
+    #   20 → p50 2.52s 超 p50≤2.5s 门限；25 → p50 2.90s。
+    # 取 18，兼顾覆盖与延迟门限。
+    RERANKER_TOP_N: int = 18
+    # ── 候选池宽度（P0-2，2026-12-16）──
+    # 多视角索引下先按视图取 view_fetch 再按卡聚合，融合后取 pool_size 进
+    # 统一排序（规则+CE）。旧值 5/40 与 3/10 在 248 卡/875 视图下只覆盖
+    # 约 14~19 张卡，长尾卡容易被挤掉；放宽到 8/80 与 6/30。均可配置回滚。
+    RAG_VIEW_FETCH_MULT: int = 8
+    RAG_VIEW_FETCH_MIN: int = 80
+    RAG_POOL_SIZE_MULT: int = 6
+    RAG_POOL_SIZE_MIN: int = 30
+    # ── P2-1 原始文档 chunk 兜底集合（默认关）──
+    # 独立蓝绿集合 sdt_doc_chunks（不与 knowledge_base 混写）；仅在卡片检索
+    # 首卡低相关/未命中时二次检索，作为辅助上下文标注章节，不抢卡片 Top-1。
+    RAG_DOC_CHUNK_FALLBACK: bool = False
+    RAG_DOC_CHUNK_COLLECTION: str = "sdt_doc_chunks"
+    RAG_DOC_CHUNK_TOP_K: int = 3
+    RAG_DOC_CHUNK_THRESHOLD: float = 0.5
     # 超时回退规则。本地 ONNX（CPU）实测单题精排 p50≈0.83s、p95≈0.85s，
     # 但整条 on 链路（含全库多次加载）p95≈1.46s；留足 CPU 抖动余量取 3000ms。
     # 超时即回退规则，不会让请求失败。生产走 TEI（GPU）时可按实测下调。
@@ -167,6 +185,14 @@ class Settings(BaseSettings):
     # onnx 后端：本地模型目录。shadow/on 且 backend=onnx 时生效；
     # 留空则精排静默跳过、保留规则排序（不影响问答）。
     ONNX_RERANKER_MODEL: str = "data/models/bge-reranker-v2-m3"
+    # cross-encoder 文档可见窗口：旧值 400 字 / 128 token 时 query 占 13~15
+    # token，文档只剩约 110 token，title+body 超 400 字的 190/248 张卡尾部
+    # 细节（蓝牙/空白等）根本进不了模型。放宽到 1000 字 / 192 token。
+    # 实测（2026-12-16，本地真实集 19 条可答）：256 token 时 p50=2.67s 超过
+    # 2.2s 门限且 Top-1 降到 15/19；192 token 时 p50=2.00s、Top-1 16/19 /
+    # MRR 0.879（与旧基线一致），故默认 192。
+    RERANKER_DOC_MAX_CHARS: int = 1000
+    RERANKER_MAX_LENGTH: int = 192
 
     # 上下文长度控制（字符数）：默认值面向本地 9B 的 8k 窗口。
     # GLM 窗口远大于此，用 *_GLM 放宽，避免长卡片被截断丢要点。
@@ -242,6 +268,13 @@ class Settings(BaseSettings):
     # 数分钟，4 个 worker 被占满后队列开始丢消息。超时后：已检索到知识则
     # 降级返回原文，检索前超时则返回「处理超时」。
     QA_TOTAL_TIMEOUT: int = 90
+    # ── 答案缓存（重复问题直接复用上次结果）──
+    # 线上同一问题常被连续重复问（如「库存查询怎么看」连续 5 次），每次完整
+    # 检索+生成 p50 约 14s。命中条件：规范化问题 + provider + active 集合版本
+    # + 分类；带截图、带历史追问的问题不缓存。开关可即时关闭。
+    QA_ANSWER_CACHE_ENABLED: bool = True
+    QA_ANSWER_CACHE_TTL: int = 1800
+    QA_ANSWER_CACHE_SIZE: int = 512
 
     # ── 互动卡片（AI Markdown 卡片：流式 + 👍/👎 一键反馈）──
     # 关闭时回退到原有的整段 markdown 回复，行为与旧版一致。

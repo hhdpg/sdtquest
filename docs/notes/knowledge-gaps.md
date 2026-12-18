@@ -317,3 +317,26 @@ on 模式的精排是「增强」，任何失败都必须**静默回退规则**�
 3 生成层实体校验（下一步，防幻觉地雷，收益最直接）。
 排序层已切 on：真实集 Top-1 89%、MRR 0.905；代价 p50≈1.4s（CPU），
 启动预热模型；精排异常/超时自动回退规则。
+
+---
+
+## GAP-002 契约价 / 标准价有什么区别（2026-12-16，待业务确认，未补卡）
+
+**状态**：⏳ 待产品/客服确认口径；**不编造、不补卡**
+
+**用户原话**：`契约价和标准价有什么区别`
+（`analytics.db` 2026-12-10 15:42，当时 no_match refusal；全库 0 命中）
+
+**核查结论**：
+- 全部手册、FAQ、卡片、`eps-store-core-*` 四个代码仓库、已落库开放接口文档、
+  丰桥下订单文档（id=393）均无「契约价 / 标准价」字面命中，硬切 chunk
+  只会产生无依据内容。
+- 大概率对应后端 `RealTimeDiscountResp.freight`（个性化运费）vs `stdFreight`
+  （标准运费，无客户轻抛系数/客户报价/客户计价浮动），或物流成本对账的
+  「系统计算运费 vs 顺丰运费（折前）」，需业务确认后才能写卡。
+- 已有相关卡：`sdt-task-logistics-pricing.yaml`（系统计算运费 vs 顺丰运费折前）、
+  `cost-task-pricing-reconcile.yaml`、`order-glossary-order-fields.yaml`（计价类型）。
+
+**待办**：产品/客服确认口径 → 新建 `data/cards/sdt/sdt-glossary-freight-price-types.yaml`
+（glossary/rule，只写业务定义与查看位置，不写折扣数字），与上面三张卡互链，
+并在 `scripts/real_cases.py` 加入该问法（确认前 `answerable=False`）。

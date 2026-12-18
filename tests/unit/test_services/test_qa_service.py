@@ -11,7 +11,7 @@ from src.domain.exceptions import (
     LLMServiceError,
     QuestionProcessingError,
 )
-from src.domain.models import Answer, KnowledgeItem
+from src.domain.models import Answer, KnowledgeItem, Message
 from src.rag.pipeline import RAGPipeline, RAGResult
 from src.services.qa_service import QAService
 
@@ -349,6 +349,84 @@ class TestQAServiceAsk:
         kwargs = pipeline.query.call_args.kwargs
         assert kwargs["search_query"] == "订单状态的第二种是什么"
         assert kwargs["question"].text == "那第二种呢"
+
+
+class TestAnswerCache:
+    """答案缓存：重复问题直接复用上次结果，带截图/追问/流式不缓存。"""
+
+    @staticmethod
+    def _mk(mock_llm, mock_question_repo):
+        pipeline = MagicMock(spec=RAGPipeline)
+        docs = [MagicMock()]
+        docs[0].relevance = 8.0
+        docs[0].relevance_source = "rule"
+        docs[0].dense_similarity = 0.0
+        docs[0].rerank_score = 0.0
+        rag = RAGResult(
+            question=MagicMock(), prompt="p",
+            documents=docs, sources=["s"], category=QuestionCategory.GENERAL,
+        )
+        pipeline.query = AsyncMock(return_value=rag)
+        mock_llm.generate = AsyncMock(return_value="缓存的答案。")
+        svc = QAService(llm=mock_llm, rag_pipeline=pipeline, question_repo=mock_question_repo)
+        return svc, pipeline, mock_llm
+
+    @pytest.mark.asyncio
+    async def test_second_ask_hits_cache(self, mock_llm, mock_question_repo):
+        svc, pipeline, llm = self._mk(mock_llm, mock_question_repo)
+        a1 = await svc.ask("如何创建订单?", "c1")
+        assert not (a1.retrieval_trace or {}).get("cache_hit")
+        n_calls = llm.generate.await_count
+        a2 = await svc.ask("如何创建订单?", "c2")
+        assert a2.text == a1.text
+        assert (a2.retrieval_trace or {}).get("cache_hit") is True
+        # 第二次没有重新检索与生成
+        assert pipeline.query.await_count == 1
+        assert llm.generate.await_count == n_calls
+        assert a2.status == a1.status
+
+    @pytest.mark.asyncio
+    async def test_image_or_history_or_stream_bypasses_cache(self, mock_llm, mock_question_repo):
+        svc, pipeline, llm = self._mk(mock_llm, mock_question_repo)
+        await svc.ask("如何创建订单?", "c1")
+        assert llm.generate.await_count == 1
+        # 带截图不缓存
+        await svc.ask("如何创建订单?", "c2", image_context="截图内容里报错了")
+        assert llm.generate.await_count == 2
+        # 带历史追问不缓存
+        await svc.ask("如何创建订单?", "c3", history=[Message(role="user", content="前面的话")])
+        assert llm.generate.await_count == 3
+        # 流式回调命中缓存：不重新生成，但会一次性把缓存文本回调出去
+        chunks: list[str] = []
+        async def cb(t: str) -> None:  # noqa: ANN001
+            chunks.append(t)
+        a = await svc.ask("如何创建订单?", "c4", on_chunk=cb)
+        assert llm.generate.await_count == 3
+        assert chunks and chunks[-1] == a.text
+        assert (a.retrieval_trace or {}).get("cache_hit") is True
+
+    @pytest.mark.asyncio
+    async def test_disabled_by_config(self, mock_llm, mock_question_repo, monkeypatch):
+        from src.config import settings
+        monkeypatch.setattr(settings, "QA_ANSWER_CACHE_ENABLED", False)
+        svc, pipeline, llm = self._mk(mock_llm, mock_question_repo)
+        await svc.ask("如何创建订单?", "c1")
+        await svc.ask("如何创建订单?", "c2")
+        assert llm.generate.await_count == 2
+
+    @pytest.mark.asyncio
+    async def test_collection_change_invalidates_cache(self, mock_llm, mock_question_repo):
+        svc, pipeline, llm = self._mk(mock_llm, mock_question_repo)
+        await svc.ask("如何创建订单?", "c1")
+        monkeypatch_col = "knowledge_base__v_new"
+        import src.llm.factory as factory
+        orig = factory.collection_for
+        factory.collection_for = lambda p: monkeypatch_col  # type: ignore[assignment]
+        try:
+            await svc.ask("如何创建订单?", "c2")
+        finally:
+            factory.collection_for = orig  # type: ignore[assignment]
+        assert llm.generate.await_count == 2
 
 
 class TestQAServiceConfidence:

@@ -1,6 +1,6 @@
 # Makefile for dingtalk-qa-bot
 
-.PHONY: install run dev test lint format build-index clean push facts coverage eval eval-gate ab-rerank check-monitoring
+.PHONY: install run dev test lint format build-index clean push facts coverage eval eval-gate ab-rerank check-monitoring regression
 
 # 安装依赖
 install:
@@ -69,6 +69,23 @@ check-monitoring:
 ab-rerank:
 	uv run scripts/ab_rerank.py --provider $(or $(provider),local) \
 		--onnx-model $(or $(model),data/models/bge-reranker-v2-m3) --verbose
+
+# 回归一键门禁（P2-2）：卡片校验 → 建索引 → 真实集 → 全量卡片召回
+# 用法: make regression              → 默认 local
+#       make regression provider=glm → GLM embedding
+# 每步任一步失败即退出非 0；全量召回报告带日期备份（card_test_report_<date>.json）
+regression:
+	@set -e; \
+	echo "== 1/4 validate_cards =="; \
+	uv run scripts/validate_cards.py; \
+	echo "== 2/4 build_index =="; \
+	uv run scripts/build_index.py --provider $(or $(provider),local); \
+	echo "== 3/4 eval_real =="; \
+	uv run scripts/eval_real.py --provider $(or $(provider),local); \
+	echo "== 4/4 test_all_cards =="; \
+	uv run scripts/test_all_cards.py --phase test; \
+	cp data/backup/card_test_report.json data/backup/card_test_report_$$(date +%Y%m%d_%H%M%S).json; \
+	echo "✅ regression 全部通过"
 
 # 清理临时文件
 clean:

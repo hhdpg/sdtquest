@@ -97,17 +97,17 @@ REAL_CASES: tuple[RealCase, ...] = (
     RealCase("三方物流配置怎么配置的", "sdt-task-third-logistics"),
     # 「月结卡号未验证」与既有样本同义，gold 一并归到月结验证卡
     RealCase("接口下单报月结卡号未验证，怎么处理", "sdt-task-verify-monthly-account"),
-    # ── 主题相关但答不了细节（2026-12-04 从 question_records 去重补充）──
-    # 库里有同主题卡（参数/字段/配置表），但都不覆盖用户问的具体项；
-    # 正确行为是说明不覆盖或澄清，拿相关卡硬答属于「部分相关误确认」。
-    RealCase("接口下单需要哪些参数", answerable=False, partial=True,
-             missing_context="具体接口名或对接文档"),
-    RealCase("运单列表也能返回保价信息吗", answerable=False, partial=True,
-             missing_context="具体查询接口或字段名"),
-    RealCase("安踏月结配置表导入哪些字段", answerable=False, partial=True,
-             missing_context="配置表模板或字段清单"),
-    RealCase("安踏月季配置表导入有哪些字段", answerable=False, partial=True,
-             missing_context="配置表模板或字段清单"),
+    # ── 主题相关但答不了细节（2026-12-16 已补卡，改 gold）──
+    # 原标注为「库里无卡可答」；2026-12-16 依据前后端代码补了三张卡
+    # （安踏月结配置表导入、运单列表保价、统一下单参数总表），改为可答。
+    RealCase("接口下单需要哪些参数", "sdt-api-order-request-params"),
+    RealCase("运单列表也能返回保价信息吗", "order-rule-waybill-insure"),
+    RealCase("安踏月结配置表导入哪些字段", "adi-task-monthly-card-import"),
+    RealCase("安踏月季配置表导入有哪些字段", "adi-task-monthly-card-import"),
+    # 契约价/标准价：全库 0 命中，业务口径未确认（GAP-002），
+    # 正确行为是明确说没资料，不硬答、不编造。
+    RealCase("契约价和标准价有什么区别", answerable=False,
+             missing_context="契约价与标准价业务定义（GAP-002 待产品确认）"),
     # ── 无法作答：缺必要条件 ──
     RealCase("图片中报的什么问题", answerable=False,
              missing_context="截图或报错原文"),

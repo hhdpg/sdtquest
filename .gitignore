@@ -52,6 +52,8 @@ data/review_queue.db-shm
 data/review_queue.db-wal
 # 当前活跃集合指针（随每次蓝绿切换变化，机器本地状态，不入库）
 data/active_kb.json
+# 原始文档 chunk 兜底集合指针（同上，机器本地状态）
+data/active_doc_chunks.json
 data/models/
 data/cache/
 data/knowledge/

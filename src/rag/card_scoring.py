@@ -515,7 +515,44 @@ class CardScorer:
             # 决胜依据依次为：title 完整包含问题 > one_liner 以问题词开头。
             total += self._degraded_tiebreak(question, card) * 0.8
 
+        # 规则11：显式边界（scope.not_applies）
+        # 卡片在 scope.not_applies 里声明「本卡不适用于这个问题/说法」时，
+        # 规则分直接归零（不参与规则确认）。此前该字段只进 Prompt、不进
+        # 打分，导致「契约价 vs 标准价」被「极速模式 vs 标准模式」靠「标准」
+        # 字面拿到 9.01 分并判为相关（实测误确认 → 模型顺着编造）。
+        scope = card.get("scope") or {}
+        if self._hits_not_applies(question, scope):
+            return 0.0
+
         return total
+
+    @staticmethod
+    def _hits_not_applies(question: str, scope: object) -> bool:
+        """问题是否命中卡片声明的「不适用于」（not_applies）。
+
+        匹配口径（保守，避免误杀）：问题包含 not_applies 项的完整短语，或
+        not_applies 项（去掉「这是我/别混」等说明）的实词片段出现在问题中。
+        短语要求 ≥2 字；纯说明性长句不做拆词，避免「不是…」这类泛词。
+        """
+        if not isinstance(scope, dict):
+            return False
+        items = scope.get("not_applies") or []
+        if not isinstance(items, (list, tuple)):
+            return False
+        q = "".join(str(question or "").split()).lower()
+        if not q:
+            return False
+        for raw in items:
+            text = "".join(str(raw or "").split()).lower()
+            if not text:
+                continue
+            # 去掉常见说明性后缀/前缀（标点与「别混/看…卡」）
+            for cut in ("（", "(", "，", ",", "；", ";"):
+                if cut in text:
+                    text = text.split(cut, 1)[0]
+            if len(text) >= 2 and text in q:
+                return True
+        return False
 
     def _degraded_tiebreak(self, question: str, card: dict) -> float:
         """

@@ -20,6 +20,7 @@ import asyncio
 import json
 import re
 import time
+from collections import OrderedDict
 from typing import Any, Protocol
 from uuid import uuid4
 
@@ -42,7 +43,7 @@ from src.rag.thresholds import dense_confirm_threshold
 from src.shared.commands import clarify_missing_context
 from src.shared.metrics import inc, observe
 from src.shared.utils import strip_think_tags
-from src.services.answer_grounding import verify_grounding
+from src.services.answer_grounding import verify_grounding_primary
 # 判定口径集中在 src.services.decision（纯函数），这里只是导入引用。
 from src.services.decision import (
     calculate_confidence,
@@ -257,6 +258,9 @@ class QAService:
             if flexible_temperature is not None
             else settings.LLM_TEMPERATURE_FLEXIBLE
         )
+        # 答案缓存：归一化问题 → (expires_at, Answer 快照)。仅内存 LRU；
+        # 键含 provider/集合版本，重建索引或切 provider 后自然失效。
+        self._answer_cache: OrderedDict[tuple, tuple[float, dict]] = OrderedDict()
         logger.info(
             "QAService 初始化 | standard_temp={} | flexible_temp={} | classifier={} | session={} | rewrite={}",
             self.standard_temperature,
@@ -349,6 +353,22 @@ class QAService:
         # ── 5. 确定生成温度 ──
         effective_temperature = temperature if temperature is not None else self._get_temperature(category)
 
+        # ── 5.1 答案缓存：重复问题直接复用上次结果 ──
+        # 仅当不带截图、无历史追问、无流式回调时启用：缓存答案是一次
+        # 完整生成的快照（含 sources/reference_links/status/trace），复用
+        # 时重新落库一条记录并标记 cache_hit，不重复检索与生成。
+        cache_key = self._answer_cache_key(question_text, category, history, image_context, on_chunk)
+        if cache_key is not None:
+            cached = self._answer_cache_get(cache_key)
+            if cached is not None:
+                logger.info("答案缓存命中 | question={}", question_text[:40])
+                if on_chunk is not None:
+                    # 流式调用命中缓存：一次性把全文回给卡片（卡片首帧即终稿）
+                    await _safe_emit(on_chunk, cached.get("text", ""))
+                return await self._answer_from_cache(
+                    question, cached, category, start_time
+                )
+
         logger.info(
             "收到问题 | sender={} | text={} | category={} | temperature={}",
             sender_id,
@@ -388,6 +408,7 @@ class QAService:
             if clarify:
                 logger.info("缺上下文需澄清 | question={}", question_text[:50])
                 answer = self._create_clarify_answer(question, clarify)
+                await self._answer_cache_store(cache_key, answer, category)
                 await self._save_record(question, answer)
                 self._record_answer_metrics(answer, start_time)
                 return answer
@@ -466,7 +487,9 @@ class QAService:
             # 若在喂给模型的资料里找不到出处，判定为可能编造。命中时**不删答案**，
             # 而是在末尾显式标注「资料中未提到：…」——既不掩盖已答部分，也不让
             # 编造值当作事实输出。明细写 trace，供事后统计与调参。
-            grounding_unsupported = self._check_grounding(answer_text, rag_result)
+            grounding_unsupported, grounding_cross_card = self._check_grounding(
+                answer_text, rag_result
+            )
             if grounding_unsupported:
                 answer_text = self._append_grounding_note(
                     answer_text, grounding_unsupported
@@ -529,6 +552,8 @@ class QAService:
                 answer.retrieval_trace["no_match_reason"] = answer.no_match_reason
                 if grounding_unsupported:
                     answer.retrieval_trace["grounding_unsupported"] = grounding_unsupported
+                if grounding_cross_card:
+                    answer.retrieval_trace["grounding_cross_card"] = grounding_cross_card
                 if answer.reference_links:
                     answer.retrieval_trace["reference_links"] = answer.reference_links
 
@@ -580,6 +605,9 @@ class QAService:
 
         # 埋点：总耗时 + 状态分布 + 未命中分型（标签基数受控）
         self._record_answer_metrics(answer, start_time)
+        # 只有成功/明确未命中的完整回答才进缓存；错误答案绝不缓存
+        if answer.status in (AnswerStatus.SUCCESS, AnswerStatus.NO_MATCH):
+            await self._answer_cache_store(cache_key, answer, category)
 
         return answer
 
@@ -596,6 +624,127 @@ class QAService:
         inc("sdt_qa_answers_total", {"status": answer.status.value})
         if answer.no_match_reason:
             inc("sdt_qa_no_match_total", {"reason": answer.no_match_reason})
+
+    # ── 答案缓存 ─────────────────────────────────────────
+    def _answer_cache_provider(self) -> str:
+        """当前生效的 provider 名（未知时用空串，只做键成分）。"""
+        if self.provider_manager is not None:
+            try:
+                return str(self.provider_manager.current or "")
+            except Exception:  # noqa: BLE001 —— 缓存键降级，不影响主流程
+                return ""
+        return type(self.llm).__name__
+
+    def _answer_cache_collection(self) -> str:
+        """当前生效的集合名（蓝绿切换后缓存键随之变化）。"""
+        try:
+            from src.llm.factory import collection_for
+
+            return collection_for(self._answer_cache_provider() or "local")
+        except Exception:  # noqa: BLE001
+            return ""
+
+    def _answer_cache_key(
+        self,
+        question_text: str,
+        category: Any,
+        history: list[Message] | None,
+        image_context: str,
+        on_chunk: Any,
+    ) -> tuple | None:
+        """
+        计算答案缓存键；返回 None 表示本次不参与缓存。
+
+        不缓存的情况：带截图、有历史追问（答案依赖上下文）、配置关闭。
+        流式回调（on_chunk）不排除：命中缓存时直接把缓存全文一次性回调
+        给卡片，用户仍能拿到完整答案。
+        """
+        if not settings.QA_ANSWER_CACHE_ENABLED:
+            return None
+        if image_context and image_context.strip():
+            return None
+        if history:
+            return None
+        norm = "".join((question_text or "").split()).strip("?？。.！!，,;；:：").lower()
+        if not norm:
+            return None
+        return (
+            norm,
+            self._answer_cache_provider(),
+            self._answer_cache_collection(),
+            str(category or ""),
+        )
+
+    def _answer_cache_get(self, key: tuple) -> dict | None:
+        """取缓存（过期自动淘汰）。"""
+        item = self._answer_cache.get(key)
+        if not item:
+            return None
+        expires_at, payload = item
+        if time.time() > expires_at:
+            self._answer_cache.pop(key, None)
+            return None
+        self._answer_cache.move_to_end(key)
+        return payload
+
+    async def _answer_cache_store(
+        self, key: tuple | None, answer: Answer, category: Any,
+    ) -> None:
+        """写入缓存（LRU + TTL）。答案里的文本与来源全量快照。"""
+        if key is None:
+            return
+        payload = {
+            "text": answer.text,
+            "sources": list(answer.sources or []),
+            "reference_links": list(answer.reference_links or []),
+            "confidence": float(answer.confidence),
+            "status": answer.status.value,
+            "no_match_reason": answer.no_match_reason or "",
+            "category": (answer.category.value if answer.category else str(category or "")),
+            "retrieval_trace": dict(answer.retrieval_trace or {}),
+            "prompt_text": getattr(answer, "prompt_text", "") or "",
+        }
+        ttl = max(int(settings.QA_ANSWER_CACHE_TTL), 1)
+        self._answer_cache[key] = (time.time() + ttl, payload)
+        self._answer_cache.move_to_end(key)
+        max_size = max(int(settings.QA_ANSWER_CACHE_SIZE), 1)
+        while len(self._answer_cache) > max_size:
+            self._answer_cache.popitem(last=False)
+
+    async def _answer_from_cache(
+        self,
+        question: Question,
+        payload: dict,
+        category: QuestionCategory | None,
+        start_time: float,
+    ) -> Answer:
+        """把缓存快照还原成 Answer 并重新落库（trace 记 cache_hit）。"""
+        trace = dict(payload.get("retrieval_trace") or {})
+        trace["cache_hit"] = True
+        try:
+            st = AnswerStatus(payload.get("status") or AnswerStatus.SUCCESS.value)
+        except ValueError:
+            st = AnswerStatus.SUCCESS
+        try:
+            cat = QuestionCategory(payload.get("category") or "")
+        except ValueError:
+            cat = category or QuestionCategory.GENERAL
+        answer = Answer(
+            id=str(uuid4()),
+            question_id=question.id,
+            text=payload.get("text", ""),
+            sources=list(payload.get("sources") or []),
+            reference_links=list(payload.get("reference_links") or []),
+            confidence=float(payload.get("confidence", 0.0)),
+            category=cat,
+            status=st,
+            no_match_reason=payload.get("no_match_reason", ""),
+            retrieval_trace=trace,
+            prompt_text=payload.get("prompt_text", ""),
+        )
+        await self._save_record(question, answer)
+        self._record_answer_metrics(answer, start_time)
+        return answer
 
     async def _classify_question(self, question_text: str) -> QuestionCategory | None:
         """
@@ -977,45 +1126,66 @@ class QAService:
 
     def _check_grounding(
         self, answer_text: str, rag_result: RAGResult
-    ) -> list[str]:
+    ) -> tuple[list[str], list[str]]:
         """
         接地校验：答案里的具体项能否在资料里找到出处。
 
         只对「依据知识库作答」的情况生效：有截图且检索为空时，答案来自截图，
         不能拿知识库上下文去要求它，故跳过。
 
+        在主卡回链基础上，额外区分「仅出现在补充卡、不在主要依据卡」的具体项
+        （cross_card）：这类是跨卡拼凑信号，不删答案，只写 trace 统计。
+
         Args:
             answer_text: 后处理后的答案文本
-            rag_result: 检索结果（含组装好的 Prompt，即喂给模型的全文）
+            rag_result: 检索结果（含组装好的 Prompt、主卡文档与知识上下文）
 
         Returns:
-            不可回链的具体项原文列表；为空表示通过或未启用
+            (不可回链的具体项原文列表, 仅出现在非主卡的具体项原文列表)；
+            均为空表示通过或未启用
         """
         if not settings.RAG_GROUNDING_ENABLED:
-            return []
+            return [], []
         # 无截图依据时，资料就是 Prompt 里的知识库部分；有截图且无知识时不校验
         if not rag_result.documents:
-            return []
+            return [], []
         # 只回链知识库上下文，不用整段 Prompt：系统提示词自带
         # 「订单管理 → 新建订单」这类示例，拿整段 Prompt 校验会让模型编造的
         # 路径命中示例、硬校验形同虚设。缺省（旧构造/测试）退回整段 Prompt。
         context = rag_result.knowledge_context or rag_result.prompt or ""
         if not context:
-            return []
+            return [], []
         try:
-            result = verify_grounding(answer_text, context)
+            primary_doc = rag_result.documents[0]
+            # 主卡回链文本：title+content+命中的 detail 块；测试替身/旧构造
+            # 可能不是字符串，非字符串一律忽略，主卡为空时不做跨卡区分。
+            primary_parts: list[str] = []
+            for val in (getattr(primary_doc, "title", ""), getattr(primary_doc, "content", "")):
+                if isinstance(val, str) and val:
+                    primary_parts.append(val)
+            hits = getattr(primary_doc, "detail_hits", None)
+            if isinstance(hits, (list, tuple)):
+                primary_parts.extend(str(h) for h in hits if isinstance(h, str) and h)
+            primary = "\n".join(primary_parts)
+            result = verify_grounding_primary(answer_text, primary, context)
         except Exception as e:
             # 校验是增强能力，失败不应影响主链路
             logger.warning("接地校验失败，跳过 | error={}", str(e))
-            return []
+            return [], []
+        cross = result.cross_card_texts if primary else []
+        if cross:
+            logger.info(
+                "接地校验：具体项仅在补充卡出现 | cross_card={} | question_id={}",
+                cross[:5], rag_result.question.id,
+            )
         if result.passed:
-            return []
+            return [], cross
         inc("sdt_grounding_flagged_total")
         logger.info(
             "接地校验命中 | unsupported={} | question_id={}",
             result.unsupported_texts[:5], rag_result.question.id,
         )
-        return result.unsupported_texts
+        return result.unsupported_texts, cross
 
     @staticmethod
     def _append_grounding_note(answer_text: str, unsupported: list[str]) -> str:

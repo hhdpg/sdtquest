@@ -54,20 +54,18 @@ class OnnxReranker(Reranker):
     def __init__(
         self,
         model_dir: str | Path | None = None,
-        max_length: int = 128,
+        max_length: int | None = None,
         batch_size: int = 16,
-        doc_max_chars: int = 400,
+        doc_max_chars: int | None = None,
         corpus_provider: Callable[[], list[dict]] | None = None,
     ):
         """
         初始化（不加载模型）。
 
-        默认参数来自本地 AB 实测（bge-reranker-v2-m3 量化 ONNX，18 条真实
-        可答样本，生产池宽 15 条候选）：
-            · 文档用 title+body（原始卡片正文）最优；
-            · max_length=128 足够且显著快于 256；
-            · 送前 8~10 条候选即可（再多不增益、只增延迟）。
-        实测 Top-1 16/18、MRR 0.900、p50 0.65~0.80s（CPU），优于规则 14/18。
+        默认参数来自 settings（可经环境变量回滚）：
+            · 文档用 title+body（原始卡片正文）+ anchors + detail 剩余预算；
+            · max_length=256 / doc_max_chars=1000（实测窗口内可见完整细节）；
+            · 送前 RERANKER_TOP_N 条候选（默认 15）。
 
         Args:
             model_dir: 模型目录；None 时取 `Settings.ONNX_RERANKER_MODEL`
@@ -80,9 +78,11 @@ class OnnxReranker(Reranker):
                 实测掉分（16→13）。生产接入务必传入。
         """
         self.model_dir = Path(model_dir or settings.ONNX_RERANKER_MODEL or "")
-        self.max_length = max_length
+        self.max_length = int(max_length if max_length is not None else settings.RERANKER_MAX_LENGTH)
         self.batch_size = batch_size
-        self.doc_max_chars = doc_max_chars
+        self.doc_max_chars = int(
+            doc_max_chars if doc_max_chars is not None else settings.RERANKER_DOC_MAX_CHARS
+        )
         self._corpus_provider = corpus_provider
         self._session = None
         self._tokenizer = None
@@ -153,8 +153,10 @@ class OnnxReranker(Reranker):
         把卡片拼成送进 cross-encoder 的文档文本。
 
         与建库向量化文本不同：cross-encoder 直接看「问题-文档」对。
-        本地 AB 实测 title+body 最好——body 含真正的答案细节，是判断
-        「这张卡能否回答该问题」的关键信号；one_liner/anchors 反而稀释。
+        title+body 是主信号；anchors（同义词/别称）与 detail（长流程细节）
+        补足 body 外的关键内容（190/248 张卡 title+body 超 400 字，19 张卡
+        的 detail 最长 2217 字，旧 400 字窗口里完全不可见）。one_liner 不进
+        文档（实测稀释相关性）。
 
         Args:
             card: 卡片 dict
@@ -162,8 +164,23 @@ class OnnxReranker(Reranker):
         Returns:
             文档文本（按 doc_max_chars 截断）
         """
-        text = f"{card.get('title') or ''} {card.get('body') or ''}".strip()
-        return text[: self.doc_max_chars]
+        budget = max(self.doc_max_chars, 0)
+        parts = [str(card.get("title") or ""), str(card.get("body") or "")]
+        anchors = card.get("anchors") or []
+        if isinstance(anchors, (list, tuple)):
+            anchors_text = "、".join(str(a) for a in anchors if a)
+        else:
+            anchors_text = str(anchors)
+        if anchors_text:
+            parts.append(anchors_text)
+        detail = str(card.get("detail") or "")
+        head = " ".join(p for p in parts if p).strip()
+        if detail and len(head) < budget:
+            # detail 只占用剩余预算：不让长详情挤掉 title/body/anchors
+            remain = budget - len(head) - 1
+            if remain > 0:
+                head = f"{head} {detail[:remain]}"
+        return head[:budget]
 
     # ── 推理 ────────────────────────────────────────
     def _score_batch_sync(self, query: str, docs: list[str]) -> list[float]:

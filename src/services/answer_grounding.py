@@ -85,6 +85,9 @@ class GroundingResult:
     total: int = 0
     unsupported: list[SpecificItem] = field(default_factory=list)
     supported: list[SpecificItem] = field(default_factory=list)
+    # 主卡回链模式：能在上下文里找到、但不在主卡（主要依据）里的具体项。
+    # 这类不是凭空编造，而是跨卡拼凑信号；单独记录，不计入 unsupported。
+    cross_card: list[SpecificItem] = field(default_factory=list)
 
     @property
     def passed(self) -> bool:
@@ -94,6 +97,10 @@ class GroundingResult:
     @property
     def unsupported_texts(self) -> list[str]:
         return [it.text for it in self.unsupported]
+
+    @property
+    def cross_card_texts(self) -> list[str]:
+        return [it.text for it in self.cross_card]
 
 
 def _normalize(text: str) -> str:
@@ -190,6 +197,40 @@ def verify_grounding(answer: str, context: str) -> GroundingResult:
         else:
             result.unsupported.append(it)
 
+    return result
+
+
+def verify_grounding_primary(
+    answer: str,
+    primary_context: str,
+    context: str,
+) -> GroundingResult:
+    """
+    主卡回链校验：在整段上下文校验基础上，区分「主卡依据」与「其它卡」。
+
+    为什么需要：现有校验只查「是否出现在整段上下文（哪张卡都行）」，
+    抓不住跨卡拼凑——模型把补充卡/关联卡里的片段拼成本题的主答案，
+    逐字都能对上。这里对能找到出处的具体项，额外要求在**主要依据
+    （documents[0]）**的文本里也能回链；只出现在其它卡里的记为
+    cross_card，供 trace 统计与后续降级/标注。
+
+    Args:
+        answer: 模型生成的答案
+        primary_context: 主卡（主要依据）的文本
+        context: 喂给模型的全部知识库上下文
+
+    Returns:
+        GroundingResult；unsupported 为任何卡都找不到的项，
+        cross_card 为仅出现在非主卡的项
+    """
+    result = verify_grounding(answer, context)
+    if not primary_context or not primary_context.strip():
+        # 无主卡文本时不做跨卡区分（全部视为可回链到整段上下文）
+        return result
+    primary_norm = _normalize(primary_context)
+    for it in result.supported:
+        if not _item_in_context(it, primary_norm):
+            result.cross_card.append(it)
     return result
 
 

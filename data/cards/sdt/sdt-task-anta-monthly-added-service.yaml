@@ -47,4 +47,4 @@ source_ref:
 owner: "01415465"
 verified_at: 2026-11-26
 expires_at: 2027-05-26
-related: [sdt-task-verify-monthly-account, sdt-glossary-monitoring-monthly-card, sdt-glossary-monthly-billing-modes]
+related: [sdt-task-verify-monthly-account, sdt-glossary-monitoring-monthly-card, sdt-glossary-monthly-billing-modes, adi-task-monthly-card-import]

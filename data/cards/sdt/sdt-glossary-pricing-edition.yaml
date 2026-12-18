@@ -42,6 +42,13 @@ anchors:
 - 标准版有没有对账
 - 智能监控是干嘛
 - 版本功能对比
+scope:
+  applies:
+    - 本卡讲的功能/模式/版本之间的区别与选择
+  not_applies:
+    - 契约价和标准价
+    - 契约价
+    - 标准价
 module: 顺店通
 entry_path: 商务/合同
 roles:

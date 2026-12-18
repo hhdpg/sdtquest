@@ -46,6 +46,11 @@ anchors:
 - 时间戳缓存报错
 - 重试要现算签名
 - requestId重新带
+question_patterns:
+  - 时间戳超时是15分钟还是3分钟
+  - 接口时间窗口是多少
+  - 时间戳过期报错怎么处理
+  - 普通接口和token接口时间窗区别
 module: 顺店通开放接口
 entry_path: ''
 roles:

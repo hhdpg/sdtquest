@@ -86,4 +86,4 @@ source_ref:
 owner: "01415465"
 verified_at: 2026-12-08
 expires_at: 2027-06-08
-related: [order-glossary-value-added, sdt-api-create-order-fail-reasons, sdt-api-sign-howto]
+related: [order-glossary-value-added, sdt-api-create-order-fail-reasons, sdt-api-sign-howto, sdt-api-order-request-params]

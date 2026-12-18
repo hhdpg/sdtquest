@@ -45,7 +45,11 @@ def create_reranker(
         # 延迟导入：未装可选依赖 rerank 时，纯规则使用不受影响
         from src.rag.rerank.onnx import OnnxReranker
 
-        return OnnxReranker(corpus_provider=corpus_provider)
+        return OnnxReranker(
+            corpus_provider=corpus_provider,
+            doc_max_chars=settings.RERANKER_DOC_MAX_CHARS,
+            max_length=settings.RERANKER_MAX_LENGTH,
+        )
 
     # 阶段 2 在此接入 http。未实现前明确报错，而非静默回退，
     # 避免配置写错后线上长期跑在非预期后端上。

@@ -255,14 +255,17 @@ class HybridRetriever:
         try:
             # 执行 Dense 检索（取带分数的结果，阈值在余弦相似度量纲上判断）。
             # 多视角索引下一张卡有多个视图向量，要先按视图取足够宽再聚合，
-            # 否则一张长卡的若干块会把窗口占满、别的卡进不来。取 top_k*5 且
-            # 至少 40 个视图，聚合回卡片后再由后面的 pool_size 控制候选池。
+            # 否则一张长卡的若干块会把窗口占满、别的卡进不来。取
+            # top_k*RAG_VIEW_FETCH_MULT 且至少 RAG_VIEW_FETCH_MIN 个视图，
+            # 聚合回卡片后再由后面的 pool_size 控制候选池。
             #
             # Dense 基础设施故障（embedding/向量库异常）会抛 RetrievalStageError。
             # 此时不立刻让整次检索失败：先跑 Sparse 通道兜底；有精确命中就继续
             # 作答（trace.degraded 标记，stage 错误指标已在 retrieve() 记），
             # 只有 Sparse 也救不回来，才把故障上抛给上层判 ERROR（而非 gap）。
-            view_fetch = max(top_k * 5, 40)
+            view_fetch = max(
+                top_k * settings.RAG_VIEW_FETCH_MULT, settings.RAG_VIEW_FETCH_MIN
+            )
             dense_error: RetrievalStageError | None = None
             try:
                 dense_scored = await self._dense_retrieve(
@@ -328,8 +331,10 @@ class HybridRetriever:
                 )
             # 重排需要比最终结果更大的候选池——若先按 top_k 截断，
             # 正确答案可能已被切掉，重排也救不回来。
-            # 取 top_k*3（向上取整且至少 10 条）作为重排输入。
-            pool_size = max(top_k * 3, 10)
+            # 取 top_k*RAG_POOL_SIZE_MULT 且至少 RAG_POOL_SIZE_MIN 条作为重排输入。
+            pool_size = max(
+                top_k * settings.RAG_POOL_SIZE_MULT, settings.RAG_POOL_SIZE_MIN
+            )
             candidates = [item for item, _ in merged[:pool_size]]
             rrf_by_id = {item.id: float(score) for item, score in merged}
 
@@ -380,6 +385,18 @@ class HybridRetriever:
                 len(merged), len(items)
             )
 
+            # ── P2-1 原始文档 chunk 兜底（默认关）──
+            # 卡片检索首卡低相关/未命中时，去独立 chunk 集合二次检索，
+            # 作为辅助上下文追加在卡片之后（不抢卡片 Top-1）。仅开关打开
+            # 且卡片结果为空或首卡未确认时触发。
+            if settings.RAG_DOC_CHUNK_FALLBACK:
+                try:
+                    items = await self._append_doc_chunk_fallback(
+                        query, items, top_k, threshold, trace
+                    )
+                except Exception as e:  # noqa: BLE001 —— 兜底失败不影响主链路
+                    logger.warning("文档 chunk 兜底失败，忽略 | error={}", str(e))
+
             return items
 
         except RetrievalStageError:
@@ -392,6 +409,82 @@ class HybridRetriever:
             # 数据/配置故障也按 ERROR 处理而非「没资料」。
             logger.error("混合检索失败（判检索故障） | error={}", str(e))
             raise RetrievalStageError("retrieve", e) from e
+
+    async def _append_doc_chunk_fallback(
+        self,
+        query: str,
+        items: list[KnowledgeItem],
+        top_k: int,
+        threshold: float | None,
+        trace: "RetrievalTrace | None",
+    ) -> list[KnowledgeItem]:
+        """
+        P2-1 原始文档 chunk 兜底：卡片未确认时二次检索独立文档 chunk 集合。
+
+        只在「卡片结果为空」或「首卡未确认相关」时触发；找到的 chunk 追加在
+        卡片之后，relevance_source 标 "doc_chunk"（不算卡片命中，不改变
+        卡片 Top-1，也不触发 related 扩展）。来源标注在 page_name 与
+        source_file 上，回答中可注出章节。
+
+        Args:
+            query: 检索词
+            items: 卡片检索结果
+            top_k: 返回条数
+            threshold: 向量阈值
+            trace: 分阶段记录（可选）
+
+        Returns:
+            原 items + chunk 兜底条目
+        """
+        if items and items[0].relevance_source in ("rule", "dense", "rerank"):
+            return items
+        chunks = await self._search_doc_chunks(query, threshold)
+        if not chunks:
+            return items
+        merged = list(items) + chunks
+        if trace is not None:
+            trace.chunk_fallback = [[c.id, round(c.dense_similarity, 4)] for c in chunks]
+        logger.info(
+            "文档 chunk 兜底命中 | chunks={} | cards={}",
+            [c.id for c in chunks], len(items),
+        )
+        return merged[: max(top_k, 1) + len(chunks)]
+
+    async def _search_doc_chunks(
+        self,
+        query: str,
+        threshold: float | None,
+    ) -> list[KnowledgeItem]:
+        """在独立文档 chunk 集合中做向量检索，返回 KnowledgeItem 列表。"""
+        from src.rag.doc_chunk_provider import get_doc_chunk_store
+
+        provider = "local"
+        if self.provider_manager is not None:
+            provider = getattr(self.provider_manager, "embedding_provider", None) or "local"
+        store = get_doc_chunk_store(provider)
+        if store is None:
+            return []
+        th = (
+            float(threshold)
+            if threshold is not None
+            else float(settings.RAG_DOC_CHUNK_THRESHOLD)
+        )
+        try:
+            query_emb = await self.embedding.embed_query(query)
+            scored = await store.search_scored(
+                query_emb,
+                top_k=max(int(settings.RAG_DOC_CHUNK_TOP_K), 1),
+                threshold=th,
+            )
+        except Exception as e:  # noqa: BLE001 —— 兜底检索失败不影响主链路
+            logger.warning("文档 chunk 检索失败 | error={}", str(e))
+            return []
+        out: list[KnowledgeItem] = []
+        for item, sim in scored:
+            item.dense_similarity = float(sim)
+            item.relevance_source = "doc_chunk"
+            out.append(item)
+        return out
 
     @staticmethod
     def _aggregate_dense_by_card(
@@ -733,10 +826,16 @@ class HybridRetriever:
             # 等于让精排只能在少数卡里调整（失去交叉编码器的意义）。
             # 同时宽池也是旧 on 链路的口径，避免「同卡因 pool 不同而换分」。
             pool = candidates[: max(settings.RERANKER_TOP_N, 1)]
+            # 候选的 title/content 是「视图块往返 + 回填后」的形态，会缺
+            # anchors/detail/one_liner；精排需要原始卡片字段才能看到完整文档。
+            corpus = self._load_corpus()
+            by_cid = {c.get("card_id"): c for c in corpus} if corpus else {}
+            from src.rag.card_scoring import card_to_dict
+
             rerank_cands = [
                 RerankCandidate(
                     card_id=it.id,
-                    card={"title": it.title, "body": it.content, "one_liner": it.one_liner},
+                    card=by_cid.get(it.id) or card_to_dict(it),
                     dense_similarity=dense_sim_by_id.get(it.id, 0.0),
                 )
                 for it in pool

@@ -1,0 +1,4792 @@
+{
+ "ok": [
+  {
+   "card": "adi-task-all-order",
+   "q": "老王，阿迪那些订单是去“阿迪运单管理”里面找的哈？怎么那个运单号没推送到阿迪那边？",
+   "pos": 1,
+   "lat": 2.7
+  },
+  {
+   "card": "adi-task-all-order",
+   "q": "这个页面是只看阿迪的订单对吧？之前下单前那些设置是在哪个地方改的？",
+   "pos": 1,
+   "lat": 1.2
+  },
+  {
+   "card": "adi-task-create-order",
+   "q": "老李，阿迪那个单子怎么手工加个单啊？具体填啥信息来着？",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "adi-task-customer-master",
+   "q": "\"发货编码怎么查对应的客户信息啊？\"",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "adi-task-customer-master",
+   "q": "\"下单报客户不存在的时候，是不是要在客户主数据里找找？\"",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "adi-task-customer-master",
+   "q": "\"阿迪这客户主数据是手动填的嘛？怎么地址和联系人会变？\"",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "adi-task-customer-seal",
+   "q": "老王，那个阿迪那个客户样章图片是干嘛的啊？发货单上盖章用吗？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "adi-task-customer-seal",
+   "q": "我要找XX客户的最新签章图，在哪儿搜啊？按啥条件搜最快？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "adi-task-customer-seal",
+   "q": "刚报了个错说样章查不到，除了按上传时间还能按啥找啊？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "adi-task-ib-order",
+   "q": "老王，阿迪IB订单是啥？是不是就是货从供应商那边进咱们仓库的那个单子啊？",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "adi-task-ib-order",
+   "q": "我在阿迪运单管理里找不到IB订单，是得先确认是查入库还是出库的页面才行吧？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "adi-task-order-config",
+   "q": "下单配置管理是干嘛的啊？就是下单的时候那个月结卡和网点是怎么自动选的？",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "adi-task-receiver-info",
+   "q": "\"这个阿迪单子收货人电话怎么查啊？\"",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "adi-task-receiver-info",
+   "q": "\"订单号进去查，能找到收货人详细地址不？\"",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "adi-task-repush-pages",
+   "q": "老王，按箱交接这页是看哪个仓库发出去的货啊？",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "adi-task-repush-pages",
+   "q": "波次预报那页里的预报号是啥意思？感觉每次看都搞不懂",
+   "pos": 1,
+   "lat": 1.0
+  },
+  {
+   "card": "adi-task-repush-pages",
+   "q": "运单核对里那个\"是否有异议\"是阿迪那边直接打勾的吗？我怎么重推了还不变啊",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "cost-task-cost-bill",
+   "q": "这账单上的应付金额和实付金额是啥意思啊？差多少就是欠款吗？",
+   "pos": 1,
+   "lat": 1.2
+  },
+  {
+   "card": "cost-task-freight-flow-detail",
+   "q": "小李，这运单运费流水详情怎么点开看啊？想看看和物流对的上不上。",
+   "pos": 1,
+   "lat": 1.2
+  },
+  {
+   "card": "cost-task-freight-flow-detail",
+   "q": "遇到系统核对通过但店铺对账还异常的情况，是得去哪里改改店铺的对账状态吗？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "cost-task-freight-flow-detail",
+   "q": "查到运单流水和物流账单差钱，具体是哪几项对不上，要在哪个页面找啊？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "cost-task-pricing-reconcile",
+   "q": "\"这「物流计价对账」是干嘛的啊？就是看系统算的运费和顺丰收的运费对不对呗？\"",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "cost-task-pricing-reconcile",
+   "q": "\"如果系统算的和顺丰收的不一样，那个差额怎么查啊？是看哪个单子出了问题？\"",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "cost-task-pricing-reconcile",
+   "q": "\"查出来有差额了，这个「标记归档」和「标记异常」有啥区别啊？该点哪个？\"",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "hr-glossary-assessment-status",
+   "q": "老王，这个第三方测评现在卡在未发布状态了，是不是还没发给下面人填啊？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "hr-glossary-assessment-status",
+   "q": "我看有个测评是已结束的，这个是不是过了截止日期自动变的状态？还能改吗？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "hr-rule-assessment-publish",
+   "q": "老王啊，我刚刚发了个测评，发现选错截止日期了，现在还能改不？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "hr-rule-assessment-publish",
+   "q": "那个已发布的活动，复制出来为啥参与人员没带上啊？要手动加吗？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "hr-rule-assessment-publish",
+   "q": "原来发布后就不能改了，那如果发现题目漏了选项咋办？只能重新发一个？",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "hr-task-import-participants",
+   "q": "\"这个名单导入是填哪个模板啊？工号怎么填的没看明白。\"",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "hr-task-import-participants",
+   "q": "\"条件设置的话，是按部门筛选还是按职位筛选啊？我选了半天没看到人数更新。\"",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "hr-task-track-assessment",
+   "q": "老王，这列表上回收数量和发送数量啥意思啊？帮我看下我们那个测评进度咋样了。",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "hr-task-track-assessment",
+   "q": "催人答题那个，是不是得先筛选出「未作答」的名单才能导出去啊？咋操作来着？",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "hr-task-track-assessment",
+   "q": "我导出名单发给HR后，如果他们反馈有人没收到问卷咋办？是不是还得我单独再发一份？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "hr-trouble-no-type",
+   "q": "新增测评的时候下拉框没数据，是啥情况啊？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "hr-trouble-no-type",
+   "q": "没有我要的测评类型，点申请提交了之后要多久能看？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "order-flow-approval",
+   "q": "老王，我这个单子为啥下单后一直待在待审批那，没发到顺丰啊？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "order-glossary-order-fields",
+   "q": "\"计价类型是按重量算还是按箱算啊？怎么选的？\"",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "order-glossary-order-types",
+   "q": "阿梅，我外地收件，是选标准下单还是异地代发啊？感觉这两个好像都行。",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "order-glossary-pod",
+   "q": "\" POD 到底是啥？感觉跟签收单似的，咋区分？\"",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "order-glossary-pod",
+   "q": "\"运单详情里找签收单是点哪个页签来着？有点忘了路径。\"",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "order-glossary-pod",
+   "q": "\"客户要 POD 的时候，是电子签还是得要纸质才算数？\"",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "order-glossary-value-added",
+   "q": "保价是啥意思啊？出险了真能赔吗？",
+   "pos": 1,
+   "lat": 0.4
+  },
+  {
+   "card": "order-glossary-value-added",
+   "q": "代收货款怎么用？是寄件的时候勾选就行吗？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "order-glossary-waybill",
+   "q": "子运单号是不是订单拆件后才能用？同城配送能拆件吗？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "order-rule-approval-auto-reject",
+   "q": "超过审批时间阈值这个阈值是啥意思啊？是我们自己设置的，还是系统默认的？",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "order-rule-cancel-delete",
+   "q": "小程序下的订单好像不能删也不能取消？是不是得回小程序里面弄？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "order-rule-cancel-delete",
+   "q": "我看到一个订单状态是已取件，想删删不掉，是得走取消流程吗？",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "order-rule-cancel-delete",
+   "q": "我操作的时候总报「来源不符」，是不是只有某些来源的订单才能删啊？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "order-rule-create-limits",
+   "q": "下单的时候取件时间是不是得提前俩小时不然就选不了啊？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "order-rule-create-limits",
+   "q": "跨境单是不是得把报关明细都填上，不然报不了税？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "order-rule-customer-return-monthly",
+   "q": "诶，为啥客户退货就不能用寄付月结啊？是不是费用要退回去，不能算在月结账上？",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "order-rule-customer-return-monthly",
+   "q": "我批量导入订单，遇到退货单选了寄付月结直接报错，这咋改啊？换到付可以吗？",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "order-rule-customer-return-monthly",
+   "q": "我下单的时候选了退货成本类型，结果付款方式只能选到付现结，是不是必须换掉寄付月结才行？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "order-rule-logic-control",
+   "q": "老王，这个逻辑控制到底怎么配啊？我看选了订单类型后，后面那些选项就变少了。",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "order-rule-logic-control",
+   "q": "为什么选了订单类型后，成本类型和付款方式就只有几个可选呢？是系统默认这样还是我哪里没弄对？",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "order-rule-merge-limits",
+   "q": "每个组织里面合单的箱号不能一样吧？是不是以前合过的都不能再用？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "order-rule-merge-limits",
+   "q": "合单的时候，长宽高填负数行不行啊？系统自动算体积是吧？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "order-rule-modify-limits",
+   "q": "哎，刚下的单还没取件，改地址是吧？得是啥状态才能改啊？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "order-rule-modify-limits",
+   "q": "我改了个地址，这个商圈店配的能改成普通单吗？改了会重新走审批不？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "order-rule-query-limits",
+   "q": "\"为啥我查订单的时候，好多老订单直接查不到啊？\"",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "order-rule-query-limits",
+   "q": "\"我想查几个月前的数据，但系统不让选太长时间，这是咋回事？\"",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "order-state-machine",
+   "q": "\"这个订单显示'已取件'了，是不是就不能再申请子运单号了啊？\"",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "order-state-machine",
+   "q": "\"看到'异常件'是什么情况？是不是快递员拒收了？\"",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "order-task-anta-sub-abnormal",
+   "q": "\"哎，这安踏那个子单没生成的订单，是不是在订单管理里找啊？\"",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "order-task-anta-sub-abnormal",
+   "q": "\"子单追加失败那个列表，上面那个错误码是啥意思啊？\"",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "order-task-anta-sub-abnormal",
+   "q": "\"标记处理之后，子单真的会自动补出来吗？还是得找业务那边重下？\"",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "order-task-audit-manage",
+   "q": "老王，那个待审批的订单怎么一下子全通过啊？批量操作是点哪个按钮？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "order-task-audit-manage",
+   "q": "我看筛选条件好多，是按下单时间筛选还是按审批时间筛选更方便？",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "order-task-batch-import",
+   "q": "老王，那个批量下单的模板，我填完上传一直提示失败，是不是文件太大得分开传啊？",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "order-task-batch-new",
+   "q": "我核对完订单了，是点那个「仅下单」还是「下单并打印」更快？想直接打印面单咋弄？",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "order-task-config-options",
+   "q": "老李，那个下单选项具体怎么加啊？我想加点成本类型和付款方式上去。",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "order-task-config-options",
+   "q": "我在配置下单规则的时候，怎么突然多了这么多 tab，这些是干啥用的啊？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "order-task-config-options",
+   "q": "这个成本类型还能加别名和自定义说明？那具体怎么弄来着？我试了几次好像加不上。",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "order-task-create",
+   "q": "订单提交后等几天才发货是正常的吗？",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "order-task-dahua-merge",
+   "q": "老王，大华那个面单怎么搞的啊？我看订单管理里有个大华融合面单，是干嘛的？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "order-task-dahua-merge",
+   "q": "这个大华面单是不是就是物流单号没推过去？失败的时候上面有啥操作能补救不？",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "order-task-export-pod",
+   "q": "老哥，怎么批量导POD啊？那个按钮在哪？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "order-task-export-pod",
+   "q": "我导了一堆POD，怎么是个压缩包啊？要Excel咋弄？",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "order-task-large-order",
+   "q": "老王，那个上万单的Excel怎么导进来下单啊？我试了好多遍都不对。",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "order-task-large-order",
+   "q": "这个批量下单和之前的批量新增有啥区别啊？我看都是导入Excel。",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "order-task-paycode-query",
+   "q": "月结付款码用过的记录怎么查啊？在哪儿能找到？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "order-task-paycode-query",
+   "q": "批量标记成本所属组织具体怎么弄？是勾选然后点个按钮吗？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "order-task-paycode-query",
+   "q": "查不到某个付款码是咋回事？是不是输的不够完整？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "order-task-print-log",
+   "q": "老王，这个打印记录怎么查啊？我看订单管理里好像有这个功能。",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "order-task-print-log",
+   "q": "刚刷新完打印状态还是不对，是不是得一个个单勾选才能刷新啊？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "order-task-query-waybill",
+   "q": "\"这货怎么查啊？运单管理那个地方点啥能查到？\"",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "order-task-scatter-order",
+   "q": "美美，客户退货的散单是不是填寄件人信息的时候要麻烦一点？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "order-task-third-logistics-import",
+   "q": "老李，那个三方物流导入列表怎么用啊？我想批量发个圆通的快递。",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "order-task-transfer-order",
+   "q": "调拨单运费到底由谁承担啊？我选错是不是要跟客户扯皮？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "order-trouble-duplicate",
+   "q": "\"这单为啥下不了？是不是之前那个单号还没删？\"",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "order-trouble-duplicate",
+   "q": "\"订单号重复但状态是'导入'的，这个能直接改吗？\"",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "order-trouble-duplicate",
+   "q": "\"同一单号被客户那边又推过来了，现在咋办啊？\"",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "order-trouble-export-limit",
+   "q": "\"这提示导出数量超限是啥意思啊？是不是我选的订单太多了？\"",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "order-trouble-export-limit",
+   "q": "\"延迟导出是啥时候用啊？每天就只有5次机会？\"",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "order-trouble-merge-box-no",
+   "q": "老王，这合单为啥老提示箱号重复啊？换个号试下不行吗？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "order-trouble-merge-box-no",
+   "q": "这提示重复是查最近多少天的单啊？我怀疑是不是系统天数设太短了，要不要改改？",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "order-trouble-missing-cost-type",
+   "q": "同事啊，下单的时候总提示我缺成本类型，这到底咋整啊？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "order-trouble-no-permission",
+   "q": "\"订单为啥点不了删除，是不是我权限不够啊？\"",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "order-trouble-pick-time",
+   "q": "\"这取件时间怎么选都报错啊，是不是得选明天以后才行？\"",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "order-trouble-pick-time",
+   "q": "\"选了 6 小时取件为啥突然没了？是不是系统不让选这个时间？\"",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "perf-flow-order-fulfill",
+   "q": "小李，那个订单付款了怎么走审核啊？运营在那儿点啥？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "perf-task-bsh-delivery",
+   "q": "拜托了，那个博西发货单怎么批量下单啊，勾勾选选点个按钮就行？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "perf-task-bsh-order",
+   "q": "老王，博西那边的单子怎么合啊？我看系统里一堆单子，一个地址好几单，咋合一起发？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "perf-task-bsh-order",
+   "q": "啥情况下用系统推荐合单啊？是所有单子都能自动合，还是得手动选几个才能合？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "perf-task-deliver-order",
+   "q": "老王，你教教我怎么转仓，就是想把这张单子发另一个仓库？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "perf-task-deliver-order",
+   "q": "我看到有个组合功能，这个是干啥的？是不是多张单子合一起能省点快递费？",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "perf-task-manual-order",
+   "q": "老王，你教教我怎么在履约中心手动加个订单，比如客户线下买的？",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "perf-task-manual-order",
+   "q": "批量导入收货人那个，下载的模板填完上传后，怎么知道是哪些数据没导入成功？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "perf-task-payment-method",
+   "q": "新增一个收款方式，是不是要先停用状态保存，确认没问题了再开启用？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "perf-task-payment-method",
+   "q": "自定义的收款方式能改名字吗？改了之后老订单上的付款方式会跟着变吗？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "perf-task-split-config",
+   "q": "老王，新来的那个分单配置是干嘛的啊？我们订单怎么自动发到对应仓库的？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "perf-task-split-config",
+   "q": "我看那个规则好像有先后顺序，先按商品默认仓走，然后才看收货地址对不对？",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "perf-task-split-config",
+   "q": "要是地址规则没配，或者两个规则都没匹配上，订单会发到哪个仓库啊？",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "perf-task-sync-task",
+   "q": "小李，订单没同步过来，咱们在同步任务中心是点啥看具体是哪个单子出问题啊？",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "perf-task-sync-task",
+   "q": "我看同步任务中心那个状态失败了，点进去看详细内容是看啥的？报错信息在哪找？",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "perf-task-sync-task",
+   "q": "同步任务中心那个重新同步是干啥用的？是不是点一下订单就又发一次了？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "perf-task-system-mode",
+   "q": "\"老哥，这个极速模式是不是下单了就能直接发，不用管货品信息啊？\"（对应极速模式特点）",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "perf-task-system-mode",
+   "q": "\"为啥标准模式下货品对不上就发不了货？上次我试着发差点卡死系统。\"（对应标准模式报错场景）",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "perf-task-system-mode",
+   "q": "\"我们仓库还没整完货品库，现在用极速模式发货会不会后面改不了标准模式？\"（对应切换限制问题）",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "perf-task-zara-ftp-order",
+   "q": "老王，手动拉单是点哪个按钮啊？想看看有没有新单过来。",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-api-address-identify",
+   "q": "\"这「地址填写不规范」是啥意思啊？是不是我传的地址格式真的有问题？\"",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-api-address-identify",
+   "q": "\"为啥批量传地址的时候，感觉配额一下子就用光了？是不是有啥限流规则没搞懂？\"",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "sdt-api-address-identify",
+   "q": "\"地址解析失败的时候，提示我重填，但没报错啊，咋判断到底是地址问题还是系统卡了？\"",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-api-adi-receiver-push",
+   "q": "阿迪那边推过来的电话和地址是加密的，我们这头怎么解密啊？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-api-adi-receiver-push",
+   "q": "同一个订单号阿迪推了两次过来，我们这边是不是要直接算成功不用管啊？",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "sdt-api-auth-error-diff",
+   "q": "\"这个报错提示‘参数异常’，是得一个个检查那些参数有没有填对吗？\"",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-api-auth-error-diff",
+   "q": "\"为啥有时候签名明明对，还是提示‘appId非法’？难道是组织代码填错？\"",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "sdt-api-auth-error-diff",
+   "q": "\"要是报错文案没说清楚到底是啥问题，是不是基本就是签名算错了？\"",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "sdt-api-boxno-rules",
+   "q": "箱号是不是必须跟寄的件数一样多啊？少一个多一个都不行？",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "sdt-api-cancel-state-machine",
+   "q": "小李，这个订单为啥取消不了啊？是不是没到取件状态就撤了不行？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-api-cancel-state-machine",
+   "q": "我记得取消订单好像只能是自己接的单，开放平台单是不是就不能改了？",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "sdt-api-cancel-v1-v2-diff",
+   "q": "哎，发德邦这种三方快递取消订单，到底得用那个V2接口啊？",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "sdt-api-cancel-v1-v2-diff",
+   "q": "我搞不懂这两个接口，那个V2好像会看渠道，具体是啥意思？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-api-cancel-v1-v2-diff",
+   "q": "用V2取消三方快递失败了会怎么样？不会删掉我们系统里的单子吧？",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "sdt-api-cloud-print",
+   "q": "小李，这个云打印接口的 token 是在哪拿的？我看链接里没带直接就打不开了。",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-api-cloud-print",
+   "q": "啊？所以这个 pdf 链接不是直接复制就行，还得加个 token 才行是吧？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-api-config-exclusive",
+   "q": "\"那个谁，客户要开幂等功能，名单里加组织ID后是不是得去哪里刷新一下啊？\"",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "sdt-api-config-exclusive",
+   "q": "\"我查个客户有没有开通推送功能，他是数据库表里查还是地址映射里查啊？\"",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "sdt-api-config-where",
+   "q": "小李，我们那个接口凭证是不是得去开放配置表那边填啊？填错了会不会直接报appId非法这种错？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-api-config-where",
+   "q": "我看那个组织顺丰凭证好像特别容易漏，这个是按组织配对吧？要是没配对会不会导致签名过了但整个业务都没反应？",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "sdt-api-confirm-order",
+   "q": "老王，这个接口到底怎么用的啊？能不能简单说下修改联系人或者重量是咋调的？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-api-confirm-order",
+   "q": "我这边调这个接口确认订单失败了，提示订单确认返回不成功，但顺丰那边状态也不对，咋查具体是啥原因啊？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-api-confirm-order",
+   "q": "有没有发现国补单用这个接口改信息有限制？派件后好像就不能改了，是不是得传运单号才行？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-api-create-order-fail-reasons",
+   "q": "感觉下单老是失败，是不是我们这没配对顾客编码啊？",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "sdt-api-deliver-tm",
+   "q": "老哥，这个时效是怎么算的啊？说是顺丰实时算的，但为啥我传的产品编码对不上就变标快了？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-api-deliver-tm",
+   "q": "我看这里说本地不算费率，那这个预估时效和顺丰账单对得上吗？会不会最后差很多？",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "sdt-api-delivery-trigger",
+   "q": "比如说我要让顺丰去派送，那个数据类型填71就行吧？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-api-delivery-trigger",
+   "q": "这个放行和退回操作是直接发给顺丰，咱们系统这边订单状态不会立马变？",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "sdt-api-delivery-trigger",
+   "q": "要是我这边不小心调了两次放行，会不会报错啊？顺丰那头会提示吗？",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "sdt-api-error-code-retryable",
+   "q": "\"系统提示网络超时，重试的时候时间戳和签名是不是得换一下？\"",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "sdt-api-fee-push-config",
+   "q": "啊，这个运费推送是得在数据库里一个个组织加地址和密钥啥的，那如果没加或者关了，系统会报错提醒吗？我看日志里就只有一句“组织未配置或已停用”。",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-api-fee-push-config",
+   "q": "我有点搞不懂，为啥有的客户就能收到运费推送，我们这边就收不到呢？是不是配的地址或者密钥跟他们不一样啊？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-api-fee-push-trouble",
+   "q": "\"哎，我这边有些订单推过来了，有些却没动静，是不是组织那边的配置没开啊？\"",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-api-fee-push-trouble",
+   "q": "\"是不是顺丰那边还没出账啊？我这儿一直没收到数据...\"",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "sdt-api-freight-budget-block",
+   "q": "\"看到接口说超预算但没订单号，是走审批流程还是直接不做了？客户那边得咋沟通？\"",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "sdt-api-freight-query",
+   "q": "\"我传了运单号但是没传电话，系统怎么帮我查到订单号的？\"",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-api-freight-query",
+   "q": "\"清单运费查出来和账单金额不一样，是不是因为那个全渠道运费是另一套数据？\"",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "sdt-api-how-to-get-appid",
+   "q": "没搞懂啊，那个appId和appSecret到底是在顺丰商务那边申请还是找项目经理？",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "sdt-api-how-to-get-appid",
+   "q": "开放接口的时候感觉步骤好多，先搞哪个凭证比较好？是先拿到appId再验证配置吗？",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "sdt-api-idempotent-scope",
+   "q": "小李，我们白名单里了，但客户订单号传了两次，会下两个单子吗？",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "sdt-api-idempotent-scope",
+   "q": "那个重复下单检查开关开了之后，是会拦截还是幂等？我这边报了订单重复被拒了",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-api-monthly-card-check",
+   "q": "月结卡传了为啥报未验证啊？是不是挂的部门不对劲？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-api-monthly-card-check",
+   "q": "别家传月结卡能过我们不行，是总开关没开还是卡没挂对？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-api-monthly-code",
+   "q": "月结码怎么生成啊？那个动态码是啥意思？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-api-monthly-code",
+   "q": "月结码有效期是多久啊？为啥不能传负数？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-api-monthly-code",
+   "q": "报错的时候怎么判断是月结卡号没对还是动态码生成失败了？",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "sdt-api-monthly-waybill-query",
+   "q": "月结码和月结卡号是分开生成的吗？得配对用？",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "sdt-api-monthly-waybill-query",
+   "q": "查出来的电话怎么就只有后四位？是系统隐藏了吗？",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "sdt-api-order-created-but-failed",
+   "q": "\"这单明明报错了，为啥系统里还能看到是‘已导入’的？是不是出Bug了？\"",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-api-order-created-but-failed",
+   "q": "\"客户问我单子啥时候能发货，我看到状态是‘已导入’的，该怎么说才不误导人家？\"",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "sdt-api-order-search",
+   "q": "\"我用查询接口调的时候，显示这个失败，正常吗？\"",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-api-order-search",
+   "q": "\"订单号和运单号都没传会报错吗？怎么查才不会失败？\"",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-api-order-variant-diff",
+   "q": "我看店配下单V2好像挺复杂的，是不是只有业务特别多的大客户才用得上啊？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-api-order-variant-diff",
+   "q": "刚试了下店配下单，为啥我传的物流公司突然被规则改掉了？是不是哪里没整明白？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-api-oto-interceptor",
+   "q": "老王，这个拦截接口怎么调啊？我看摘要说能转寄退回啥的，具体操作步骤是啥？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-api-oto-print",
+   "q": "主单号一次最多能打几张啊？超了咋办？",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "sdt-api-oto-print",
+   "q": "模板编码不是传 130 或 165 就不行吗？为啥别的都不认？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-api-oto-take-number",
+   "q": "老王，我们这个店是不是要传平台店铺ID啊？不传的话是不是都走顺丰取号？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-api-oto-take-number",
+   "q": "要不要传平台店铺ID啊？我看有的报“平台店铺 id 没有配置”，是不是没传就查不到店铺啊？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-api-oto-take-number",
+   "q": "前几天取号老报“重复下单”，现在传了平台店铺ID后会不会好点？查重是在取号后做是吧？",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "sdt-api-preorder-times",
+   "q": "\"这个预下单接口具体怎么调啊？传那些客户信息是干嘛的？\"",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-api-preorder-times",
+   "q": "\"查完时间可以直接下单吗？还是说这个接口就是用来选时间，不占运单号的？\"",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "sdt-api-print-template",
+   "q": "老哥，这个标准电子面单模板怎么拿啊？是不是得先在后台把店铺配好才行？",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "sdt-api-print-template",
+   "q": "我传店铺ID之后一直报错说查不到店铺，是店铺没在系统里配对吗？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-api-push-retry-mechanism",
+   "q": "那个重试表是啥时候清空的？我之前看到的失败记录现在还在不在？",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "sdt-api-push-retry-mechanism",
+   "q": "对方接口响应慢的话，是不是就会一直重试到成功？有没有个最多重试次数的限制？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-api-route-pay-query",
+   "q": "老版那个免费的全渠道路由查，为啥现在要收费了？",
+   "pos": 1,
+   "lat": 1.1
+  },
+  {
+   "card": "sdt-api-route-push-config",
+   "q": "老王，路由推送那块填啥啊？我看这表里字段好多，具体是哪几项必须填？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-api-route-push-config",
+   "q": "我照着文档配了所有项，为啥还是收不到推送？是不是地址填错了或者密钥对不上？",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "sdt-api-route-push-config",
+   "q": "我这边用的加密推送方式，但系统日志里写解析乱码，是密钥问题还是产品标识得单独配啊？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-api-route-push",
+   "q": "老李，路由推送具体是推啥的啊？我看状态码跟顺丰那边对不上，是不是配错了啥？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-api-route-push",
+   "q": "接收的时候要是看到一堆乱码咋办啊？是不是得改用私钥解密还是咋的？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-api-route-query-v1-v2",
+   "q": "老版本的路由查是不是得先有本地订单才行啊？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-api-route-query-v1-v2",
+   "q": "新版本为啥电话号非得填？本地单不填行不行？",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "sdt-api-route-query-v1-v2",
+   "q": "老版本查不到路由是不是因为订单太老了？还是单子不是我的？",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "sdt-api-schedule-query",
+   "q": "\"这玩意儿一次最多能查几个单号啊？超了是不是直接报错？\"",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-api-schedule-query",
+   "q": "\"查出来的是不是只看本地信息？那为啥有时候看不到最新的状态？\"",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-api-schedule-query",
+   "q": "\"要是查着查着没结果会报错吗？还是直接给我个空数组？\"",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "sdt-api-shop-push-trouble",
+   "q": "\"我这儿维护了店铺信息，为啥一条推送都没收到啊？\"",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-api-shop-push-trouble",
+   "q": "\"设置经纬度的时候，光填了店铺 ID 或者光填了坐标，是不是就收不到推送？\"",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-api-shop-push-trouble",
+   "q": "\"为啥系统里找不到删除店铺信息的功能啊？想清理一下数据咋整？\"",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-api-sign-howto",
+   "q": "哎呀，这个签名怎么算啊？appId、timestamp这些是按啥顺序排的？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-api-sub-order-apply",
+   "q": "老李，子单号申请是不是得先配好客户编码和那个校验码啊？没配的话报错怎么说？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-api-subsidy-order-rules",
+   "q": "老哥，国补单为啥老报单子下不了啊？是不是传的信息不对？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-api-subsidy-order-rules",
+   "q": "我记得国补单取消的时候好像要加个啥标识，具体是加哪里的啊？",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "sdt-api-subsidy-order-rules",
+   "q": "国补单只能一票一件，那我要寄两件是不是得拆成两张单？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-api-tc-callback-not-received",
+   "q": "小哥，回调好像没到我这儿啊，是不是得先看看订单号是不是对得上？",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "sdt-api-tc-callback-not-received",
+   "q": "我都配好回调地址了，但顺店通那边说没推，难道是得查查外网能不能访问我的地址？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-api-tc-callback-return",
+   "q": "\"这回调失败了我直接返回200就行吧？系统不会自己重推？\"",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-api-tc-callback-return",
+   "q": "\"为啥收这个回调要先存数据库再返回成功？不会把失败消息漏了吧？\"",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-api-tc-callback-status",
+   "q": "拿到回调码10是啥意思啊？是不是骑士接单了？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-api-tc-callback-status",
+   "q": "我这边系统显示12，但顺店通内部状态是已取件，这咋对上啊？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-api-tc-cancel-order",
+   "q": "老哥，骑士刚取了货我就想取消，系统提示啥啊？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-api-tc-create-order",
+   "q": "哎，这个同城下单是不是每次都生成新订单啊？感觉重试了下还是不一样。",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-api-tc-create-order",
+   "q": "订单金额那个是按分算的吧？展示给用户前得自己转一下对不对？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-api-tc-order-flow",
+   "q": "\"状态流是看订单一步步咋走的，那实时信息是看最后结果对不对，对账用这个？\"",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "sdt-api-third-token",
+   "q": "\"那个时间戳怎么加密的啊？是不是得用顺店通给的公钥手动搞一下？\"",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-api-third-token",
+   "q": "\"这个接口为啥报‘时间错误’这么频繁？是不是网络延迟就容易超时？\"",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-api-third-token",
+   "q": "\"成功返回的 token 字符串怎么用啊？不是标准格式是不是要改代码？\"",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-api-timeout-vs-token-window",
+   "q": "老王啊，为啥普通接口时间戳15分钟，Token接口才3分钟啊？感觉用起来要分两种情况？",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "sdt-api-timestamp-window",
+   "q": "老哥你这报「时间戳超时」是咋回事啊？是不是请求时间差太大了？",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "sdt-api-timestamp-window",
+   "q": "我这边传的时间戳是13位的毫秒级，为啥还提示位数不对？是不是得转成10位的秒级才行？",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "sdt-api-value-added-in59",
+   "q": "求问下这个 IN59 的 value 值具体怎么填？是填数字 1 还是写个字符串“口令”？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-api-value-added-in59",
+   "q": "我传了 value=\"3\" 但是后台订单详情啥也没有，是不是得传个 value2=\"1\" 才行啊？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-api-value-added-in59",
+   "q": "搞不懂为啥顺店通订单里看不到选的是口令还是身份证，这个 value 值到底起啥作用啊？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-api-waybill-validate",
+   "q": "老王，这个校验是干嘛的啊？感觉我传了个对的内运单号它还给我报错了。",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "sdt-api-waybill-validate",
+   "q": "我这遇到个情况，明明是顺丰那边能收的地址，为什么校验就提示地址不可达呢？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-api-waybill-validate",
+   "q": "咋回事啊，校验失败说参数错误，我确认过运单号格式没问题的，是不是顺丰那边系统出bug了？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-flow-custom-zone-setup",
+   "q": "面单设置里填完自定义区编码保存后，为啥打印出来还是标准模板样式？预览也没问题啊",
+   "pos": 1,
+   "lat": 1.2
+  },
+  {
+   "card": "sdt-flow-quick-receipt",
+   "q": "老板发我个码，我怎么知道是哪个部门的？换了个岗位是不是得重新弄个码啊？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-flow-quick-receipt",
+   "q": "顾客扫我那个码下单了，我在哪里能看到，怎么一个个填快递单号的？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-flow-requirement-plan",
+   "q": "阿里，建个需求单是不是得先填好所有货物的到货日期，还得这些日期都一样才行啊？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-flow-requisition",
+   "q": "老王啊，门店新建要货单的时候，地址电话填不全会咋样啊？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-flow-requisition",
+   "q": "我看有个单子卡在「待分配」一直没走，是不是没库存或者没寻仓策略啊？",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "sdt-flow-tc-service-setup",
+   "q": "小伙伴，那个同城急送开通啊，邮件是发给哪个部门来着？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-flow-ticket-process",
+   "q": "老王啊，这个破损的工单是直接选处理中还是得走审批流程啊？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-flow-ticket-process",
+   "q": "要是客服处理完我还不满意，直接点重开就行了吧？不用再跟他们确认啥吧？",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "sdt-glossary-custom-data-fields",
+   "q": "老王，这个自定义区传这么多字段，那个重量和费用合计是啥意思啊？",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "sdt-glossary-custom-data-fields",
+   "q": "我在平台配置的时候填 key 会不会填错，大小写要区分吗？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-glossary-electronic-face-mapping",
+   "q": "老王，渠道物流映射是干嘛的啊？感觉每次对电子面单都出问题。",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-glossary-electronic-face-mapping",
+   "q": "我看增值服务映射和产品类型映射好像一样，这三张表具体怎么填啊？平台文档没说明白。",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-glossary-electronic-face-mapping",
+   "q": "咋回事啊？产品类型映射改完之后电子面单还是乱码，是不是填错了哪行数据？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-glossary-monitoring-monthly-card",
+   "q": "月结卡号维护是干嘛的啊？感觉跟下单月结有点像，但具体不一样，能给我讲讲区别不？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-glossary-monitoring-monthly-card",
+   "q": "我怎么把别的渠道发的单子拉到监控里？是不是要在智能监控那头填月结卡号？",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "sdt-glossary-monitoring-monthly-card",
+   "q": "停用卡号之后，之前拉过来的数据会消失吗？还是说只是不让继续拉新数据？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-glossary-monthly-billing-modes",
+   "q": "月结号是按啥挂的啊？是按部门挂还是按下单人自己选那种？",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "sdt-glossary-monthly-billing-modes",
+   "q": "如果按成本类型挂但是没设置，会咋办啊？是不是都用根组织的卡？",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "sdt-glossary-pricing-edition",
+   "q": "小李，咱们标准版是不是连财务对账都没，得买专业版才行啊？",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "sdt-glossary-pricing-edition",
+   "q": "我看高级版多了个智能监控，这个具体是干嘛用的？能举个例子不？",
+   "pos": 1,
+   "lat": 0.8
+  },
+  {
+   "card": "sdt-glossary-supply-concepts",
+   "q": "老王，我仓库库存告急了，该填那个要货单啊？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-glossary-supply-concepts",
+   "q": "那个补货建议是自动生成的吗？我怎么没看到直接变要货单啊？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-glossary-tc-cost-type",
+   "q": "啥时候能用“消费者”这个选项啊？感觉填啥都行。",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "sdt-glossary-ticket-types",
+   "q": "哎，那个转寄的工单是自动处理还是得手动弄啊？",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "sdt-glossary-ticket-types",
+   "q": "如果自动处理的工单发失败了会怎么样？是不是要我去手动改啊？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-rule-approval-config",
+   "q": "老王，这个下单审批怎么弄啊？我看好像最多只能开三个项？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-rule-data-security",
+   "q": "\"这脱敏功能怎么开啊？我看有的运单有密文，有的没，咋设置？\"",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-rule-data-security",
+   "q": "\"为啥我用管理员账号打单就没脱敏？是不是得用普通账号才行？\"",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-rule-data-security",
+   "q": "\"让快递小哥打脱敏单，是在哪个设置里改的？我找不到那个‘隐址件’选项。\"",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-rule-freight-budget",
+   "q": "老李，这个运费预算是在哪个地方设置的啊？我怎么找不到入口？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-rule-freight-budget",
+   "q": "超预算了会怎么样啊？是不是直接不让下单了？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-rule-freight-budget",
+   "q": "每个月额度都会自动恢复对吧？那超预算的时候选哪种模式比较好？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-rule-merchant-source-unique",
+   "q": "\"这个来源单号好像已经被开过店了，咋查是不是真的不能重复开了？\"",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "sdt-rule-merchant-source-unique",
+   "q": "\"提示来源单号重复，是得先去商户列表按单号搜一下对吧？\"",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-rule-order-creator-trace",
+   "q": "老王他们几个人用一个账号下单，现在有个单子出了问题，怎么知道具体是谁下的？",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "sdt-rule-order-creator-trace",
+   "q": "系统显示下单人都是同一个账号，那导出订单的时候能加个列显示是谁操作的嘛？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-rule-order-creator-trace",
+   "q": "要不给他们一人配个独立账号试试？这样查单是不是就能分开了？",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "sdt-rule-order-option-limit",
+   "q": "老王，新增那个下单规则具体怎么弄啊？在哪儿点添加的？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-rule-order-option-limit",
+   "q": "每个公司只能用一条下单规则，那如果我想改之前的规则，能直接修改吗？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-rule-role-permission",
+   "q": "\"同事点后台订单按钮没反应，是不是没给他配那个权限？\"",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-rule-role-permission",
+   "q": "\"我看角色管理里好多权限选项，具体哪个算核心权限？\"",
+   "pos": 1,
+   "lat": 1.1
+  },
+  {
+   "card": "sdt-rule-supply-tags",
+   "q": "新建要货单为啥找不到那个有货的组织啊？发货仓库下拉框里没它。",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-rule-supply-tags",
+   "q": "配WMS对接时仓库下拉框是空的，是不是得去改改组织标签才行？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-rule-supply-tags",
+   "q": "没打\"仓库\"标签的组织为啥选不到？是不是得去组织管理那边手动加个标签？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-rule-tc-order-rule",
+   "q": "搞不懂这个同城急送下单怎么配啊，那个带*号的字段具体要填啥？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-rule-tc-order-rule",
+   "q": "啊这个寄件人字段怎么设置啊，是不是得先关联上组织才行？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-rule-tc-store-config",
+   "q": "小伙伴们，批量导入完店铺ID和经纬度之后，第二步“开通所有已覆盖”具体怎么点啊？",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "sdt-rule-tc-store-config",
+   "q": "我看那个页面显示“已覆盖”但是没有“已开通”，是不是没配好呀？咋弄才对？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-rule-tc-store-config",
+   "q": "要不要先跟销售确认下店铺ID创建的时候，那个“返回运单号”的选项一定要勾上啊？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-task-account-record",
+   "q": "老王，流水记录里的那个“账户变更项”具体是啥意思啊？",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "sdt-task-account-record",
+   "q": "我看流水记录发现扣了一笔钱，但不知道是哪个单子干的，咋用查询单据记录把它对上？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-task-add-account",
+   "q": "新增员工账号的时候，那个角色到底勾哪个才对啊？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-task-add-account",
+   "q": "批量导入账号要填啥，模板能发我一份不？",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "sdt-task-add-org",
+   "q": "新增组织的时候，具体要填哪些信息啊？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-task-address-book",
+   "q": "没办法直接复制粘贴地址到订单里，是不是只能从那个地址簿里选？",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "sdt-task-address-book",
+   "q": "为什么我导出地址的时候手机号是打码的？是不是要开什么权限才能看到明文？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-task-advertising",
+   "q": "小李，那个登录页面的广告图，我是不是得去运营管理里的广告管理那边弄啊？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-task-advertising",
+   "q": "啊，原来图片上传是每个位置单独传的啊，我还以为一个图就能覆盖所有地方呢！",
+   "pos": 1,
+   "lat": 0.9
+  },
+  {
+   "card": "sdt-task-advertising",
+   "q": "这提示“选择投放位置，投放时间为必填项”是什么意思啊？是没勾选位置还是没设置时间？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-task-agent-quota",
+   "q": "老李最近老说Agent不够用，我这儿怎么给他加额度啊？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-task-allot-order-no",
+   "q": "老王，这预分配单号怎么弄啊？先得把号弄到单号池里对吧？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-task-anta-monthly-added-service",
+   "q": "月结卡要加哪些服务，是不是都在安踏那页点保存就行？",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "sdt-task-anta-prepare-waybill",
+   "q": "老王，安踏那个预埋运单是干嘛的啊？为啥要先填个母单号？",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "sdt-task-anta-prepare-waybill",
+   "q": "我看列表里有个预埋单是已下单的，这还能重新合吗？或者直接删了就行？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-task-approval-settings",
+   "q": "老王，这个审批设置具体怎么加啊？我看那个订单要审批的选项有点懵。",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-task-approval-settings",
+   "q": "啊，所以是不是只要订单符合咱们配的条件，不管哪个组织都得走审批流程？",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "sdt-task-batch-template",
+   "q": "老王，默认那个批量下单模板字段太多，咋整个只带几列的专属模板出来？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-task-batch-template",
+   "q": "啥意思啊？这个“使用范围”填中国大陆是啥效果？跟默认模板有啥不一样？",
+   "pos": 1,
+   "lat": 0.8
+  },
+  {
+   "card": "sdt-task-business-type-config",
+   "q": "老王，这个业务类型配置是干嘛的啊？我们这单是标快还是特快？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-task-business-type-config",
+   "q": "我用Excel导入业务类型配置老是失败，你说是不是模板用错了？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-task-business-type-config",
+   "q": "这个列表里的寄件组织编码啥意思啊？是我们公司代码还是收件方代码？",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "sdt-task-category-config",
+   "q": "老王，我新增个品类，怎么把计价单位给它配对上啊？",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "sdt-task-category-config",
+   "q": "要是我改了某个品类的计价单位，之前下单的记录会不会出问题？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-task-custom-report",
+   "q": "老王，新增报表的时候怎么选字段啊？是不是勾选就能统计了？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-task-custom-report",
+   "q": "我取数选了所有字段，为啥没「体积」那列？是不是报表类型搞错了？",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "sdt-task-customer-voice",
+   "q": "新来的客户反映了个问题，咱们是在“客户声音”那块儿登记吗？具体怎么填信息？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-task-customer-voice",
+   "q": "我想看看某个客户最近都提了啥反馈，是得先去“运营管理”里按客户名找对吧？筛选条件具体都有哪些？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-task-data-dictionary",
+   "q": "感觉这个共享和非共享有点懵，新增一个下拉框是先选共享还是非共享啊？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-task-data-dictionary",
+   "q": "我想去加个新的业务类型选项，是得先去业务配置里找字典类型，还是直接就能新增类型啊？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-task-data-dictionary",
+   "q": "要不直接改一个字典项试试，结果发现改了好多地方都跟着变，咋判断哪些地方会受影响？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-task-digital-store-order",
+   "q": "老王，你教我怎么按渠道筛选订单啊，我想看看咱们网站那边卖得怎么样。",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-task-digital-store-order",
+   "q": "我看这个订单列表里有个“企服试用”是什么意思？客户是从哪个地方下的单？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-task-digital-store-order",
+   "q": "这个订单号查出来的东西跟寄递单不一样啊，这是不是就是客户在线上买的那些服务订单？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-task-dingtalk-notify-log",
+   "q": "老王，那个钉钉通知日志我怎么进去啊？想看看昨天那个订单失败没发出去。",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-task-dingtalk-notify-log",
+   "q": "哎呀，日志里看到一条下单失败的，这“最终失败”和“失败”有什么不一样啊？能重发吗？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-task-dingtalk-notify-log",
+   "q": "重发个通知为啥没反应？是不是得先确认是不是真的没发出去，或者触发规则对不对？",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "sdt-task-distribution-channel",
+   "q": "老王，这玩意儿怎么弄啊？就是让单子自动分到云链或者BSP那个，具体咋选的？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-task-download-center",
+   "q": "\"这报表怎么导出来的啊？是在下载中心那个地方吧？\"",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "sdt-task-download-center",
+   "q": "\"我导完报表了，怎么还没在下载中心出来？是还在生成还是别的原因？\"",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-task-download-center",
+   "q": "\"为啥我点下载还要输入短信验证码？是不是得先补个手机号？\"",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-task-email-log",
+   "q": "老王，客户说邮件没收到，我在系统里怎么找到邮件日志查查？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-task-email-log",
+   "q": "前台客服问客户为啥没收到邮件，我直接让她去邮件日志里找就行了吧？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-task-event-exhibit",
+   "q": "小李，展销列表是干嘛的啊？就是展会要货和还货那个？",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "sdt-task-event-exhibit",
+   "q": "展销活动那个，要货计划做完了怎么变成收货完成啊？WMS那边要传数据？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-task-event-exhibit",
+   "q": "我看新建展销活动填完直接是未开始，这个能删掉吗？别的状态的不行？",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "sdt-task-inbound-qrcode",
+   "q": "小李，咱们那个二维码设置，是让外面的人扫码寄件用的对吧？他们扫了之后会跳到哪个下单页面？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-task-inbound-qrcode",
+   "q": "二维码设置里那个“下单选项”具体是干嘛的？感觉填了之后好像没什么反应，是不是哪里没弄对？",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "sdt-task-inbound-qrcode",
+   "q": "我刚新建了个二维码，但供应商扫了之后好像没反应，提示说“无法进入下单页”，是不是有效期设错或者没上传logo啊？",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "sdt-task-interface-log",
+   "q": "老王啊，那个单据同步失败了我怎么用这个系统查具体是哪个接口卡住了？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-task-interface-log",
+   "q": "我记得日志里好像有请求方和响应方，这个是啥意思啊？是发消息的那个还是收消息的那个？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-task-interface-log",
+   "q": "要是看到状态显示失败，我点开请求数据能看出错在哪儿不？还是得去别处找原因？",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "sdt-task-inventory-flow",
+   "q": "老王，你教教我，怎么用这个库存流水查到某件货是哪单改的库存啊？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-task-inventory-flow",
+   "q": "我看某个SKU库存突然多了几件，这流水里怎么找出来是哪张单子入库的？",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "sdt-task-inventory-query",
+   "q": "老王，库存中心那个库存查询怎么刷新啊？我看的是旧数据。",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-task-inventory-query",
+   "q": "啊，我库存中心为啥看不到数据？是不是没跟 WMS 对接上啊？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-task-inventory-query",
+   "q": "这个库存查询是看实际在 WMS 里的库存对吧？跟要货补货那个能一起用不？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-task-local-order-details",
+   "q": "老王，我咋查某家店下了多少同城单啊？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-task-logistics-pricing",
+   "q": "老哥，物流计价规则是按什么方向配的啊？我看看怎么给咱们这边的订单配个价。",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-task-logistics-pricing",
+   "q": "运单运费流水是干嘛的？我看好多账单在那儿改来改去，是确认顺丰发来的账单吗？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-task-menu-manage",
+   "q": "新增菜单的时候，那个菜单URL是填前端的路由还是后端的接口啊？",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "sdt-task-menu-manage",
+   "q": "左侧树形菜单点一下，右边出来的详情是干啥用的？能改里面的排序值吗？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-task-menu-manage",
+   "q": "删菜单的时候为啥会弹出二次确认？是不是删了父级菜单会把所有子菜单都删掉？",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "sdt-task-merchant-manage",
+   "q": "没看到商户列表啊，是在哪儿点进这个商户管理的？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-task-merchant-manage",
+   "q": "这个变更负责人是啥意思啊？是直接换人还是得走个流程？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-task-merchant-monitor",
+   "q": "小李，这个商户运营监控怎么用啊？想看看我们那几个新开的店有没有人用。",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "sdt-task-merchant-monitor",
+   "q": "啊？这个“首月登录天数”和“首月活跃天数”到底有啥区别啊？我看数据有点懵。",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-task-mini-program-order",
+   "q": "为什么我在小程序上寄快递看不到【调拨下单】那个选项？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-task-mini-program-order",
+   "q": "小程序只能选快递包裹和同城急送，那寄国际件咋办啊？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-task-monitor-data",
+   "q": "喂，那个智能监控数据怎么用啊？母单号批量查是吧？具体怎么加逗号分隔的？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-task-monitor-data",
+   "q": "我看运单状态的时候，取件超时和无人接单标记是啥意思？是派单后一直没人接吗？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-task-monitor-data",
+   "q": "我在智能监控数据里查单子，为啥选“全部”的时候票数没包含已取消的？是不是这个功能看不了已取消的？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-task-monitor-list",
+   "q": "汪哥，那个智能监控里的监控管理是干嘛的啊？我看顶部好多规则盒，点进去下面单子会变，是看哪些单子快超时或者超时了的？",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "sdt-task-monitor-list",
+   "q": "啊这，那如果我看到有单子马上要超时了，我能直接点啥把它当异常忽略掉吗？还是得去别的地方操作？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-task-monitoring-rule",
+   "q": "老王，那个智能监控的预警规则怎么弄啊？我想设置个提醒，别等真的晚了才通知。",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-task-monitoring-rule",
+   "q": "我看那个规则有「即将超时」和「已超时」，这两个到底有啥不一样啊？啥时候用哪个？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-task-month-paycode",
+   "q": "月结付款码是给到付件用的吧？小哥扫了之后能自动算到我们月结账上对不对？",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "sdt-task-month-paycode",
+   "q": "要是小哥扫完码说支付失败，是不是得重新出码？还是得按那个《月结付款码使用介绍》的流程来处理？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-task-monthly-card-rules",
+   "q": "到付月结规则配置是干嘛的？我看名字感觉跟货到付款有关，是给到付订单用的吗？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-task-o2o-order-list",
+   "q": "老王，你帮我看下这个O2O订单列表怎么用的？我想按快递单号批量查几单试试。",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-task-o2o-order-list",
+   "q": "我怎么查不到O2O订单啊？打开订单中心找半天没找到，是权限问题吗？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-task-open-merchant",
+   "q": "\"客户手机号填11位就行，但为什么不能填固话号码？\"",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-task-opportunity-manage",
+   "q": "没开通的潜在客户都记在哪儿啊？想看看最近有没有人填表。",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "sdt-task-opportunity-manage",
+   "q": "这个商机管理怎么查啊？我看有个电话是脱敏的，是没填还是怎么回事？",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "sdt-task-order-execution-stats",
+   "q": "小李，这个运单执行统计怎么用的啊？想看看我们合作的快递签收率咋样。",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-task-order-execution-stats",
+   "q": "啊？这个签收率是咋算的？是不是只要签收了就算？异常签收也这么算吗？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-task-order-reconcile",
+   "q": "老王，财务那边的订单对账具体怎么弄啊？我点进去没反应。",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "sdt-task-order-reconcile",
+   "q": "我在系统里找财务管理，怎么找不到订单对账那个功能啊？",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "sdt-task-order-reconcile",
+   "q": "我导出账单后怎么标记那些异常单啊？批量标记的步骤没看懂。",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "sdt-task-order-scheduling",
+   "q": "老王，这个订单调度方案怎么弄啊？我看好像能自动选物流，但具体怎么设置啊？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-task-order-scheduling",
+   "q": "有没有懂这个的？下单配置和调度方案冲突了会咋样？是不是以方案为准啊？",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "sdt-task-order-scheduling",
+   "q": "我看这个能按条件自动选物流，但改完之后是不是得重新做个测试单来确认啊？怎么测试最靠谱？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-task-order-stats",
+   "q": "老王，你看看订单统计那个页面，怎么筛选出最近15天的数据啊？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-task-order-stats",
+   "q": "我看那个订单履约图表，完成率和发货率是怎么算的啊？有点懵。",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-task-order-tag",
+   "q": "老王，那个下单选标签的那个设置是哪个啊，我想加个标签让客户选？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-task-order-tag",
+   "q": "我看标签管理里好多标签，这些标签是给啥用的？跟下单选的那个有啥不一样？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-task-order-tag",
+   "q": "自动打标那个怎么弄啊？我看条件好复杂，是不是得写个规则让系统自己打标签？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-task-prepay-account",
+   "q": "老王，预充值账户是干啥的啊？我看那个付费接口要用它，具体怎么开通？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-task-prepay-account",
+   "q": "我在服务开通里找到客户了，那个预充值账户的充值按钮点进去怎么老是报系统繁忙，是不是充值接口出问题了？",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "sdt-task-print-settings",
+   "q": "老哥，面单尺寸选76*130的，怎么在系统里改啊？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-task-print-settings",
+   "q": "我装了c-lodop插件还是找不到打印机，是得重启电脑吗？",
+   "pos": 1,
+   "lat": 0.7
+  },
+  {
+   "card": "sdt-task-product-center",
+   "q": "商品中心里的分类和品牌是手动加的嘛？新增子分类要怎么弄？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-task-product-center",
+   "q": "商品停用的话，收单那边会直接显示没货吗？会不会影响之前的订单？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-task-product-center",
+   "q": "商品列表里那个单位好像删不掉，是不是系统自带的？被商品占用了怎么解除？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-task-product-info",
+   "q": "老王，我导入商品的时候老是失败，失败的数据要怎么修改重新传啊？",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "sdt-task-product-info",
+   "q": "我记得之前有个叫商品中心的系统，这个和那个有什么不一样啊？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-task-receipt-center-config",
+   "q": "小红，门店要货超时是多久？我们这边可以单独设置吗？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-task-receipt-center-config",
+   "q": "老王，安全库存怎么配？是按单个店单个货配，还是整个组织配？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-task-receipt-center-config",
+   "q": "小李，改完这些规则怎么知道真的生效了？是不是得让门店实际走一遍才对？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-task-receipt-goods",
+   "q": "新商品怎么弄啊？那个新建商品按钮在哪？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-task-receipt-goods",
+   "q": "商品下架了顾客就看不到，是不是这个原因啊？",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "sdt-task-receipt-goods",
+   "q": "商品信息填完保存后，怎么知道它能不能在小程序卖？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-task-receipt-report-conversion",
+   "q": "哎，这个转化率是看48小时内卖出去就算吗？具体怎么算的？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-task-receipt-report-conversion",
+   "q": "我看有的店明明要货了，转化率却为空，是不是没导入销售数据啊？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-task-receipt-report-conversion",
+   "q": "要货2件只卖1件也计入转化率？那是不是只要卖出了就算，不管卖几件？",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "sdt-task-receipt-report-overview",
+   "q": "时效统计那个平均接单时效，是门店收到单子后多久才去接单吗？我看看我们店是不是有点慢。",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-task-receipt-report-rank",
+   "q": "老王，你跟我说说这个店铺排行榜怎么看的啊？想知道哪个店接单快不快。",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "sdt-task-receipt-report-rank",
+   "q": "我看这个商品排行榜上有些款号拒单率特别高，是不是要查查具体是哪天哪个单子被拒了？",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "sdt-task-receipt-report-refuse",
+   "q": "拒单类型和拒单门店这两个页签具体是看啥区别啊？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-task-receipt-report-refuse",
+   "q": "拒单明细报表里那个一级占比小于100%是啥情况？",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "sdt-task-receive-inspect",
+   "q": "老王，这个收货质检是啥意思啊？是不是就是收货后要再检查一遍那些货？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-task-replenishment-advice",
+   "q": "\"这补货建议管理是干嘛的啊？能帮我看下上次按哪个策略补货的？\"",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "sdt-task-replenishment-advice",
+   "q": "\"我在收单中心找不到这个管理入口诶，是点哪里进去查批次记录的？\"",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "sdt-task-replenishment-advice",
+   "q": "\"上次补货数据算错了咋整？先在这看批次记录能找到问题原因吗？\"",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "sdt-task-replenishment-demand",
+   "q": "小李，智能补货建议是咋生成的？我看库存和销量数据，但不知道系统是咋算的。",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-task-replenishment-demand",
+   "q": "我审核补货建议的时候，看到有需求补货数量和合理补货数量，这两个到底有啥区别啊？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-task-replenishment-demand",
+   "q": "如果系统算的合理补货数量我不满意，可以直接改吗？还是只能重算或者取消审核？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-task-requirement-goods-list",
+   "q": "喂，新来的要货单怎么弄啊？那个同步到WMS后运单号自己就回传的步骤我有点懵。",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "sdt-task-requirement-goods-list",
+   "q": "我选了收货人信息、发货仓库和商品，点了同步WMS，但运单号没自动回传，是得手动操作吗？",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "sdt-task-route-supple-push",
+   "q": "小李，那个路由推送是干嘛的啊？我看有的单没自动推出去，是不是要手动补一下？",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "sdt-task-route-supple-push",
+   "q": "我批量导入了一堆单号去补推，现在状态显示推送失败，但看原因提示没明白，能帮我解释下为啥失败不？",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "sdt-task-route-supple-push",
+   "q": "我勾选了要补推的单，点了批量推送后就没反应了，是不是哪里操作不对啊？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-task-sale-report-import",
+   "q": "老王，我导了销售报表但是补货建议还是0，是不是没填对时间啊？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-task-sale-report-import",
+   "q": "我在收单中心找不着那个导入销售报表的入口，是点哪个按钮来着？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-task-scenario-code",
+   "q": "老王，正向码和逆向码具体怎么弄啊？我想让顾客扫个码直接下单寄东西。",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "sdt-task-sell-info",
+   "q": "老王，你能教我怎么查某个客户具体买了啥吗？想看看他上个月买的记录。",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-task-sell-info",
+   "q": "我在运营管理里找售卖情况，为啥点进去没数据？是不是权限不够啊？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-task-sell-info",
+   "q": "这个查记录的页面，订单号和购买者是不是得填死名字才能查到？不能模糊搜索吗？",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "sdt-task-service-config",
+   "q": "月结卡的服务费怎么配啊？想给客户加上月结费，但不知道从哪操作。",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "sdt-task-service-config",
+   "q": "这个服务配置是干嘛的啊？我看列表里好多字段，搞不懂组织ID和商户编码是啥意思。",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-task-shop-manage",
+   "q": "创建店铺的时候，那个“卖家主账号”填啥？是不是要跟咱们公司的一级组织对上？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-task-shop-manage",
+   "q": "停用店铺之后，之前那些订单还能发货吗？听说平台授权的不能禁用，这咋整？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-task-special-address",
+   "q": "老李，这个特殊地址转换是干嘛的啊？我看客户填的地址有时候不太一样，系统咋自动转成标准地址的？",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "sdt-task-special-address",
+   "q": "小张，新增这个规则的时候，原地址和转换后地址是不是得写死死的，不能写模糊一点比如带点通配符啥的？不然会不会把正常地址也转了？",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "sdt-task-special-address",
+   "q": "王姐，我在业务配置里找不到这个特殊地址转换，是得先申请权限吗？我这儿「新增」按钮点不了啊",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-task-store-stock",
+   "q": "老王，这个「门店库存」是看哪个地方的货？能直接把Excel里的数据倒进来更新吗？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-task-store-stock",
+   "q": "我看这个列表里有「占用库存」和「可用库存」，这两个到底啥意思啊？是不是可用库存才代表真的能拿去卖？",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "sdt-task-store-stock",
+   "q": "要是导入库存的时候搞错了，把其他商品也带进去了咋办？能反悔不？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-task-subscription-order",
+   "q": "老王那个客户的版本不是快到期了嘛，订阅订单里怎么筛出来？",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "sdt-task-subscription-order",
+   "q": "新签订单和续订订单在订阅订单列表里怎么区分？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-task-subscription-order",
+   "q": "续订的时候填啥信息来着？是填成交价还是别的啥？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-task-tc-order",
+   "q": "小程序里怎么选那个同城急送的啊？我看选项好几个。",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-task-tc-order",
+   "q": "填寄件人信息的时候，是不是要填详细到门牌号那种？",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "sdt-task-third-logistics",
+   "q": "老王，怎么把京东快递加进去啊？这个新增配置关系是点哪儿？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-task-verify-monthly-account",
+   "q": "月结卡号验证是点哪个按钮来着？手机或邮箱选哪个接收验证码？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-task-verify-monthly-account",
+   "q": "为什么提示月结账号没校验？是不是得先去验证一下才能导数据？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-task-verify-monthly-account",
+   "q": "要是填完卡号后收不到验证码咋办？需要重新提交验证吗？",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "sdt-task-warehouse-inbound",
+   "q": "老王，我开的入库单怎么同步给WMS啊？具体点步骤说下。",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-task-warehouse-inbound",
+   "q": "我这边有个入库单显示同步失败，是仓库没开通WMS还是啥原因啊？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-task-warehouse-inbound",
+   "q": "这个在途库存是啥意思？我取消入库单了它咋还扣着数量没走啊？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-task-warehouse-manage",
+   "q": "新仓库怎么弄啊？就是填编码、名字这些吧？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-task-warehouse-manage",
+   "q": "啥叫设为默认仓库啊？感觉挺重要的，是主仓库的意思？",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "sdt-task-warehouse-manage",
+   "q": "列表里的状态是啥意思？停用了还能删仓库不？",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "sdt-task-waybill-approval",
+   "q": "老王，怎么把选中的运单给审核过去啊？进那个已审核的池子？",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "sdt-task-waybill-approval",
+   "q": "驳回的运单具体显示在哪个地方？我查了半天没找到，是漏了啥步骤？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-task-waybill-approval",
+   "q": "审批进度怎么查啊？是不是得去审批进度查询那边填条件才能看到？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-task-waybill-merge",
+   "q": "合单发货得单独开通对吧？怎么申请开通啊？",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "sdt-task-wechat-binding",
+   "q": "小李微信登录老是报错，我能在系统里查查他绑定了没，状态对不对？",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "sdt-task-wechat-binding",
+   "q": "有个员工说微信绑定了但登录不上，这「删除」按钮是点哪个啊？点完之后他是不是得重新扫码绑定？",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "sdt-task-wechat-binding",
+   "q": "状态显示「已失效」的记录，为啥还有「失败原因」不一样？是解绑了就显示这个吗？",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "sdt-task-wecom-auth",
+   "q": "我在企微里点开顺店通小程序还是得登录，为啥看不到啊？是不是授权没对？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-task-wecom-auth",
+   "q": "那个「顺店通助手」自建应用显示开发中，我这儿看不到顺店通，得找谁催催上线啊？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-task-wecom-permission",
+   "q": "老王企业微信同步过来的，怎么把他分到只能看自己部门的权限组啊？",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "sdt-task-wecom-permission",
+   "q": "我看系统里好像没现成的分组，是不是要先手动建一个角色才能加人？",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "sdt-task-wms-setup",
+   "q": "对接WMS那块儿，为啥就百川？别的WMS啥时候能支持啊？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-task-wms-setup",
+   "q": "WMS那边给的数据填完提交就完事？要是填错或者填了不认的咋整？",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "sdt-task-wms-sync-goods",
+   "q": "老李，WMS里的商品怎么弄到咱们这边来的啊？就是那个同步商品的功能具体咋用？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-trouble-biz-type-unavailable",
+   "q": "小哥，这批量下单为啥还提示业务类型不对啊？是不是我填的选项跟模板对不上？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-trouble-duplicate-waybill",
+   "q": "\"这货为啥老给我同一个运单号啊？是不是下单出错了？\"",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-trouble-duplicate-waybill",
+   "q": "\"幂等配置是啥意思啊？感觉下单的时候运单号都不变。\"",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-trouble-duplicate-waybill",
+   "q": "\"这运单号重复了咋办？是不是得找销售改一下顾客编码？\"",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-trouble-import-address",
+   "q": "我导表格的时候老是报这个错，咋去掉那些看不见的特殊字符？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-trouble-import-address",
+   "q": "咋核对表格里的手机号和地址啊？是不是得一个个检查？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-trouble-import-excel-error",
+   "q": "那个导入用户出错的问题，是不是得先看看账号有没有重复的？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-trouble-import-excel-error",
+   "q": "单元格里不能有空白啊？怎么快速全选删掉那些看不见的空格？",
+   "pos": 1,
+   "lat": 1.1
+  },
+  {
+   "card": "sdt-trouble-import-excel-error",
+   "q": "角色ID怎么改成文本格式？整列设置的话具体在哪儿找操作？",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "sdt-trouble-input-convert-fail",
+   "q": "\"为啥系统不提示地址有乱码，直接就报这个转换失败啊？是不是隐藏字符特别坑人？\"",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "sdt-trouble-miniapp-loading",
+   "q": "\"我这小程序打不开，一直转圈圈，是网不好还是得重装微信？\"",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-trouble-miniapp-no-access",
+   "q": "\"这提示是啥意思啊？是不是角色权限没给到查快递这块儿？\"",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-trouble-monthly-card",
+   "q": "月结卡号不可用这个提示，是得联系销售解决吗？",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "sdt-trouble-monthly-card",
+   "q": "要是改了付款方式还是不行，还有别的办法不？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-trouble-monthly-card",
+   "q": "接入码不匹配是啥意思啊？得去哪里改这个渠道？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-trouble-no-order-permission",
+   "q": "老大，为啥我点下单就说我没权限啊，咋解决这个事？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-trouble-no-order-permission",
+   "q": "我看操作路径是系统管理里面改权限，具体是哪个权限要勾选来着？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-trouble-no-phone",
+   "q": "同事，下单老是弹出“没电话”这玩意儿，是不是得去头像那块填寄件电话啊？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-trouble-no-phone",
+   "q": "报错说没电话就不能下单，这和权限没关系吧？是账号本身没填电话信息？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-trouble-order-fail-no-reason",
+   "q": "\"这单就提示下单失败，没说具体啥问题，是不是得去顺丰官网看看地址到底能不能送啊？\"",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-trouble-order-fail-no-reason",
+   "q": "\"如果地址明明在顺丰范围内，那是不是就只能是流向管控那种情况，得换个地址试试？\"",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-trouble-order-method-mismatch",
+   "q": "哎呀这个“下单方式不符合”怎么解决啊？是不是得换个产品才行？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-trouble-order-method-mismatch",
+   "q": "我记得之前好像可以到付的，现在为啥报这个错？是取件方式不能配到付吗？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-trouble-receipt-info-incomplete",
+   "q": "老李啊，为啥这张单子出不了运单？是不是收件人电话填错了？",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "sdt-trouble-receipt-info-incomplete",
+   "q": "这提示说的“收件信息不完善”具体是啥情况啊？组织和人得一样吗？",
+   "pos": 1,
+   "lat": 1.2
+  },
+  {
+   "card": "sdt-trouble-reset-password",
+   "q": "老板，我忘记密码进不去了，得让谁帮忙改啊？",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "sdt-trouble-reset-password",
+   "q": "这个“系统管理”是在后台哪里找的？管理员改密码具体要点几步？",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "sdt-trouble-reset-password",
+   "q": "要是我跟管理员都登不上去，是不是得找你们客服解决啊？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-trouble-system-exception",
+   "q": "“这个提示是啥意思啊？是不是地址填错啦？”",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-trouble-system-exception",
+   "q": "“重试了几次还是不行，是不是得手填地址啊？”",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "sdt-trouble-ticket-not-found",
+   "q": "单子明明下了，为啥新建工单就查不到关联订单呢？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-trouble-ticket-not-found",
+   "q": "我用别的渠道下的单，是不是得先拉取到系统里才能建工单啊？",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "sdt-trouble-wechat-ip-blacklist",
+   "q": "小红，为啥我点咱们那个链接，微信里就打不开，说IP被拉黑了，这到底啥情况啊？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "sdt-trouble-wechat-ip-blacklist",
+   "q": "我用手机浏览器能开这个链接，但微信里点就提示被拉黑，是域名没在微信那头报备吧？咋整啊？",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "sdt-trouble-wechat-ip-blacklist",
+   "q": "这提示是顺店通系统报的错吗？还是得找咱们小程序运营方或者网络那边解决啊？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "setup-flow-paid-feature",
+   "q": "智能监控这个功能怎么开通啊？是不是得提前跟售前说清楚要开哪些？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "setup-flow-paid-feature",
+   "q": "我都买了高级版了，为啥还是用不了同城急送？是不是得单独再申请开通？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "setup-flow-test-env",
+   "q": "老王啊，客户要搞接口对接测试，我咋给他申请个测试环境啊？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "setup-flow-test-env",
+   "q": "我看知识卡里说测试环境要用客户的一级组织管理员账号登录，这个账号是项目组给的吗？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "setup-trouble-city-coverage",
+   "q": "\"为啥会提示时间不在配送范围？我这配的好好的啊？\"",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "settle-task-account-manage",
+   "q": "老王，结算管理那个账户管理是干啥的啊？我们那个账户余额不够了下单咋扣钱呢？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "settle-task-account-manage",
+   "q": "我看那个冻结金额和警戒金额啥意思啊？为啥有时候账户状态会变？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "settle-task-account-manage",
+   "q": "遇到账户显示待充值或者低于警戒金额咋办啊？需要去手动充值吗？",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "settle-task-account-recharge",
+   "q": "阿里支付充值后显示待支付，是没付钱还是出bug了啊？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "settle-task-account-recharge",
+   "q": "结算账户充值记录在哪儿找啊？想看看之前充的钱对不对",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "settle-task-bill-detail-list",
+   "q": "我看那个订单重量跟实际计费重量老不一样，这个是按什么标准算的啊？是不是得跟快递那边再确认下？",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "settle-task-bill-detail-list",
+   "q": "这个账单明细和那个账单详情有啥区别啊？我看都挺复杂的，哪个才是真正逐单看运费的？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "settle-task-bill-detail",
+   "q": "小李，这账单详情里的运费折前啥意思啊？看着跟实际付的不太一样。",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "settle-task-bill-detail",
+   "q": "我看这个月的账单状态是待付款，怎么操作才算是真的付款了？点个按钮就行吗？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "settle-task-bill-detail",
+   "q": "账单详情页上数据更新要等第二天凌晨，那今天账单有问题现在能核对吗？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "settle-task-bill-export-fields",
+   "q": "老王，导账单的时候想加个「实际重量」那字段，咋勾选不上去啊？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "settle-task-bill-export-fields",
+   "q": "我在导出面板翻来覆去没找到「实际重量」，是账单类型搞错了还是得换种导出方式？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "settle-task-bill-export-fields",
+   "q": "这「实际重量」和计费重量到底有啥区别啊？感觉导出来的数据对不上账",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "settle-task-bill-set",
+   "q": "月结协议新增的时候，那个账期是选自然月还是可以自己定起止日啊？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "settle-task-bill-set",
+   "q": "结算时限具体是填什么呢？怎么跟账期搭配起来用才不会对账的时候出问题？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "settle-task-kdn-check",
+   "q": "感觉有些单子分钱的状态顺店通和快递鸟对不上，这个对账单怎么用才能快速找到是哪几单啊？",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "settle-task-kdn-check",
+   "q": "对账单上看到的分账状态有几种啊？比如看到一边是成功一边是失败要怎么处理？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "org-faq-qiwetongbu",
+   "q": "这个禁用按钮为啥灰着点不让我用啊？",
+   "pos": 1,
+   "lat": 0.9
+  },
+  {
+   "card": "org-faq-qiwetongbu",
+   "q": "组织这块儿好像跟企业微信有关，具体是啥情况啊？",
+   "pos": 1,
+   "lat": 1.4
+  },
+  {
+   "card": "org-faq-qiwetongbu",
+   "q": "要是灰着没法禁用，我只能咋办啊？",
+   "pos": 1,
+   "lat": 0.5
+  },
+  {
+   "card": "order-faq-af9c5ae2",
+   "q": "老李，怎么设置一下，让员工在列表页看不到寄件人和收件人这些信息啊？",
+   "pos": 1,
+   "lat": 1.3
+  },
+  {
+   "card": "order-faq-af9c5ae2",
+   "q": "开关了之后会不会影响员工查运费？我看说明是只隐藏收寄件信息的。",
+   "pos": 1,
+   "lat": 1.3
+  }
+ ],
+ "miss": [
+  {
+   "card": "adi-task-all-order",
+   "q": "我看那个推送状态显示“失败”，点“手动推送”又没反应，是不是得先看个日志啥的？",
+   "got": [
+    "sdt-task-dingtalk-notify-log",
+    "sdt-api-push-retry-mechanism",
+    "sdt-task-route-supple-push"
+   ]
+  },
+  {
+   "card": "adi-task-create-order",
+   "q": "我填完信息提交后，月结卡号一直带不出来，是不是下单配置没对？咋整？",
+   "got": [
+    "sdt-task-anta-monthly-added-service",
+    "sdt-task-verify-monthly-account",
+    "sdt-api-monthly-card-check"
+   ]
+  },
+  {
+   "card": "adi-task-create-order",
+   "q": "寄件电话填带区号的固话用啥符号隔开来着？我看上次老张填的时候好像用了个横杠。",
+   "got": [
+    "sdt-trouble-no-phone",
+    "sdt-task-tc-order",
+    "order-glossary-order-types"
+   ]
+  },
+  {
+   "card": "adi-task-order-config",
+   "q": "新手怎么用这个？想新增一条配置是直接点新增按钮填表就行吧？",
+   "got": [
+    "sdt-task-service-config",
+    "sdt-task-category-config",
+    "settle-task-bill-set"
+   ]
+  },
+  {
+   "card": "adi-task-receiver-info",
+   "q": "\"要是地址填错了，是改这个收方信息还是得重新开单？\"",
+   "got": [
+    "order-rule-modify-limits",
+    "perf-task-bsh-delivery",
+    "order-glossary-order-types"
+   ]
+  },
+  {
+   "card": "cost-task-cost-bill",
+   "q": "我怎么在系统里找到这个账单，然后点进去查每张单子的明细？",
+   "got": [
+    "settle-task-bill-detail-list",
+    "settle-task-bill-detail",
+    "sdt-task-account-record"
+   ]
+  },
+  {
+   "card": "hr-task-import-participants",
+   "q": "\"我上传了一个txt格式的名单，提示文件格式不对，是不是得重新下载模板啊？\"",
+   "got": [
+    "sdt-trouble-import-address",
+    "sdt-task-batch-template",
+    "sdt-api-print-template"
+   ]
+  },
+  {
+   "card": "order-flow-approval",
+   "q": "我审批的时候看到有1000单和200单的限制，这俩是啥意思啊？",
+   "got": [
+    "sdt-rule-approval-config",
+    "order-task-audit-manage",
+    "sdt-api-schedule-query"
+   ]
+  },
+  {
+   "card": "order-flow-approval",
+   "q": "审批过了之后，如果发现取件时间晚了咋办？会自动取消吗？",
+   "got": [
+    "order-rule-approval-auto-reject",
+    "order-trouble-pick-time",
+    "order-rule-create-limits"
+   ]
+  },
+  {
+   "card": "order-glossary-order-fields",
+   "q": "\"月结卡号填了没校验就报错怎么办？是不是得先去审核那边确认？\"",
+   "got": [
+    "sdt-task-verify-monthly-account",
+    "sdt-api-monthly-card-check",
+    "sdt-trouble-monthly-card"
+   ]
+  },
+  {
+   "card": "order-glossary-value-added",
+   "q": "微签服务得提前配置啥？我们这边还没开，想用用不了咋办？",
+   "got": [
+    "sdt-api-config-where",
+    "sdt-task-prepay-account",
+    "sdt-api-how-to-get-appid"
+   ]
+  },
+  {
+   "card": "order-glossary-waybill",
+   "q": "子运单号要是删了就显示已取消，那物流路由还能查吗？",
+   "got": [
+    "sdt-api-route-query-v1-v2",
+    "sdt-api-route-pay-query",
+    "sdt-api-order-created-but-failed"
+   ]
+  },
+  {
+   "card": "order-rule-create-limits",
+   "q": "我数量没填系统会按一件算吗？想看看怎么填才对",
+   "got": [
+    "sdt-task-replenishment-demand",
+    "sdt-api-boxno-rules",
+    "sdt-api-subsidy-order-rules"
+   ]
+  },
+  {
+   "card": "order-rule-merge-limits",
+   "q": "如果导入Excel超了行数会咋样？表头改了系统不认是吧？",
+   "got": [
+    "order-task-batch-import",
+    "sdt-task-business-type-config",
+    "order-task-large-order"
+   ]
+  },
+  {
+   "card": "order-state-machine",
+   "q": "\"为啥有些订单会卡在'待审批'，是遇到什么规则了吗？\"",
+   "got": [
+    "sdt-task-approval-settings",
+    "order-task-audit-manage",
+    "order-flow-approval"
+   ]
+  },
+  {
+   "card": "order-task-batch-import",
+   "q": "每行那些必填的列具体是哪些？我好像忘了成本类型和业务类型要不要填？",
+   "got": [
+    "order-glossary-order-fields",
+    "sdt-task-data-dictionary",
+    "sdt-task-business-type-config"
+   ]
+  },
+  {
+   "card": "order-task-batch-import",
+   "q": "上传后有个提示列是干啥的？是不是填错的地方都在那列里标红了？",
+   "got": [
+    "sdt-api-address-identify",
+    "sdt-trouble-import-address",
+    "hr-glossary-assessment-status"
+   ]
+  },
+  {
+   "card": "order-task-batch-new",
+   "q": "导入失败让我导出失败明细，那些地址不完整是得手动一个个改还是能批量填？",
+   "got": [
+    "sdt-task-business-type-config",
+    "sdt-trouble-import-address",
+    "sdt-task-product-info"
+   ]
+  },
+  {
+   "card": "order-task-create",
+   "q": "为什么我填完订单点下单一直提示“取件时间太近”？",
+   "got": [
+    "order-rule-create-limits",
+    "order-trouble-pick-time",
+    "order-rule-approval-auto-reject"
+   ]
+  },
+  {
+   "card": "order-task-dahua-merge",
+   "q": "我这边重推运单号还是得报错，咋整？先看日志还是直接重推啊？",
+   "got": [
+    "adi-task-repush-pages",
+    "sdt-api-tc-callback-return",
+    "sdt-api-error-code-retryable"
+   ]
+  },
+  {
+   "card": "order-task-export-pod",
+   "q": "勾了30单想导，咋提示超限了？能分批导不？",
+   "got": [
+    "order-trouble-export-limit",
+    "sdt-api-schedule-query",
+    "order-task-batch-import"
+   ]
+  },
+  {
+   "card": "order-task-query-waybill",
+   "q": "\"导出这么多单子转去下载中心是吧？那要等第二天才能下？\"",
+   "got": [
+    "sdt-task-download-center",
+    "order-trouble-export-limit",
+    "order-task-large-order"
+   ]
+  },
+  {
+   "card": "order-task-query-waybill",
+   "q": "\"为啥我导出来没数据？是不是条数超了得去下载中心找？\"",
+   "got": [
+    "sdt-task-download-center",
+    "order-trouble-export-limit",
+    "sdt-api-schedule-query"
+   ]
+  },
+  {
+   "card": "order-task-scatter-order",
+   "q": "小张，散单下单的时候地址识别不了，老是报错，是不是得手动一个个填详细地址才行？",
+   "got": [
+    "sdt-api-order-created-but-failed",
+    "sdt-trouble-input-convert-fail",
+    "sdt-trouble-system-exception"
+   ]
+  },
+  {
+   "card": "order-task-third-logistics-import",
+   "q": "我导入完订单后提示有校验问题，这「提示」列到底怎么看的懂啊？",
+   "got": [
+    "sdt-api-order-created-but-failed",
+    "order-state-machine",
+    "sdt-trouble-import-address"
+   ]
+  },
+  {
+   "card": "order-task-third-logistics-import",
+   "q": "批量下单后直接关页了，现在发现好多单没发出去，咋补救啊？",
+   "got": [
+    "perf-task-bsh-delivery",
+    "order-task-batch-new",
+    "order-task-large-order"
+   ]
+  },
+  {
+   "card": "order-task-transfer-order",
+   "q": "我导入Excel后提示列有红字怎么回事啊？是不是填错数据了？",
+   "got": [
+    "sdt-api-order-created-but-failed",
+    "sdt-trouble-import-address",
+    "sdt-trouble-import-excel-error"
+   ]
+  },
+  {
+   "card": "order-trouble-missing-cost-type",
+   "q": "我在批量导入订单的时候也报这个错，是不是填表的时候填错了啊？",
+   "got": [
+    "sdt-trouble-import-address",
+    "sdt-api-order-created-but-failed",
+    "sdt-trouble-import-excel-error"
+   ]
+  },
+  {
+   "card": "order-trouble-missing-cost-type",
+   "q": "找了管理员加完成本类型还是不行，是不是还得检查别的设置啊？",
+   "got": [
+    "order-rule-logic-control",
+    "order-rule-customer-return-monthly",
+    "sdt-trouble-biz-type-unavailable"
+   ]
+  },
+  {
+   "card": "order-trouble-no-permission",
+   "q": "\"这个按钮咋不见了，是不是角色权限没开？找谁改？\"",
+   "got": [
+    "sdt-rule-role-permission",
+    "sdt-trouble-no-order-permission",
+    "org-faq-qiwetongbu"
+   ]
+  },
+  {
+   "card": "order-trouble-pick-time",
+   "q": "\"催审批啥意思？我改完时间等审批的时候系统又把时间删了？\"",
+   "got": [
+    "order-rule-approval-auto-reject",
+    "order-task-audit-manage",
+    "order-flow-approval"
+   ]
+  },
+  {
+   "card": "perf-flow-order-fulfill",
+   "q": "我生成发货单后，那个运单号是在哪弄的？批量打印是点哪个按钮？",
+   "got": [
+    "perf-task-deliver-order",
+    "order-glossary-waybill",
+    "sdt-flow-quick-receipt"
+   ]
+  },
+  {
+   "card": "perf-flow-order-fulfill",
+   "q": "发货单好像可以转仓库？具体怎么转？如果发货单出错了能撤回吗？",
+   "got": [
+    "perf-task-deliver-order",
+    "perf-task-split-config",
+    "sdt-glossary-supply-concepts"
+   ]
+  },
+  {
+   "card": "perf-task-bsh-delivery",
+   "q": "批量下单后提示有个失败明细，是说我选的那堆单子有的出不了吗？还是说只要有一个不行就都不行了？",
+   "got": [
+    "sdt-trouble-order-fail-no-reason",
+    "sdt-api-create-order-fail-reasons",
+    "sdt-trouble-biz-type-unavailable"
+   ]
+  },
+  {
+   "card": "perf-task-payment-method",
+   "q": "每次客户下单的时候，可选的付款方式是从哪里来的啊？",
+   "got": [
+    "order-task-config-options",
+    "order-rule-logic-control",
+    "order-glossary-order-fields"
+   ]
+  },
+  {
+   "card": "perf-task-zara-ftp-order",
+   "q": "这个订单状态「下单失败」的，我能直接删掉吗？还是得等什么时机。",
+   "got": [
+    "sdt-api-order-created-but-failed",
+    "sdt-trouble-order-fail-no-reason",
+    "order-state-machine"
+   ]
+  },
+  {
+   "card": "perf-task-zara-ftp-order",
+   "q": "批量下单后要是报错，提示列会写清楚原因吗？不然得一个个查挺麻烦的。",
+   "got": [
+    "sdt-api-order-created-but-failed",
+    "sdt-trouble-biz-type-unavailable",
+    "sdt-trouble-import-address"
+   ]
+  },
+  {
+   "card": "sdt-api-cancel-state-machine",
+   "q": "取消失败老提示\"订单不存在\"，是本地删了顺丰还没同步还是咋回事？",
+   "got": [
+    "sdt-api-create-order-fail-reasons",
+    "sdt-api-order-search",
+    "sdt-api-cancel-v1-v2-diff"
+   ]
+  },
+  {
+   "card": "sdt-api-config-exclusive",
+   "q": "\"推送一直失败，是不是得先对对配置表里应用ID和客户组织ID是不是一样啊？\"",
+   "got": [
+    "sdt-api-route-push-config",
+    "sdt-api-config-where",
+    "sdt-api-push-retry-mechanism"
+   ]
+  },
+  {
+   "card": "sdt-api-config-where",
+   "q": "老王你记得推送配置那块，我们之前是不是没填就收不到信息了？为啥有时候填了还是没收到推送啊？",
+   "got": [
+    "sdt-api-route-push-config",
+    "sdt-api-fee-push-trouble",
+    "sdt-api-fee-push-config"
+   ]
+  },
+  {
+   "card": "sdt-api-create-order-fail-reasons",
+   "q": "我传的箱号数量跟件数对不上，这个怎么弄啊？",
+   "got": [
+    "sdt-api-boxno-rules",
+    "sdt-api-freight-query",
+    "sdt-api-sub-order-apply"
+   ]
+  },
+  {
+   "card": "sdt-api-create-order-fail-reasons",
+   "q": "提示月结卡没验证，是在顺店通这边操作验证吗？",
+   "got": [
+    "sdt-task-verify-monthly-account",
+    "sdt-api-monthly-card-check",
+    "sdt-api-confirm-order"
+   ]
+  },
+  {
+   "card": "sdt-api-deliver-tm",
+   "q": "如果地址查不到返回空结果，是顺丰那边没数据还是我这儿接口出问题了？",
+   "got": [
+    "sdt-api-order-created-but-failed",
+    "sdt-api-tc-callback-not-received",
+    "sdt-api-create-order-fail-reasons"
+   ]
+  },
+  {
+   "card": "sdt-api-error-code-retryable",
+   "q": "\"推送失败一直重试都不行，怎么判断是不是该直接取消订单重来了？\"",
+   "got": [
+    "sdt-api-push-retry-mechanism",
+    "sdt-api-cancel-v1-v2-diff",
+    "adi-task-repush-pages"
+   ]
+  },
+  {
+   "card": "sdt-api-fee-push-config",
+   "q": "好的，站在顺店通系统用户的角度，我会问下面这3个口语化的问题：",
+   "got": [
+    "sdt-glossary-pricing-edition",
+    "sdt-api-third-token",
+    "sdt-task-open-merchant"
+   ]
+  },
+  {
+   "card": "sdt-api-fee-push-trouble",
+   "q": "\"收到400错误码怎么回事啊？是不是我那边接口返回的不是200？\"",
+   "got": [
+    "sdt-api-tc-callback-return",
+    "sdt-api-auth-error-diff",
+    "sdt-api-freight-budget-block"
+   ]
+  },
+  {
+   "card": "sdt-api-freight-budget-block",
+   "q": "\"这单为啥直接被拒了啊？订单都没生成，是不是额度不够给拒了？\"",
+   "got": [
+    "order-rule-approval-auto-reject",
+    "sdt-api-subsidy-order-rules",
+    "sdt-api-create-order-fail-reasons"
+   ]
+  },
+  {
+   "card": "sdt-api-freight-budget-block",
+   "q": "\"上次提的订单最后变成寄付现结了，这算不算改了付款方式？客户会不会有意见？\"",
+   "got": [
+    "order-rule-customer-return-monthly",
+    "order-glossary-order-fields",
+    "order-rule-modify-limits"
+   ]
+  },
+  {
+   "card": "sdt-api-how-to-get-appid",
+   "q": "我后台调个时效查询接口直接报错说“顾客编码,效验码没有配置”，这咋解决啊？",
+   "got": [
+    "sdt-api-config-where",
+    "sdt-api-print-template",
+    "sdt-api-third-token"
+   ]
+  },
+  {
+   "card": "sdt-api-monthly-card-check",
+   "q": "有没有临时白名单能直接过校验？怎么加这个名单？",
+   "got": [
+    "sdt-api-config-exclusive",
+    "hr-task-track-assessment",
+    "hr-task-import-participants"
+   ]
+  },
+  {
+   "card": "sdt-api-monthly-waybill-query",
+   "q": "要是单子超过1000条，是不是只能看到前1000个？没法再翻页查？",
+   "got": [
+    "order-rule-query-limits",
+    "sdt-api-schedule-query",
+    "sdt-task-o2o-order-list"
+   ]
+  },
+  {
+   "card": "sdt-api-order-search",
+   "q": "\"这提示是啥意思啊？是不是我下单出问题了？\"",
+   "got": [
+    "sdt-trouble-system-exception",
+    "sdt-trouble-order-fail-no-reason",
+    "sdt-api-order-created-but-failed"
+   ]
+  },
+  {
+   "card": "sdt-api-oto-interceptor",
+   "q": "这个服务编码是填啥的啊？传错值会报啥错？我看正文里说传其他值会报「服务编码不正确」，是直接拒还是会有日志记录啊？",
+   "got": [
+    "sdt-api-tc-callback-return",
+    "sdt-api-config-where",
+    "sdt-task-interface-log"
+   ]
+  },
+  {
+   "card": "sdt-api-oto-print",
+   "q": "批量打印失败说“运单号不存在”，是必须先确认所有单都下发成功才能打吗？",
+   "got": [
+    "perf-task-deliver-order",
+    "sdt-api-waybill-validate",
+    "sdt-api-order-created-but-failed"
+   ]
+  },
+  {
+   "card": "sdt-api-preorder-times",
+   "q": "\"如果地址查不到或者系统出问题，错误码怎么看？会不会影响后面下单？\"",
+   "got": [
+    "sdt-trouble-system-exception",
+    "order-rule-query-limits",
+    "sdt-api-order-created-but-failed"
+   ]
+  },
+  {
+   "card": "sdt-api-print-template",
+   "q": "这个接口调出来之后怎么用啊？是直接用预览地址给客户选模板，还是得再调个打印接口？",
+   "got": [
+    "sdt-api-cloud-print",
+    "sdt-task-interface-log",
+    "sdt-api-preorder-times"
+   ]
+  },
+  {
+   "card": "sdt-api-route-push",
+   "q": "我这边一条都没收到推送，是不是得先检查组织地址配好了没？咋整的啊这事儿。",
+   "got": [
+    "sdt-api-route-push-config",
+    "sdt-api-fee-push-trouble",
+    "sdt-api-fee-push-config"
+   ]
+  },
+  {
+   "card": "sdt-api-sub-order-apply",
+   "q": "子单一次最多加20件，要是超过这个数是不是得分批申请？要是申请失败报「箱号已被使用」是得换个新箱号还是能直接用旧的？",
+   "got": [
+    "sdt-api-schedule-query",
+    "sdt-api-oto-print",
+    "sdt-api-boxno-rules"
+   ]
+  },
+  {
+   "card": "sdt-api-tc-cancel-order",
+   "q": "我用同城单号查本地订单，为啥查不到还报错“未查询到”？",
+   "got": [
+    "order-rule-query-limits",
+    "sdt-api-tc-callback-not-received",
+    "sdt-api-order-created-but-failed"
+   ]
+  },
+  {
+   "card": "sdt-api-tc-create-order",
+   "q": "同城下单失败留个本地单是啥情况？会不会影响后续处理啊？",
+   "got": [
+    "sdt-api-create-order-fail-reasons",
+    "sdt-trouble-order-fail-no-reason",
+    "sdt-api-tc-callback-not-received"
+   ]
+  },
+  {
+   "card": "sdt-api-tc-order-flow",
+   "q": "\"我查个订单发现报错说超了60天，是不是得赶紧对完账啊？\"",
+   "got": [
+    "sdt-api-order-created-but-failed",
+    "order-rule-query-limits",
+    "sdt-trouble-receipt-info-incomplete"
+   ]
+  },
+  {
+   "card": "sdt-api-timeout-vs-token-window",
+   "q": "推送重试的时候，除了requestId要重新带，时间戳和签名也必须现算对吧？",
+   "got": [
+    "sdt-api-sign-howto",
+    "sdt-api-error-code-retryable",
+    "sdt-api-push-retry-mechanism"
+   ]
+  },
+  {
+   "card": "sdt-flow-tc-service-setup",
+   "q": "我在业务配置里找半天没找到下单规则那个选项，是不是哪里设置错了？",
+   "got": [
+    "order-task-config-options",
+    "sdt-rule-order-option-limit",
+    "sdt-rule-tc-order-rule"
+   ]
+  },
+  {
+   "card": "sdt-flow-tc-service-setup",
+   "q": "子组织才能开通这个我知道了，但用客户管理员账号操作具体是哪一步需要单独卡吗？",
+   "got": [
+    "sdt-rule-tc-order-rule",
+    "sdt-task-open-merchant",
+    "sdt-api-config-exclusive"
+   ]
+  },
+  {
+   "card": "sdt-glossary-pricing-edition",
+   "q": "上周申请的合单功能还没开通，是不是得再单独发邮件开啊？",
+   "got": [
+    "sdt-task-waybill-merge",
+    "sdt-flow-tc-service-setup",
+    "order-rule-merge-limits"
+   ]
+  },
+  {
+   "card": "sdt-rule-merchant-source-unique",
+   "q": "\"单号查不到但还一直报错，是不是得看看输入有没有空格或者写错了？\"",
+   "got": [
+    "sdt-api-order-created-but-failed",
+    "sdt-api-schedule-query",
+    "sdt-api-waybill-validate"
+   ]
+  },
+  {
+   "card": "sdt-rule-tc-order-rule",
+   "q": "配完这个下单规则后，客户下单会报错咋办啊？",
+   "got": [
+    "sdt-trouble-biz-type-unavailable",
+    "sdt-api-order-created-but-failed",
+    "sdt-trouble-order-method-mismatch"
+   ]
+  },
+  {
+   "card": "sdt-task-add-account",
+   "q": "要是导入的时候出错提示文件格式不对，咋解决啊？",
+   "got": [
+    "sdt-trouble-import-address",
+    "sdt-trouble-import-excel-error",
+    "sdt-task-business-type-config"
+   ]
+  },
+  {
+   "card": "sdt-task-address-book",
+   "q": "我在地址管理里找不到批量导入功能，是得用Excel模板上传对吧？格式不对会不会直接报错？",
+   "got": [
+    "order-task-batch-import",
+    "order-task-batch-new",
+    "sdt-trouble-import-address"
+   ]
+  },
+  {
+   "card": "sdt-task-allot-order-no",
+   "q": "取号老是报系统繁忙，是不是别人抢太快了？重试就行啊？",
+   "got": [
+    "sdt-api-error-code-retryable",
+    "sdt-api-timestamp-window",
+    "sdt-api-boxno-rules"
+   ]
+  },
+  {
+   "card": "sdt-task-anta-monthly-added-service",
+   "q": "我点保存的时候，为啥提示月结卡号不能重复啊？",
+   "got": [
+    "sdt-trouble-monthly-card",
+    "sdt-trouble-duplicate-waybill",
+    "sdt-task-verify-monthly-account"
+   ]
+  },
+  {
+   "card": "sdt-task-anta-monthly-added-service",
+   "q": "某个卡号具体要开定时派送还是拍照回传，是不是得问商务确认？",
+   "got": [
+    "sdt-flow-requirement-plan",
+    "sdt-glossary-ticket-types",
+    "sdt-task-requirement-goods-list"
+   ]
+  },
+  {
+   "card": "sdt-task-batch-template",
+   "q": "新增模板的时候提示字段选错了，提示“字典值不存在”，是得先去改字典吗？",
+   "got": [
+    "sdt-task-data-dictionary",
+    "setup-trouble-city-coverage",
+    "sdt-trouble-import-address"
+   ]
+  },
+  {
+   "card": "sdt-task-category-config",
+   "q": "这个「顺序」是干啥用的？影响不大吧？",
+   "got": [
+    "sdt-api-preorder-times",
+    "sdt-task-print-settings",
+    "order-state-machine"
+   ]
+  },
+  {
+   "card": "sdt-task-local-order-details",
+   "q": "我按运单号找单子找不到，是不是填错号了？",
+   "got": [
+    "sdt-api-waybill-validate",
+    "sdt-trouble-duplicate-waybill",
+    "sdt-api-freight-query"
+   ]
+  },
+  {
+   "card": "sdt-task-local-order-details",
+   "q": "我这只能看到自己那片的商户，怎么解锁看全区的？",
+   "got": [
+    "sdt-task-merchant-manage",
+    "sdt-rule-merchant-source-unique",
+    "sdt-task-address-book"
+   ]
+  },
+  {
+   "card": "sdt-task-merchant-manage",
+   "q": "我导出商户的时候老是报错，是不是文件格式不对啊？",
+   "got": [
+    "sdt-trouble-import-address",
+    "sdt-trouble-import-excel-error",
+    "sdt-task-business-type-config"
+   ]
+  },
+  {
+   "card": "sdt-task-merchant-monitor",
+   "q": "坏了，我筛选了一个商户结果没数据，是哪个地方设置错了？要不要重选一遍？",
+   "got": [
+    "sdt-rule-merchant-source-unique",
+    "sdt-task-merchant-manage",
+    "sdt-task-product-info"
+   ]
+  },
+  {
+   "card": "sdt-task-monitor-list",
+   "q": "我导出筛选出来的单子的时候，发现有些明明操作忽略了，但导出来还是显示着，这是咋回事啊？能不显示已忽略的吗？",
+   "got": [
+    "sdt-api-order-created-but-failed",
+    "order-trouble-export-limit",
+    "settle-task-bill-export-fields"
+   ]
+  },
+  {
+   "card": "sdt-task-monitoring-rule",
+   "q": "设置好规则后发现错了，还能改吗？或者咋让刚设好的规则马上生效啊？",
+   "got": [
+    "hr-rule-assessment-publish",
+    "order-rule-modify-limits",
+    "sdt-rule-approval-config"
+   ]
+  },
+  {
+   "card": "sdt-task-month-paycode",
+   "q": "我在月结付款码页面生成动态码给小哥扫了，但运单号怎么那么久才出来？在哪个地方能查到具体用了哪张卡？",
+   "got": [
+    "order-task-paycode-query",
+    "sdt-api-monthly-waybill-query",
+    "sdt-api-monthly-code"
+   ]
+  },
+  {
+   "card": "sdt-task-monthly-card-rules",
+   "q": "月结账号怎么验证啊？那个新卡必须验证才能用，具体步骤在哪看？",
+   "got": [
+    "sdt-task-verify-monthly-account",
+    "sdt-api-monthly-card-check",
+    "sdt-task-anta-monthly-added-service"
+   ]
+  },
+  {
+   "card": "sdt-task-monthly-card-rules",
+   "q": "下单的时候怎么选月结卡啊？我看到规则配置有好几种方式，哪个是默认的？",
+   "got": [
+    "sdt-glossary-monthly-billing-modes",
+    "adi-task-order-config",
+    "sdt-task-anta-monthly-added-service"
+   ]
+  },
+  {
+   "card": "sdt-task-o2o-order-list",
+   "q": "这个批量导出好像出问题了，提示数据为空但明明有单子，是不是条件设置太宽了？",
+   "got": [
+    "sdt-api-order-created-but-failed",
+    "order-task-export-pod",
+    "order-trouble-export-limit"
+   ]
+  },
+  {
+   "card": "sdt-task-open-merchant",
+   "q": "\"提交完商户信息后，怎么知道录入的数据有没有错啊？\"",
+   "got": [
+    "sdt-task-merchant-monitor",
+    "sdt-rule-merchant-source-unique",
+    "sdt-api-order-created-but-failed"
+   ]
+  },
+  {
+   "card": "sdt-task-order-execution-stats",
+   "q": "刷着刷着卡有点卡，数据没更新，咋手动刷新啊？冷却时间有几分钟？",
+   "got": [
+    "sdt-task-inventory-query",
+    "order-task-print-log",
+    "sdt-task-order-stats"
+   ]
+  },
+  {
+   "card": "sdt-task-print-settings",
+   "q": "批量导入的订单打出来顺序不对，是不是得去运单管理里重新筛一下？",
+   "got": [
+    "order-task-batch-import",
+    "order-task-batch-new",
+    "adi-task-repush-pages"
+   ]
+  },
+  {
+   "card": "sdt-task-receive-inspect",
+   "q": "我看这个页面可以按运单号查，那要是仓库那边用扫码枪直接导结果，是不是就用那个批量导入功能？",
+   "got": [
+    "order-task-batch-import",
+    "adi-task-repush-pages",
+    "sdt-rule-order-creator-trace"
+   ]
+  },
+  {
+   "card": "sdt-task-scenario-code",
+   "q": "我看配置里说下单页面可以自定义，这个具体怎么设置啊？比如加个我们店的logo。",
+   "got": [
+    "order-task-config-options",
+    "sdt-rule-order-option-limit",
+    "sdt-task-batch-template"
+   ]
+  },
+  {
+   "card": "sdt-task-service-config",
+   "q": "要是配置错了或者配完想改，能直接修改吗？或者禁用后还能恢复吗？",
+   "got": [
+    "order-rule-modify-limits",
+    "hr-rule-assessment-publish",
+    "sdt-api-config-where"
+   ]
+  },
+  {
+   "card": "sdt-task-shop-manage",
+   "q": "配电子面单授权的时候，为啥总报错说“类型不一致”？是不是平台那边没选对？",
+   "got": [
+    "sdt-api-print-template",
+    "sdt-glossary-electronic-face-mapping",
+    "sdt-trouble-biz-type-unavailable"
+   ]
+  },
+  {
+   "card": "sdt-task-tc-order",
+   "q": "我选了成本类型后提交，页面突然白屏了，是不是填错了啥？",
+   "got": [
+    "order-rule-logic-control",
+    "order-trouble-missing-cost-type",
+    "order-task-config-options"
+   ]
+  },
+  {
+   "card": "sdt-task-third-logistics",
+   "q": "我看这上面写着京东需要填 refresh_token，这个 token 怎么搞啊？",
+   "got": [
+    "sdt-api-third-token",
+    "sdt-api-subsidy-order-rules",
+    "sdt-api-value-added-in59"
+   ]
+  },
+  {
+   "card": "sdt-task-third-logistics",
+   "q": "我配了圆通发现保存后没反应，是不是客户编码填错冲突了？",
+   "got": [
+    "sdt-api-config-where",
+    "sdt-api-auth-error-diff",
+    "sdt-api-route-push-config"
+   ]
+  },
+  {
+   "card": "sdt-task-waybill-merge",
+   "q": "手工合单导入完订单后，运单去哪了？还在那个批量下单池里吗？",
+   "got": [
+    "sdt-task-waybill-approval",
+    "order-task-batch-import",
+    "sdt-api-order-created-but-failed"
+   ]
+  },
+  {
+   "card": "sdt-task-wms-sync-goods",
+   "q": "我这边同步商品数是0失败是100，是不是得去查查WMS那边接口到底咋回事啊？",
+   "got": [
+    "sdt-task-inventory-query",
+    "sdt-task-warehouse-inbound",
+    "sdt-task-interface-log"
+   ]
+  },
+  {
+   "card": "sdt-trouble-input-convert-fail",
+   "q": "\"这个报错是不是地址里不能有乱码啊？我试试删掉重填看看行不行。\"",
+   "got": [
+    "sdt-api-address-identify",
+    "sdt-trouble-system-exception",
+    "sdt-trouble-import-address"
+   ]
+  },
+  {
+   "card": "sdt-trouble-input-convert-fail",
+   "q": "\"批量导入也这样？我导的时候是不是复制粘贴过带特殊字符的模板，得把整列都清空重填？\"",
+   "got": [
+    "sdt-trouble-import-address",
+    "order-task-batch-import",
+    "sdt-task-add-account"
+   ]
+  },
+  {
+   "card": "sdt-trouble-miniapp-loading",
+   "q": "\"要是好多人连着出问题，是不是得找项目组看后台是不是出bug了？\"",
+   "got": [
+    "sdt-task-interface-log",
+    "sdt-trouble-system-exception",
+    "sdt-api-timestamp-window"
+   ]
+  },
+  {
+   "card": "sdt-trouble-order-fail-no-reason",
+   "q": "\"这种报错和那种提示'缺少成本类型'的不一样吧？后者是不是要改配置？\"",
+   "got": [
+    "order-trouble-missing-cost-type",
+    "order-glossary-order-fields",
+    "order-rule-customer-return-monthly"
+   ]
+  },
+  {
+   "card": "sdt-trouble-receipt-info-incomplete",
+   "q": "我都补全了信息还是不行，是不是还有其他隐藏问题啊？",
+   "got": [
+    "sdt-api-subsidy-order-rules",
+    "sdt-api-route-push-config",
+    "sdt-api-address-identify"
+   ]
+  },
+  {
+   "card": "sdt-trouble-system-exception",
+   "q": "“给管理员发截图的时候要带啥信息啊？运单号就行吗？”",
+   "got": [
+    "sdt-flow-quick-receipt",
+    "perf-task-deliver-order",
+    "sdt-task-requirement-goods-list"
+   ]
+  },
+  {
+   "card": "sdt-trouble-ticket-not-found",
+   "q": "这提示是啥意思啊？是不是我填的运单号有误？",
+   "got": [
+    "sdt-api-waybill-validate",
+    "sdt-api-order-created-but-failed",
+    "sdt-trouble-duplicate-waybill"
+   ]
+  },
+  {
+   "card": "setup-flow-paid-feature",
+   "q": "申请开通的时候要填那些信息都指啥啊？比如客户体量、月结卡号是啥意思？",
+   "got": [
+    "sdt-flow-tc-service-setup",
+    "sdt-task-service-config",
+    "sdt-task-open-merchant"
+   ]
+  },
+  {
+   "card": "setup-trouble-city-coverage",
+   "q": "\"这报错是顺丰那边还是我们系统这边啊？得知道找谁弄。\"",
+   "got": [
+    "sdt-api-order-created-but-failed",
+    "sdt-api-waybill-validate",
+    "sdt-api-config-where"
+   ]
+  },
+  {
+   "card": "settle-task-bill-set",
+   "q": "账单设置里看到的月结账号提示错误，是得先去哪个地方把账号验证一下才行吗？",
+   "got": [
+    "sdt-task-verify-monthly-account",
+    "sdt-trouble-monthly-card",
+    "sdt-api-monthly-card-check"
+   ]
+  }
+ ],
+ "out3": [
+  {
+   "card": "adi-task-ib-order",
+   "q": "我批量导出POD的时候，等半天都没下来，是不是得等云里那堆图导完啊？",
+   "pos": 2,
+   "top1": "order-task-export-pod"
+  },
+  {
+   "card": "adi-task-order-config",
+   "q": "要是配错月结卡或者网点了咋办？会不会下单的时候系统直接报错啊？",
+   "pos": 2,
+   "top1": "sdt-api-config-where"
+  },
+  {
+   "card": "cost-task-cost-bill",
+   "q": "如果发现实付金额和应付金额对不上，是不是要去运单流水里找原因？",
+   "pos": 2,
+   "top1": "sdt-api-freight-query"
+  },
+  {
+   "card": "hr-glossary-assessment-status",
+   "q": "这个列表页「测评状态」怎么突然多出个「已锁死」的选项，是出bug了吗？",
+   "pos": 2,
+   "top1": "hr-rule-assessment-publish"
+  },
+  {
+   "card": "hr-task-create-assessment",
+   "q": "\"哎，新增第三方测评的时候，那个测评类型下拉框怎么老是选不到想要的？是不是我权限不够啊？\"",
+   "pos": 2,
+   "top1": "hr-trouble-no-type"
+  },
+  {
+   "card": "hr-task-create-assessment",
+   "q": "\"导入名单之后，那个下载导出核对名单的步骤具体是干嘛的？是怕我们填错人吗？\"",
+   "pos": 3,
+   "top1": "hr-task-import-participants"
+  },
+  {
+   "card": "hr-task-create-assessment",
+   "q": "\"我一不小心点发布了，现在想改名字或者删掉都不行了吧？这要是搞错了咋补救啊？\"",
+   "pos": 2,
+   "top1": "hr-rule-assessment-publish"
+  },
+  {
+   "card": "hr-trouble-no-type",
+   "q": "申请了刷新了还是没看到，是不是得找HRMI那边确认下啊？",
+   "pos": 3,
+   "top1": "hr-task-create-assessment"
+  },
+  {
+   "card": "order-glossary-order-fields",
+   "q": "\"付款方式填寄付就是发件人付钱，对吧？收件人付的那个叫什么？\"",
+   "pos": 2,
+   "top1": "order-rule-customer-return-monthly"
+  },
+  {
+   "card": "order-glossary-order-types",
+   "q": "老王，调拨下单那个三方是指哪三方啊？我搞不太懂。",
+   "pos": 3,
+   "top1": "sdt-api-order-variant-diff"
+  },
+  {
+   "card": "order-glossary-order-types",
+   "q": "小李，客户退货为啥收件地址不能改，而且不能用寄付月结？这操作太麻烦了。",
+   "pos": 2,
+   "top1": "order-rule-customer-return-monthly"
+  },
+  {
+   "card": "order-glossary-waybill",
+   "q": "老王，这个运单号是下单后顺丰才给的吗？我怎么没看到啊？",
+   "pos": 2,
+   "top1": "sdt-api-order-created-but-failed"
+  },
+  {
+   "card": "order-rule-approval-auto-reject",
+   "q": "比如说有个单子取件时间都过了好几天了，怎么还能在待审批那里？是不是卡住了？",
+   "pos": 2,
+   "top1": "order-task-audit-manage"
+  },
+  {
+   "card": "order-rule-approval-auto-reject",
+   "q": "驳回之后运费预算会自动释放对吧？那我要是没及时处理会不会影响后续的预算额度？",
+   "pos": 2,
+   "top1": "sdt-rule-freight-budget"
+  },
+  {
+   "card": "order-rule-logic-control",
+   "q": "我试了加逻辑关系，但好像没生效啊，是不是得先确保下单选项里那些类型都配好了才行？",
+   "pos": 2,
+   "top1": "sdt-trouble-biz-type-unavailable"
+  },
+  {
+   "card": "order-rule-modify-limits",
+   "q": "批量改单一次最多能改100单？要是改到一半失败了咋办啊？",
+   "pos": 2,
+   "top1": "sdt-api-oto-print"
+  },
+  {
+   "card": "order-rule-query-limits",
+   "q": "\"查出来的订单条数老被截断，是不是得手动筛或者分批查？\"",
+   "pos": 2,
+   "top1": "sdt-api-schedule-query"
+  },
+  {
+   "card": "order-task-audit-manage",
+   "q": "驳回订单的时候为啥老弹窗让我填原因？不填的话是不是这个订单就一直卡着了？",
+   "pos": 2,
+   "top1": "order-rule-approval-auto-reject"
+  },
+  {
+   "card": "order-task-batch-new",
+   "q": "老王，导入订单后为啥那批单子没立刻下单啊？先暂存是暂存到哪去了？",
+   "pos": 2,
+   "top1": "sdt-api-order-created-but-failed"
+  },
+  {
+   "card": "order-task-create",
+   "q": "小程序下单和电脑上怎么弄不一样吗？",
+   "pos": 2,
+   "top1": "sdt-task-mini-program-order"
+  },
+  {
+   "card": "order-task-large-order",
+   "q": "导入后为啥有些单子没处理？是不是我Excel填错了批次号或者序号？",
+   "pos": 2,
+   "top1": "sdt-api-order-created-but-failed"
+  },
+  {
+   "card": "order-task-print-log",
+   "q": "这个按条件刷新是啥意思？我试试用下单时间+订单状态能不能把错的状态都改回来。",
+   "pos": 2,
+   "top1": "order-state-machine"
+  },
+  {
+   "card": "order-task-scatter-order",
+   "q": "小李，散单那个下单类型怎么选啊？标准、异地代发这些我搞不太清楚。",
+   "pos": 2,
+   "top1": "order-glossary-order-types"
+  },
+  {
+   "card": "order-task-transfer-order",
+   "q": "老哥，那个调拨下单是直接填寄件人门店编码收件人门店编码还是得填人名电话啊？",
+   "pos": 2,
+   "top1": "order-glossary-order-types"
+  },
+  {
+   "card": "order-trouble-export-limit",
+   "q": "\"导出老是失败说次数用完咋办？明天才能再导？\"",
+   "pos": 2,
+   "top1": "sdt-task-product-info"
+  },
+  {
+   "card": "order-trouble-merge-box-no",
+   "q": "我看规则说组织内不能用老箱号，那如果货真价实是同一批，是不是得找管理员改校验设置？",
+   "pos": 3,
+   "top1": "order-rule-merge-limits"
+  },
+  {
+   "card": "order-trouble-no-permission",
+   "q": "\"为啥我查不到订单，是不是时间选得太久了？\"",
+   "pos": 2,
+   "top1": "order-rule-query-limits"
+  },
+  {
+   "card": "perf-task-bsh-delivery",
+   "q": "我填的收件人信息好像有误，下单前还能改吗？改了之后是直接再下单还是得走别的流程？",
+   "pos": 2,
+   "top1": "order-rule-modify-limits"
+  },
+  {
+   "card": "perf-task-bsh-order",
+   "q": "合单要是合错了咋补救啊？我看提示说合错拆分会麻烦，那如果地址填错咋办？",
+   "pos": 3,
+   "top1": "order-rule-merge-limits"
+  },
+  {
+   "card": "perf-task-deliver-order",
+   "q": "获取运单号那里老是报错，提示“运单号拉失败了”，有啥解决方法没？",
+   "pos": 2,
+   "top1": "sdt-api-waybill-validate"
+  },
+  {
+   "card": "perf-task-manual-order",
+   "q": "我试批量加订单，提交后没出来，是不是得检查下收货人电话这些有没有填错？",
+   "pos": 2,
+   "top1": "sdt-trouble-import-address"
+  },
+  {
+   "card": "sdt-api-adi-receiver-push",
+   "q": "如果收件地址超长，是不是要分段解密然后拼起来？怎么分块的？",
+   "pos": 2,
+   "top1": "sdt-task-address-book"
+  },
+  {
+   "card": "sdt-api-boxno-rules",
+   "q": "为什么我填的箱号老是说我重复了？是不是别家单子用过的号我不能用？",
+   "pos": 2,
+   "top1": "order-trouble-merge-box-no"
+  },
+  {
+   "card": "sdt-api-boxno-rules",
+   "q": "子单申请的时候，箱号是不是得跟母单一样？比如母单没传箱号，子单也不能传？",
+   "pos": 2,
+   "top1": "sdt-api-sub-order-apply"
+  },
+  {
+   "card": "sdt-api-cloud-print",
+   "q": "那如果顺序搞错了，子单和母单混在一起打印咋办？是不是得先按序号排好？",
+   "pos": 2,
+   "top1": "sdt-task-anta-prepare-waybill"
+  },
+  {
+   "card": "sdt-api-error-code-retryable",
+   "q": "\"订单提交失败报参数异常，这个真的没辙重试吗？会不会是我填的数据本身就有问题？\"",
+   "pos": 3,
+   "top1": "sdt-api-auth-error-diff"
+  },
+  {
+   "card": "sdt-api-freight-query",
+   "q": "\"查询失败老报'清单运费查询失败'，是不是得检查下组织那边顾客编码配对了没？\"",
+   "pos": 3,
+   "top1": "sdt-api-fee-push-trouble"
+  },
+  {
+   "card": "sdt-api-idempotent-scope",
+   "q": "这同城下单的，重试一次是不是肯定多一个单？我们这边要不要加个去重逻辑？",
+   "pos": 2,
+   "top1": "sdt-api-tc-create-order"
+  },
+  {
+   "card": "sdt-api-order-created-but-failed",
+   "q": "\"顺丰那边下单失败了，这‘已导入’的单子到底要不要手动去取消啊？\"",
+   "pos": 2,
+   "top1": "sdt-api-cancel-v1-v2-diff"
+  },
+  {
+   "card": "sdt-api-order-variant-diff",
+   "q": "老李啊，我们平时就发顺丰，是选那个标准下单就行吧？",
+   "pos": 2,
+   "top1": "order-glossary-order-types"
+  },
+  {
+   "card": "sdt-api-oto-interceptor",
+   "q": "咋回事啊？上次调接口的时候不小心重复调了一次，现在工单列表里一堆重复的，是不是这个接口没幂等啊？",
+   "pos": 3,
+   "top1": "sdt-api-idempotent-scope"
+  },
+  {
+   "card": "sdt-api-push-retry-mechanism",
+   "q": "重试是自动的嘛？我这边失败了咋看是不是自动重试了？",
+   "pos": 2,
+   "top1": "sdt-api-tc-callback-return"
+  },
+  {
+   "card": "sdt-api-route-pay-query",
+   "q": "同一个快递单号，我反复查多次，第一次才扣费对吧？怎么开通那个预充值账户啊？",
+   "pos": 2,
+   "top1": "sdt-task-prepay-account"
+  },
+  {
+   "card": "sdt-api-route-pay-query",
+   "q": "报「余额不足」是不是没充值或者服务没开通？会不会先查了再扣钱？",
+   "pos": 2,
+   "top1": "sdt-task-prepay-account"
+  },
+  {
+   "card": "sdt-api-sign-howto",
+   "q": "我这边拼接的时候是不是得加空格分隔啊？报错了说格式不对，是不是拼错了？",
+   "pos": 2,
+   "top1": "sdt-trouble-import-address"
+  },
+  {
+   "card": "sdt-api-sign-howto",
+   "q": "时间戳用10位还是13位啊？我看有的地方传的是毫秒级，这样传会不会有问题？",
+   "pos": 3,
+   "top1": "sdt-api-timestamp-window"
+  },
+  {
+   "card": "sdt-api-sub-order-apply",
+   "q": "我看箱号规则这部分特别容易错，是不是母单有箱号子单就必须传，母单没传子单就不能传？这个对反了会怎么样？",
+   "pos": 2,
+   "top1": "sdt-api-boxno-rules"
+  },
+  {
+   "card": "sdt-api-tc-callback-not-received",
+   "q": "要不我看看日志确认下请求到底进没进来，万一是我这边返回的不是成功码导致丢回调呢？",
+   "pos": 3,
+   "top1": "sdt-api-tc-callback-return"
+  },
+  {
+   "card": "sdt-api-tc-callback-return",
+   "q": "\"回调报文里那些字段好像都不对，怎么知道是哪个路径发来的？\"",
+   "pos": 2,
+   "top1": "sdt-api-tc-callback-not-received"
+  },
+  {
+   "card": "sdt-api-tc-callback-status",
+   "q": "回调码乱序来的时候咋办？会不会把状态搞错啊？",
+   "pos": 2,
+   "top1": "sdt-api-tc-callback-return"
+  },
+  {
+   "card": "sdt-api-tc-cancel-order",
+   "q": "取消后为啥状态没变，还说我用错单号了？",
+   "pos": 2,
+   "top1": "sdt-api-order-created-but-failed"
+  },
+  {
+   "card": "sdt-api-tc-order-flow",
+   "q": "\"按商家订单号查实时信息时，为啥总提示店铺ID不能为空？\"",
+   "pos": 2,
+   "top1": "sdt-api-tc-create-order"
+  },
+  {
+   "card": "sdt-api-timeout-vs-token-window",
+   "q": "我上次用普通接口时间戳缓存了，结果报了个「时间错误」，是跟Token接口时间窗冲突了吧？",
+   "pos": 2,
+   "top1": "sdt-api-third-token"
+  },
+  {
+   "card": "sdt-api-timestamp-window",
+   "q": "重试请求老是报这个错，是不是得每次都重新生成timestamp啊？有没有啥缓存时间戳的技巧？",
+   "pos": 2,
+   "top1": "sdt-api-error-code-retryable"
+  },
+  {
+   "card": "sdt-flow-custom-zone-setup",
+   "q": "小哥，自定义区模板到底怎么绑变量啊？那个变量名和字段总表对得上吗？",
+   "pos": 2,
+   "top1": "sdt-glossary-custom-data-fields"
+  },
+  {
+   "card": "sdt-flow-custom-zone-setup",
+   "q": "我在SCP平台新建模板后，发布不生效咋办？是不是得去顺店通再填编码才行？",
+   "pos": 2,
+   "top1": "sdt-api-print-template"
+  },
+  {
+   "card": "sdt-flow-quick-receipt",
+   "q": "有没有一键处理多个订单的快捷方式？我看那个批量导入运单号听着挺方便的。",
+   "pos": 3,
+   "top1": "perf-task-manual-order"
+  },
+  {
+   "card": "sdt-flow-requirement-plan",
+   "q": "我看需求单建好了，里面好多信息都改不了，是不是只能改备注那块儿？",
+   "pos": 2,
+   "top1": "order-rule-modify-limits"
+  },
+  {
+   "card": "sdt-flow-requirement-plan",
+   "q": "分配箱号的时候，如果分错了能取消重来吗？还是说搞错了就得重新开张单子？",
+   "pos": 3,
+   "top1": "order-rule-merge-limits"
+  },
+  {
+   "card": "sdt-flow-requisition",
+   "q": "超时自动拒单是几个小时后触发啊？我们这边的设置好像忘了查了。",
+   "pos": 3,
+   "top1": "sdt-task-monitoring-rule"
+  },
+  {
+   "card": "sdt-flow-ticket-process",
+   "q": "我建了个退回的工单，怎么知道是顺丰客服自动处理还是得等人工介入？",
+   "pos": 2,
+   "top1": "sdt-glossary-ticket-types"
+  },
+  {
+   "card": "sdt-glossary-custom-data-fields",
+   "q": "这个备注1和备注2能分段写吗？比如要加个分隔符？",
+   "pos": 2,
+   "top1": "sdt-api-sign-howto"
+  },
+  {
+   "card": "sdt-glossary-monthly-billing-modes",
+   "q": "我下单的时候怎么选月结号？那个自选的能看到具体卡号吗？",
+   "pos": 2,
+   "top1": "adi-task-order-config"
+  },
+  {
+   "card": "sdt-glossary-supply-concepts",
+   "q": "小李，顾客在咱小程序下单了，这个得填发货单不？",
+   "pos": 2,
+   "top1": "sdt-task-tc-order"
+  },
+  {
+   "card": "sdt-glossary-tc-cost-type",
+   "q": "退货的时候为啥收件地址老提示不是我们这儿的？是不是填错了？",
+   "pos": 2,
+   "top1": "sdt-task-address-book"
+  },
+  {
+   "card": "sdt-glossary-tc-cost-type",
+   "q": "门店调拨和其他那个啥时候用？是不是只能我们自己几家店之间寄？",
+   "pos": 2,
+   "top1": "order-task-transfer-order"
+  },
+  {
+   "card": "sdt-glossary-ticket-types",
+   "q": "我看到有个破损的工单，这个肯定是要客服介入处理吧？",
+   "pos": 2,
+   "top1": "sdt-flow-ticket-process"
+  },
+  {
+   "card": "sdt-rule-approval-config",
+   "q": "我在组织里找不到设置审批的地方，是不是只有总部的人才能弄这个？",
+   "pos": 2,
+   "top1": "sdt-task-approval-settings"
+  },
+  {
+   "card": "sdt-rule-approval-config",
+   "q": "如果不设置审批规则，新下的单是直接走还是得等审批啊？",
+   "pos": 2,
+   "top1": "sdt-task-approval-settings"
+  },
+  {
+   "card": "sdt-rule-order-option-limit",
+   "q": "我点添加下单规则的时候，怎么选那个“快递下单”还是“同城急送”的场景啊？",
+   "pos": 3,
+   "top1": "order-task-config-options"
+  },
+  {
+   "card": "sdt-rule-role-permission",
+   "q": "\"那个角色管理里怎么给不同岗位勾选能用的功能啊？\"",
+   "pos": 2,
+   "top1": "sdt-task-wecom-permission"
+  },
+  {
+   "card": "sdt-task-account-record",
+   "q": "查询单据记录里的“是否重复”是啥情况啊？怎么判断是不是重复查询了？",
+   "pos": 3,
+   "top1": "sdt-trouble-duplicate-waybill"
+  },
+  {
+   "card": "sdt-task-add-org",
+   "q": "这个组织禁用了之后，里面的人还能用账号登录吗？",
+   "pos": 2,
+   "top1": "org-faq-qiwetongbu"
+  },
+  {
+   "card": "sdt-task-add-org",
+   "q": "如果不小心把组织禁用了，怎么才能再把它恢复成正常的？",
+   "pos": 2,
+   "top1": "org-faq-qiwetongbu"
+  },
+  {
+   "card": "sdt-task-agent-quota",
+   "q": "这个额度状态是啥意思啊？看到有几种状态是不是得区分开用？",
+   "pos": 2,
+   "top1": "hr-glossary-assessment-status"
+  },
+  {
+   "card": "sdt-task-agent-quota",
+   "q": "客户用完额度后系统会自动拦着不让他用了吧？具体是咋拦截的呢？",
+   "pos": 2,
+   "top1": "sdt-api-oto-interceptor"
+  },
+  {
+   "card": "sdt-task-allot-order-no",
+   "q": "二维码名称这玩意儿是啥意思？取号的时候必须带它吗？",
+   "pos": 3,
+   "top1": "sdt-task-inbound-qrcode"
+  },
+  {
+   "card": "sdt-task-anta-prepare-waybill",
+   "q": "我导入完母单号上传后，怎么还看不到合单啊？是不是得等明天？",
+   "pos": 2,
+   "top1": "sdt-api-order-created-but-failed"
+  },
+  {
+   "card": "sdt-task-approval-settings",
+   "q": "我配完规则后怎么知道有没有生效啊？用测试账号下单试试看行不行？",
+   "pos": 3,
+   "top1": "sdt-rule-order-creator-trace"
+  },
+  {
+   "card": "sdt-task-custom-report",
+   "q": "取数后数据去哪儿了？为啥下载中心还没动静，是不是取数出问题了？",
+   "pos": 2,
+   "top1": "sdt-task-download-center"
+  },
+  {
+   "card": "sdt-task-customer-voice",
+   "q": "这个系统里反馈状态只有“待处理”和“已完成”，是不是遇到特殊情况没法改？比如客户催了好几次还没解决咋办？",
+   "pos": 2,
+   "top1": "order-state-machine"
+  },
+  {
+   "card": "sdt-task-distribution-channel",
+   "q": "我看这配置里发货地、收货地都能选，是能单独按这些来分单吗？还是得组合着用？",
+   "pos": 2,
+   "top1": "perf-task-split-config"
+  },
+  {
+   "card": "sdt-task-distribution-channel",
+   "q": "我导个Excel进去批量改，要是某个月结卡号+产品类型+发货地组合重复了会咋样啊？系统会卡死吗？",
+   "pos": 2,
+   "top1": "sdt-api-idempotent-scope"
+  },
+  {
+   "card": "sdt-task-email-log",
+   "q": "我看邮件日志里有个状态叫\"最终失败\"，这个是什么意思？要不要手动重发？",
+   "pos": 2,
+   "top1": "sdt-task-dingtalk-notify-log"
+  },
+  {
+   "card": "sdt-task-inventory-flow",
+   "q": "这个流水单上操作前数量加操作数量不一定等于操作后对吧？要是差了说明中间还有单没查到？",
+   "pos": 2,
+   "top1": "sdt-api-order-created-but-failed"
+  },
+  {
+   "card": "sdt-task-logistics-pricing",
+   "q": "我配完计价规则后怎么对账啊？是直接在物流计价对账里比对着顺丰的账单算差异吗？",
+   "pos": 2,
+   "top1": "cost-task-pricing-reconcile"
+  },
+  {
+   "card": "sdt-task-mini-program-order",
+   "q": "小程序下单那有个【确认下单】是点哪儿啊？",
+   "pos": 2,
+   "top1": "sdt-api-confirm-order"
+  },
+  {
+   "card": "sdt-task-open-merchant",
+   "q": "\"新增商户那个，来源类型是线上订单还是线下合同怎么选啊？\"",
+   "pos": 2,
+   "top1": "sdt-rule-merchant-source-unique"
+  },
+  {
+   "card": "sdt-task-opportunity-manage",
+   "q": "这个和商户管理有啥不一样？线索转化后资料会自动移过去吗？",
+   "pos": 2,
+   "top1": "sdt-task-merchant-manage"
+  },
+  {
+   "card": "sdt-task-order-stats",
+   "q": "数据刷新那个按钮点了几次都没反应，是不是出bug了？显示更新中一直没变。",
+   "pos": 3,
+   "top1": "order-trouble-no-permission"
+  },
+  {
+   "card": "sdt-task-prepay-account",
+   "q": "我忘了填那个单价了，现在保存还行吗？充值的时候是填金额就行，还是得先改个单价啥的？",
+   "pos": 2,
+   "top1": "settle-task-account-manage"
+  },
+  {
+   "card": "sdt-task-product-info",
+   "q": "新来的小李问我，怎么查某个门店的商品信息，是在这儿找吗？",
+   "pos": 2,
+   "top1": "sdt-task-store-stock"
+  },
+  {
+   "card": "sdt-task-receipt-report-overview",
+   "q": "小王，这个要货总览里的异常单是怎么算的啊？超时关闭+要货失败+已取消吗？",
+   "pos": 2,
+   "top1": "sdt-flow-requisition"
+  },
+  {
+   "card": "sdt-task-receipt-report-overview",
+   "q": "那个预警信息里的「即将超时关闭」得先开哪两个设置才行啊？我这里看是空的。",
+   "pos": 3,
+   "top1": "sdt-task-monitoring-rule"
+  },
+  {
+   "card": "sdt-task-receipt-report-rank",
+   "q": "这个拒单率好像没算超时自动关的单子？那超时关掉的单子算不算拒单啊？",
+   "pos": 2,
+   "top1": "sdt-flow-requisition"
+  },
+  {
+   "card": "sdt-task-receipt-report-refuse",
+   "q": "要导出拒单明细表是点哪个按钮来着？",
+   "pos": 2,
+   "top1": "order-task-export-pod"
+  },
+  {
+   "card": "sdt-task-receive-inspect",
+   "q": "要是点质检未通过的时候报错了，提示啥信息啊？我这边批量导入的时候要是格式不对会咋样？",
+   "pos": 3,
+   "top1": "sdt-trouble-import-address"
+  },
+  {
+   "card": "sdt-task-requirement-goods-list",
+   "q": "要货单和那个上门店调货的有什么不一样啊？感觉功能有点像但又搞不太清。",
+   "pos": 2,
+   "top1": "sdt-glossary-supply-concepts"
+  },
+  {
+   "card": "sdt-task-sale-report-import",
+   "q": "要不要把门店的SKU编码提前同步到系统里？不然导入失败老麻烦了",
+   "pos": 3,
+   "top1": "sdt-task-store-stock"
+  },
+  {
+   "card": "sdt-task-scenario-code",
+   "q": "用了场景码后，如果快递单号打错了或者要修改，能直接在系统里改吗？",
+   "pos": 2,
+   "top1": "order-rule-modify-limits"
+  },
+  {
+   "card": "sdt-task-waybill-merge",
+   "q": "我看要先配规则再导入订单，具体怎么配规则啊？能简单讲下吗？",
+   "pos": 2,
+   "top1": "sdt-task-approval-settings"
+  },
+  {
+   "card": "sdt-task-wecom-auth",
+   "q": "老王，我操作企业微信授权的时候，那个可见范围到底怎么选啊？按组织架构还是按标签？",
+   "pos": 2,
+   "top1": "sdt-task-wecom-permission"
+  },
+  {
+   "card": "sdt-task-wecom-permission",
+   "q": "搞了半天改了还是没生效，是不是得确认他真的被加到那个分组里了？",
+   "pos": 3,
+   "top1": "hr-glossary-assessment-status"
+  },
+  {
+   "card": "sdt-task-wms-setup",
+   "q": "老哥，这个“仓库”是得先在组织管理里打上标签才行吧？不然这里选不到。",
+   "pos": 3,
+   "top1": "sdt-rule-supply-tags"
+  },
+  {
+   "card": "sdt-task-wms-sync-goods",
+   "q": "我看同步完之后有个失败明细，是不是得去WMS那边改改才能重新同步啊？",
+   "pos": 2,
+   "top1": "sdt-task-warehouse-inbound"
+  },
+  {
+   "card": "sdt-trouble-biz-type-unavailable",
+   "q": "我看这提示说可能是顾客编码的问题，我这用的是个性化编码，会不会跟产品类型绑定了？",
+   "pos": 3,
+   "top1": "sdt-trouble-duplicate-waybill"
+  },
+  {
+   "card": "sdt-trouble-biz-type-unavailable",
+   "q": "我已经改过下单类型了，但报错还是没消失，是不是得换个顾客编码才行啊？",
+   "pos": 2,
+   "top1": "sdt-api-order-created-but-failed"
+  },
+  {
+   "card": "sdt-trouble-import-address",
+   "q": "这提示是啥意思啊？是不是我填的数据格式不对？",
+   "pos": 3,
+   "top1": "sdt-trouble-system-exception"
+  },
+  {
+   "card": "sdt-trouble-miniapp-loading",
+   "q": "\"有同事说账号登不上去，先得查微信绑定了没，对吧？\"",
+   "pos": 2,
+   "top1": "sdt-task-wechat-binding"
+  },
+  {
+   "card": "sdt-trouble-miniapp-no-access",
+   "q": "\"改完密码重登有用吗？之前试了还是不行，有点懵。\"",
+   "pos": 2,
+   "top1": "sdt-trouble-reset-password"
+  },
+  {
+   "card": "sdt-trouble-miniapp-no-access",
+   "q": "\"查快递和下单权限是分开配的吗？我看看是不是把查快递权限给忘了勾上。\"",
+   "pos": 2,
+   "top1": "sdt-trouble-no-order-permission"
+  },
+  {
+   "card": "sdt-trouble-no-order-permission",
+   "q": "要是改了权限后还不行咋办啊？是不是得强制我重新登录才行？",
+   "pos": 2,
+   "top1": "sdt-trouble-reset-password"
+  },
+  {
+   "card": "sdt-trouble-no-phone",
+   "q": "我记得上次改过寄件信息，为啥小程序还是没同步？难道得在小程序手动填一次？",
+   "pos": 3,
+   "top1": "perf-task-sync-task"
+  },
+  {
+   "card": "sdt-trouble-order-method-mismatch",
+   "q": "这提示是说我系统操作错了还是产品本身就这样限制的？改不了付款方式吗？",
+   "pos": 2,
+   "top1": "sdt-trouble-monthly-card"
+  },
+  {
+   "card": "setup-flow-test-env",
+   "q": "测试环境操作跟生产环境一样吗？APPID/密钥要不要单独申请啊？",
+   "pos": 2,
+   "top1": "sdt-api-how-to-get-appid"
+  },
+  {
+   "card": "setup-trouble-city-coverage",
+   "q": "\"店铺ID是得让顺丰那边弄还是我们系统里改改就行？\"",
+   "pos": 2,
+   "top1": "sdt-api-oto-take-number"
+  },
+  {
+   "card": "settle-task-account-recharge",
+   "q": "填完充值信息点付款一直跳不到支付页面，是不是链接打不开？",
+   "pos": 3,
+   "top1": "sdt-task-order-reconcile"
+  },
+  {
+   "card": "settle-task-bill-detail-list",
+   "q": "老王，那个结算管理里头的账单明细怎么导出啊，我想拉点数据给财务那边对对账。",
+   "pos": 2,
+   "top1": "settle-task-bill-export-fields"
+  },
+  {
+   "card": "settle-task-kdn-check",
+   "q": "月底结账前要看这个对账单吗？是跟哪个状态为准啊？",
+   "pos": 2,
+   "top1": "settle-task-bill-detail"
+  },
+  {
+   "card": "order-faq-af9c5ae2",
+   "q": "这个脱敏开关具体在哪儿找？是业务配置里那个数据安全的地方对吧？",
+   "pos": 2,
+   "top1": "sdt-rule-data-security"
+  }
+ ],
+ "noq": [],
+ "collection": "knowledge_base__v20261215_185139"
+}

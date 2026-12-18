@@ -74,10 +74,29 @@ async def test_scores_sorted_desc(monkeypatch, tmp_path):
 
 
 def test_doc_text_uses_title_and_body():
-    r = OnnxReranker(doc_max_chars=400)
+    r = OnnxReranker(doc_max_chars=400, max_length=256)
     text = r._doc_text({"title": "T标题", "body": "B正文", "one_liner": "OL", "anchors": ["x"]})
     assert "T标题" in text and "B正文" in text
     assert "OL" not in text  # one_liner 不进文档（实测稀释相关性）
+
+
+def test_doc_text_includes_detail_and_anchors_within_budget():
+    r = OnnxReranker(doc_max_chars=60, max_length=256)
+    text = r._doc_text({
+        "title": "标题",
+        "body": "正文内容",
+        "anchors": ["别名一", "别名二"],
+        "detail": "详情" * 50,
+    })
+    assert "别名一" in text and "别名二" in text
+    assert "详情" in text
+    assert len(text) <= 60
+
+
+def test_doc_text_truncates_to_budget():
+    r = OnnxReranker(doc_max_chars=10, max_length=256)
+    text = r._doc_text({"title": "0123456789abcdef", "body": "正文"})
+    assert len(text) == 10
 
 
 @PA

@@ -58,9 +58,9 @@ def _pct(values: list[float], q: float) -> float:
 
 async def _capture_pools(retriever) -> dict[str, Pool]:
     """
-    跑一次检索，抓取「重排前」的候选池（含 dense 相似度），供两后端共用。
+    跑一次检索，抓取「统一排序前」的候选池（含 dense 相似度），供两后端共用。
 
-    通过劫持 `_rerank_with_rules` 拿到融合后的 items 与 dense_sim_by_id，
+    通过劫持 `_rank_candidates` 拿到统一排序前的 candidates 与 dense_sim_by_id，
     不改变线上检索结果。
 
     Args:
@@ -73,22 +73,22 @@ async def _capture_pools(retriever) -> dict[str, Pool]:
     from src.rag.rerank import RerankCandidate
 
     captured: dict[str, dict] = {}
-    orig = retriever._rerank_with_rules
+    orig = retriever._rank_candidates
 
-    def spy(query, items, dense_scored, top_k, dense_sim_by_id=None):
+    async def spy(query, candidates, dense_sim_by_id, rrf_by_id, top_k):
         captured[query] = {
-            "items": list(items),
+            "items": list(candidates),
             "dense_sim": dict(dense_sim_by_id or {}),
             "top_k": top_k,
         }
-        return orig(query, items, dense_scored, top_k, dense_sim_by_id)
+        return await orig(query, candidates, dense_sim_by_id, rrf_by_id, top_k)
 
-    retriever._rerank_with_rules = spy  # type: ignore[assignment]
+    retriever._rank_candidates = spy  # type: ignore[assignment]
     try:
         for c in REAL_CASES:
             await retriever.retrieve(c.question, top_k=5)
     finally:
-        retriever._rerank_with_rules = orig  # type: ignore[assignment]
+        retriever._rank_candidates = orig  # type: ignore[assignment]
 
     pools: dict[str, Pool] = {}
     for c in REAL_CASES:
@@ -151,14 +151,16 @@ async def run(provider: str, onnx_model: str, verbose: bool) -> int:
 
     pools = await _capture_pools(retriever)
     print(f"\n复现候选池：{len(pools)}/{len(REAL_CASES)} 条进入重排")
-    # onnx 实际只送前 RERANKER_TOP_N 条给 cross-encoder（与线上接入口径一致）
-    from src.config import settings as _s
-
-    onnx_cap = max(getattr(_s, "RERANKER_TOP_N", 10), 1)
+    # 同一候选池对比：rule 与 onnx 都看全池（旧实现把 onnx 截到
+    # RERANKER_TOP_N，而 rule 看全池，池变大后会把「失败卡在第 N 名之后」
+    # 误判成 onnx 变差）。脚本契约是「同一候选池、只比排序」。
+    onnx_cap = 0  # 0 = 不截断（全池）
 
     def _onnx_pool(pool: Pool) -> Pool:
-        """onnx 只看前 onnx_cap 条候选（规则看全池）。"""
-        return Pool(query=pool.query, candidates=pool.candidates[:onnx_cap], top_k=pool.top_k)
+        """同一候选池：不截断（与 rule 完全一致）。"""
+        return pool
+
+    rule_ranks: dict[str, int] = {}
 
     rule_ranks: dict[str, int] = {}
     onnx_ranks: dict[str, int] = {}
@@ -208,7 +210,8 @@ async def run(provider: str, onnx_model: str, verbose: bool) -> int:
     # 不可答 / 部分相关：看 onnx 首卡是否仍被「语义确认」（仅观察）
     await _report_negative(pools, onnx, rule, onnx_cap)
 
-    improved = om["top1"] > rm["top1"] or (om["top1"] == rm["top1"] and om["mrr"] > rm["mrr"])
+    # 非劣即可退出 0：持平也属于「不劣于 rule」，仅严格更低才返回 1 供门禁拦截
+    improved = om["top1"] > rm["top1"] or (om["top1"] == rm["top1"] and om["mrr"] >= rm["mrr"])
     print("\n" + ("✅ onnx 不劣于 rule" if improved else "❌ onnx 低于 rule，不建议切换"))
     return 0 if improved else 1
 
@@ -227,7 +230,11 @@ async def _report_negative(pools: dict, onnx, rule, onnx_cap: int) -> None:
             continue
         compared += 1
         rule_ids, _ = await _rank_with(rule, pool)
-        onnx_pool = Pool(query=pool.query, candidates=pool.candidates[:onnx_cap], top_k=pool.top_k)
+        if onnx_cap and onnx_cap > 0:
+            onnx_pool = Pool(query=pool.query, candidates=pool.candidates[:onnx_cap],
+                             top_k=pool.top_k)
+        else:
+            onnx_pool = pool
         onnx_ids, _ = await _rank_with(onnx, onnx_pool)
         same = bool(rule_ids and onnx_ids and rule_ids[0] == onnx_ids[0])
         agree += same

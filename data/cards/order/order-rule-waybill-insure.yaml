@@ -1,0 +1,43 @@
+card_id: order-rule-waybill-insure
+type: rule
+title: 运单列表能看到保价信息吗？开放接口会返回保价吗？
+one_liner: 后台运单列表/导出能看保价金额；开放接口订单查询不返回；清单运费里只有保价费用。
+body: |
+  【先分清三种口径】
+
+  **① 后台页面：能看到**
+  · 订单管理 → 订单管理（运单列表）列表上直接显示：
+    没有保价显示"未保价"，有保价显示"保价: xx 元"
+  · 导出 Excel 里有「保价（元）」列
+  · 列表筛选条件里**没有**按保价筛选的选项，也没有"勾选保价"的复选框
+
+  **② 开放接口：订单查询不返回保价**
+  订单查询接口只返回订单号、运单号、订单状态、备注、异常原因，
+  没有保价/声明价值字段。
+
+  **③ 清单运费：返回的是保价费用，不是声明价值**
+  运费费用明细里有一项保价费用（INSURE_FEE），
+  是保价手续费金额，不是货物保价声明价值，两者别混。
+
+  【页面在哪看】
+  订单管理 → 运单列表 → 找到对应运单 → 列表"保价"列 / 导出 Excel「保价（元）」列
+anchors: [运单列表保价, 保价金额, 运单列表能看到保价吗, 开放接口保价, 查询接口返回保价, 保价费用, 声明价值, INSURE_FEE, 保价筛选]
+question_patterns:
+  - 运单列表也能返回保价信息吗
+  - 运单查询能查保价吗
+  - 接口能查到保价金额吗
+  - 运单列表怎么看保价
+module: 订单
+entry_path: 订单管理 → 运单列表
+roles: [订单操作员, 客服, 客户技术对接人]
+permissions: []
+source_ref:
+  - eps-store-core-fenew/src/pages/sdtOrder/orderManage/index.vue#L428 列表保价显示
+  - eps-store-core-united-store-be/united-store-open-server/src/main/java/com/sf/united/store/openserver/vo/BspOrderSearchVO.java#L20 订单查询返回字段无保价
+  - eps-store-core-united-store-be/united-store-manager/src/main/java/com/sf/united/store/manager/vo/BspOrderManagerExportVO.java#L109 导出保价列
+  - eps-store-core-united-store-be/united-store-open-server/src/main/java/com/sf/united/store/openserver/service/impl/OrderFreightServiceImpl.java#L252 INSURE_FEE 映射
+  - eps-store-core-united-store-be/united-store-common/src/main/java/com/sf/united/store/common/enums/FeePushTypeEnum.java#L23 保价费用枚举
+owner: "01415465"
+verified_at: 2026-12-16
+expires_at: 2027-06-16
+related: [order-task-query-waybill, order-glossary-value-added, sdt-api-freight-query]

@@ -1,0 +1,156 @@
+card_id: sdt-api-order-request-params
+type: rule
+title: 接口下单需要哪些参数？统一下单的公共参数和必填字段有哪些？
+one_liner: 公共参数 4 个；下单必填 6 项：成本类型、寄件组织、付款方式、产品、签回单、物品名。
+body: |
+  【一、公共参数（每个接口都要）】
+  · appId：应用 ID（对应一个一级组织）
+  · requestId：请求唯一号（重试要重新生成）
+  · timestamp：10 位秒或 13 位毫秒，与服务器差 ≤15 分钟
+  · sign：这 4 个值按字典序拼接后 MD5 32 位小写
+
+  【二、下单必填字段（checkParam 会直接拒）】
+  · costType：成本类型
+  · senderOrgCode：寄件组织编码（须属于该 appId 的一级组织）
+  · payMethod：1 寄付月结 / 2 到付 / 3 第三方 / 4 寄付现结
+  · expressType：快件产品类别（失效产品直接拒）
+  · needReturnTrackingNumber：是否签回单，0–3 的数字字符串
+  · cargo：货物列表，第一条 name（物品名）必传
+
+  【三、常用选填】
+  · orderNumber 客户订单号、customNumber 月结卡号（须已验证）、
+    monthlyCustomerId 收方优惠付月结账号（只能到付）
+  · parcelQuantity 包裹数、boxNo 箱号（数量须等于件数）
+  · sendStartTime 预约上门时间、isDoCall、addedService、otherInfoList
+
+  【四、几处硬限制】
+  · 包裹数、物品条数上限默认 300
+  · 箱号最多 1000 个、每个 1–50 字符、不可重复
+  · 微派与微签不能同时传 1
+  · 区域城配（产品编码 331）：必须传区域城配订单类型，增值服务只允许
+    基础保与代收货款，不能开签回单、微派、微签
+  · 国补单：强制一票一件，必须传商户码与任务编码
+
+  完整字段表见本卡 detail；各变体接口区别见「统一下单有几个接口」卡。
+detail: |
+  ## 统一下单 /universal/createOrder 请求字段总表
+
+  ### 公共参数（RequestBaseInfo，所有开放接口通用）
+
+  | 字段 | 必填 | 说明 |
+  |---|---|---|
+  | appId | 是 | 应用 ID，对应一个一级组织 |
+  | requestId | 是 | 请求唯一号，重试时必须重新生成 |
+  | timestamp | 是 | 10 位秒 / 13 位毫秒，与服务器相差 ≤15 分钟 |
+  | sign | 是 | appId、requestId、timestamp、appSecret 按字典序拼接 MD5 32 位小写 |
+
+  ### 下单核心必填（Controller checkParam 校验顺序）
+
+  | 字段 | 类型 | 校验规则 |
+  |---|---|---|
+  | costType | Integer | 不能为空；成本类型 |
+  | senderOrgCode | String | 不能为空；必须属于该 appId 的一级组织，否则报「寄件组织不存在」 |
+  | payMethod | Integer | 不能为空；1 寄方付(寄付月结) / 2 收方付 / 3 第三方付 / 4 寄付现结 |
+  | expressType | String | 不能为空；命中失效产品列表报「快件产品类别已失效」 |
+  | needReturnTrackingNumber | String | 不能为空；数值字符串 0–3 |
+  | cargo | List | 不能为空；cargo[0].name 物品名必传 |
+
+  ### 订单与地址相关（选填）
+
+  | 字段 | 说明 |
+  |---|---|
+  | orderNumber | 客户订单号；查重开关打开时近 180 天内重复直接拒「订单号重复，不允许下单」 |
+  | customNumber | 月结卡号；传了会校验该卡号在本组织是否验证过，未验证报「月结卡号未验证」 |
+  | monthlyCustomerId | 收方优惠付月结账号；payMethod 必须为 2(到付)，且需先在顺店通配置 |
+  | mailNumber | 顺丰运单号 |
+  | senderCompany / senderName / senderTel / senderMobile / senderAddress | 寄件方公司、联系人、电话、备用电话、地址 |
+  | receiverOrgCode / receiverCompany / receiverName / receiverTel / receiverMobile / receiverAddress | 到件方组织编码、公司、联系人、电话、备用电话、地址 |
+  | senderRegion / recRegion | 寄件/收件区域：86 大陆，852 香港，853 澳门，886 台湾 |
+  | senderCompanyCode / recCompanyCode | 寄件/收件统一编码 |
+
+  ### 包裹与时间
+
+  | 字段 | 说明 |
+  |---|---|
+  | parcelQuantity | 包裹数，不传默认 1；上限取客户配置（默认 300） |
+  | boxNo | 箱号列表；最多 1000 个，每个 1–50 字符，不重复；数量必须与 parcelQuantity 一致 |
+  | sendStartTime | 要求上门取件开始时间，格式 YYYY-MM-DD HH24:MM:SS，一般要求当前时间 +1 小时 |
+  | isDoCall | 是否要求小哥上门收件，1 要求，其他不要求 |
+  | deliveryAfterCompleted | 到齐后派件（true/false，不传默认否） |
+  | expectedDeliveryTime | 要求到货日期（同批次到齐派送需一致） |
+
+  ### 货物与保价
+
+  | 字段 | 说明 |
+  |---|---|
+  | cargo | 货物列表：name 物品名、count 数量、unit 单位、weight 重量、volume 体积、amount 单价、currency 币别等 |
+  | cargoTotalWeight / cargoTotalVolume | 总重量 / 总体积 |
+  | declaredValue / declaredValueCurrency | 保价声明价值 / 币别 |
+  | packageValueForpvs | 货值比计价 |
+  | crossBorderFlag | 是否港澳台，Y 是；传 Y 会走港澳台参数校验 |
+
+  ### 签回单
+
+  | 字段 | 说明 |
+  |---|---|
+  | needReturnTrackingNumber | 是否返回签回单运单号：1 要求，0 不要求（支持 0–3 数值） |
+  | returnTrackingValue | 电子签回单张数，1–50 |
+  | returnTrackingContent | 回单内容，最多 6 个字符 |
+  | trackingItems | 签回单信息，数字拼接且每位为 1–4 |
+  | signBackInfo | 签回单信息对象 |
+
+  ### 增值与附加
+
+  | 字段 | 说明 |
+  |---|---|
+  | addedService | 增值服务数组：name / value / value1..value5（IN59 传值见「密钥认证」卡） |
+  | otherInfoList | 其他信息数组：key/value；国补单用 subsidySource、wpMerchantCode、wpServiceCode |
+  | extra | 扩展信息数组 |
+  | microSingFlag / microFactionFlag | 是否用微签 / 微派：1 使用、2 不使用；不可同时为 1 |
+  | microFactionVerfiCode | 微派服务口令校验码 |
+  | remark / remark1 / remark2 | 订单备注 / 自定义字段 1 / 自定义字段 2 |
+  | customNumber, monthlyCustomerId | 见上 |
+
+  ### 区域城配（expressType=331）
+
+  | 字段 | 说明 |
+  |---|---|
+  | areaCityDeliveryOrderType | 区域城配订单类型；1 临时 / 2 计划 / 3 后补单 / 30 共配 / 40 专配 / 50 拼车；非特定客户必传 |
+  | addedService | 只允许基础保、代收货款 |
+  | needReturnTrackingNumber | 必须为 0（不支持签回单） |
+  | microFactionFlag / microSingFlag | 均不可为 1 |
+
+  ### 其他
+
+  | 字段 | 说明 |
+  |---|---|
+  | idempotent | 是否返回幂等结果，默认 false |
+  | pushFaceFlag / templateCode | 是否需要面单推送（1 需要）/ 面单模板 code（150 或 210） |
+  | scenePlanCode / clientPlanId | 组件服务编码 / 客户需求编号（≤32 字符） |
+  | specialDeliveryTypeCode / specialDeliveryValue | 特殊派送类型（1 身份验证）/ 证件后 8 位 |
+
+  ## 来源
+  - DTO：eps-store-core-united-store-be/united-store-open-server/src/main/java/com/sf/united/store/openserver/request/UniversalCreateOrderReq.java
+  - 公共参数：同目录 RequestBaseInfo.java
+  - 校验：united-store-open-server/.../controller/UniversalCreateOrderController.java#L814 checkParam
+  - 业务说明：docs/openapi-business-logic.md#2.2
+anchors: [接口下单参数, 统一下单参数, 下单接口字段, 接口下单需要哪些参数, createOrder参数, 公共参数, 必填字段, 下单请求参数, addedService, cargo, boxNo, parcelQuantity, senderOrgCode, payMethod, costType]
+question_patterns:
+  - 接口下单需要哪些参数
+  - 统一下单要传什么字段
+  - 下单接口公共参数有哪些
+  - 接口下单必填项是什么
+  - 签回单填数字还是填是或否
+module: 顺店通开放接口
+entry_path: ""
+roles: [客户技术对接人, 二线支持]
+permissions: []
+source_ref:
+  - docs/openapi-business-logic.md#2.2 统一下单
+  - eps-store-core-united-store-be/united-store-open-server/src/main/java/com/sf/united/store/openserver/request/UniversalCreateOrderReq.java
+  - eps-store-core-united-store-be/united-store-open-server/src/main/java/com/sf/united/store/openserver/request/RequestBaseInfo.java
+  - eps-store-core-united-store-be/united-store-open-server/src/main/java/com/sf/united/store/openserver/controller/UniversalCreateOrderController.java#L814 checkParam
+owner: "01415465"
+verified_at: 2026-12-16
+expires_at: 2027-06-16
+related: [sdt-api-order-variant-diff, sdt-api-create-order-fail-reasons, sdt-api-value-added-in59, sdt-api-sign-howto, sdt-api-timestamp-window]

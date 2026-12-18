@@ -1,8 +1,24 @@
 card_id: order-faq-af9c5ae2
 type: faq
-title: 运单列表页怎么操作让员工看不了下单信息
-one_liner: 在业务配置的数据安全，开启【PC端-运单列表-列表】中运单的运费信息的脱敏开关，即可隐藏运单的收寄件信息
-body: 在业务配置的数据安全，开启【PC端-运单列表-列表】中运单的运费信息的脱敏开关，即可隐藏运单的收寄件信息
+title: 运单列表页怎么操作让员工看不了下单信息（收寄件人）？
+one_liner: 业务配置 → 数据安全 → 敏感数据脱敏，打开【PC端-运单列表-列表】中寄件人、收件人信息开关，收寄件人即脱敏显示。
+body: |
+  【入口】业务配置 → 数据安全 → 敏感数据脱敏
+
+  【要开的开关】
+  · 【PC端-运单列表-列表】中寄件人、收件人信息（列表脱敏）
+  · 如果导出也要脱敏，再开【PC端-运单列表-导出】中寄件人、收件人信息
+  · 注意：页面顶部要先用下拉框选到目标组织再操作
+
+  【脱敏效果】
+  未开启：张三 15209807896 顺丰快递 上海市青浦区…
+  开启后：张* 1******7896 ***公司 **市**区…
+
+  【补充说明】
+  · 脱敏对管理员账号不生效（仅普通员工看到脱敏效果）
+  · 想限制员工能看到哪些运单，用同页「PC订单查询权限设置」：
+    选「仅可查看此账号所下快递单」或「可查看所属组织所有快递单」
+  · 运单运费信息有单独开关，跟收寄件人信息是两套，别混
 anchors:
 - 运单列表页怎么操作让员工看不了下单信息
 - 运单列表页有啥操作能让员工看不到下单信息？
@@ -14,12 +30,21 @@ anchors:
 - 下单信息
 - 隐藏
 - 操作
+- 收寄件人脱敏
+- 数据安全
+- 敏感数据脱敏
 module: 订单
-source_ref:
-- 【待补：后端模块或文档出处】
-owner: 【待补：负责人】
-verified_at: '2026-12-10'
+entry_path: 业务配置 → 数据安全
 question_patterns:
 - 运单列表页有啥操作能让员工看不到下单信息？
 - 怎么设置运单列表页，让员工看不到下单信息？
 - 有没有啥操作能让员工在运单列表页看不到下单信息？
+- 怎么让员工看不到收寄件人信息
+source_ref:
+- eps-store-core-fenew/src/pages/service/dataSecurity/components/setDataDesen.vue#L163 PC端-运单列表-列表 收寄件人信息
+- eps-store-core-united-store-be/united-store-common/src/main/java/com/sf/united/store/common/enums/SensitiveConfigItemEnum.java#L25 PERSON_INFO_PC_ORDER_MANAGER_LIST
+- 顺店通-面客资料库/顺店通操作手册-1202（含供应链服务）.docx#7 数据安全-敏感数据脱敏设置
+owner: "01415465"
+verified_at: '2026-12-16'
+expires_at: '2027-06-16'
+related: [order-task-query-waybill, order-rule-waybill-insure, sdt-rule-role-permission]

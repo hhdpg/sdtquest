@@ -11,6 +11,7 @@ from src.services.answer_grounding import (
     GroundingResult,
     extract_specific_items,
     verify_grounding,
+    verify_grounding_primary,
 )
 
 
@@ -97,3 +98,36 @@ class TestVerify:
     def test_empty_answer_passes(self):
         res = verify_grounding("", "任意上下文")
         assert res == GroundingResult() or res.passed
+
+
+class TestVerifyPrimary:
+    """主卡回链：区分主要依据卡与补充卡里的具体项。"""
+
+    def test_item_only_in_supplement_is_cross_card(self):
+        primary = "运单列表可按运单号查询，支持导出。"
+        supplement = "订单创建页有「勾选保价复选框」选项。"
+        ctx = f"【主要依据】{primary}\n\n【补充资料】{supplement}"
+        res = verify_grounding_primary("在「勾选保价复选框」勾选后下单。", primary, ctx)
+        assert res.passed
+        assert res.cross_card_texts == ["勾选保价复选框"]
+
+    def test_item_in_primary_not_cross_card(self):
+        primary = "云打印的 pdf 下载打开是空白页，重试即可。"
+        ctx = f"【主要依据】{primary}\n\n【补充资料】其它内容"
+        res = verify_grounding_primary("pdf 下载打开是空白页。", primary, ctx)
+        assert res.passed
+        assert res.cross_card_texts == []
+
+    def test_fabricated_item_is_unsupported_not_cross_card(self):
+        primary = "月结卡号需要先验证。"
+        ctx = "【主要依据】月结卡号需要先验证。"
+        res = verify_grounding_primary("传参数 `password` 即可。", primary, ctx)
+        assert not res.passed
+        assert "password" in res.unsupported_texts
+        assert res.cross_card_texts == []
+
+    def test_empty_primary_skips_cross_card_split(self):
+        ctx = "订单创建页有「勾选保价复选框」选项。"
+        res = verify_grounding_primary("在「勾选保价复选框」勾选。", "", ctx)
+        assert res.passed
+        assert res.cross_card_texts == []
